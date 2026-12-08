@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -42,6 +43,8 @@ import dev.musika.app.ui.components.LoadableContent
 import dev.musika.app.ui.components.SectionTitle
 import dev.musika.app.ui.components.TrackRow
 import dev.musika.app.ui.components.rememberTrackListState
+import dev.musika.app.ui.components.FastScrollbar
+import dev.musika.app.ui.components.SearchableList
 import dev.musika.app.ui.components.formatDuration
 import dev.musika.app.ui.components.rememberLoadable
 import dev.musika.app.ui.library.FolderContent
@@ -188,15 +191,19 @@ fun FavoritesScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
     val trackList = rememberTrackListState()
     Column(Modifier.fillMaxSize()) {
         BackTopBar("Favoritas", onBack)
-        LoadableContent(favorites) { tracks ->
-            if (tracks.isEmpty()) return@LoadableContent EmptyState("Toque no coração de uma música para favoritá-la.")
-            LazyColumn(contentPadding = contentPadding) {
-                item {
-                    CollectionHeader("Favoritas", "${tracks.size} músicas", tracks.firstOrNull()?.coverId, tracks)
+        LoadableContent(favorites) { all ->
+            if (all.isEmpty()) return@LoadableContent EmptyState("Toque no coração de uma música para favoritá-la.")
+            SearchableList(all, "Buscar nas favoritas", { listOf(it.title, it.artistName, it.albumTitle) }) { tracks ->
+                val listState = rememberLazyListState()
+                LazyColumn(state = listState, contentPadding = contentPadding) {
+                    item {
+                        CollectionHeader("Favoritas", "${all.size} músicas", all.firstOrNull()?.coverId, tracks)
+                    }
+                    itemsIndexed(tracks, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { i, track ->
+                        TrackRow(track, trackList, onClick = { actions.player.play(tracks, i) })
+                    }
                 }
-                itemsIndexed(tracks, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { i, track ->
-                    TrackRow(track, trackList, onClick = { actions.player.play(tracks, i) })
-                }
+                FastScrollbar(listState, contentPadding)
             }
         }
     }

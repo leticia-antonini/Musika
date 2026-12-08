@@ -1,12 +1,14 @@
 package dev.musika.app.ui.playlists
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -35,6 +37,7 @@ import dev.musika.app.data.api.PlaylistDetail
 import dev.musika.app.ui.LocalAppActions
 import dev.musika.app.ui.components.CoverImage
 import dev.musika.app.ui.components.EmptyState
+import dev.musika.app.ui.components.FastScrollbar
 import dev.musika.app.ui.components.LoadableContent
 import dev.musika.app.ui.components.MenuItem
 import dev.musika.app.ui.components.TrackRow
@@ -119,38 +122,42 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit, contentPadding: PaddingValues) 
         LoadableContent(loaded) { initial ->
             val p = edited ?: initial
             val ids = remember(p) { p.tracks.map { it.id } }
-            LazyColumn(contentPadding = contentPadding) {
-                item {
-                    CollectionHeader(p.name, "${p.trackCount} músicas · ${formatDuration(p.duration)}", p.coverId, p.tracks)
-                }
-                if (p.tracks.isEmpty()) {
-                    item { EmptyState("Adicione músicas pelo menu ⋮ de qualquer faixa.") }
-                }
-                itemsIndexed(p.tracks, key = { i, t -> "$i-${t.id}" }, contentType = { _, _ -> "track" }) { i, track ->
-                    TrackRow(
-                        track,
-                        trackList,
-                        onClick = { actions.player.play(p.tracks, i) },
-                        extraMenu = { dismiss ->
-                            if (i > 0) {
-                                MenuItem("Mover para cima", Icons.Default.ArrowUpward) {
-                                    dismiss()
-                                    save { actions.repository.setPlaylistTracks(p.id, ids.move(i, i - 1)) }
+            val listState = rememberLazyListState()
+            Box(Modifier.fillMaxSize()) {
+                LazyColumn(state = listState, contentPadding = contentPadding) {
+                    item {
+                        CollectionHeader(p.name, "${p.trackCount} músicas · ${formatDuration(p.duration)}", p.coverId, p.tracks)
+                    }
+                    if (p.tracks.isEmpty()) {
+                        item { EmptyState("Adicione músicas pelo menu ⋮ de qualquer faixa.") }
+                    }
+                    itemsIndexed(p.tracks, key = { i, t -> "$i-${t.id}" }, contentType = { _, _ -> "track" }) { i, track ->
+                        TrackRow(
+                            track,
+                            trackList,
+                            onClick = { actions.player.play(p.tracks, i) },
+                            extraMenu = { dismiss ->
+                                if (i > 0) {
+                                    MenuItem("Mover para cima", Icons.Default.ArrowUpward) {
+                                        dismiss()
+                                        save { actions.repository.setPlaylistTracks(p.id, ids.move(i, i - 1)) }
+                                    }
                                 }
-                            }
-                            if (i < ids.lastIndex) {
-                                MenuItem("Mover para baixo", Icons.Default.ArrowDownward) {
-                                    dismiss()
-                                    save { actions.repository.setPlaylistTracks(p.id, ids.move(i, i + 1)) }
+                                if (i < ids.lastIndex) {
+                                    MenuItem("Mover para baixo", Icons.Default.ArrowDownward) {
+                                        dismiss()
+                                        save { actions.repository.setPlaylistTracks(p.id, ids.move(i, i + 1)) }
+                                    }
                                 }
-                            }
-                            MenuItem("Remover da playlist", Icons.Default.RemoveCircleOutline) {
-                                dismiss()
-                                save { actions.repository.setPlaylistTracks(p.id, ids.filterIndexed { j, _ -> j != i }) }
-                            }
-                        },
-                    )
+                                MenuItem("Remover da playlist", Icons.Default.RemoveCircleOutline) {
+                                    dismiss()
+                                    save { actions.repository.setPlaylistTracks(p.id, ids.filterIndexed { j, _ -> j != i }) }
+                                }
+                            },
+                        )
+                    }
                 }
+                FastScrollbar(listState, contentPadding)
             }
 
             if (renaming) {
