@@ -37,6 +37,10 @@ interface MusikaApi {
     @GET("tracks/random")
     suspend fun randomTracks(@Query("limit") limit: Int = 50): List<Track>
 
+    /** 404 quando a música não tem .lrc. */
+    @GET("tracks/{id}/lyrics")
+    suspend fun lyrics(@Path("id") id: Long): Lyrics
+
     @GET("albums")
     suspend fun albums(@Query("limit") limit: Int = 100, @Query("offset") offset: Int = 0): List<Album>
 

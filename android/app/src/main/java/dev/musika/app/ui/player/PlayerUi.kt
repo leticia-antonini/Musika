@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -51,6 +52,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -129,6 +131,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
     val favorites by actions.repository.favoriteIds.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var showQueue by remember { mutableStateOf(false) }
+    var showLyrics by rememberSaveable { mutableStateOf(false) }
     // Enquanto o usuário arrasta o slider, mostramos a posição do dedo, não a do player.
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
@@ -145,13 +148,30 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
+                IconButton(onClick = { showLyrics = !showLyrics }) {
+                    Icon(
+                        Icons.Default.Lyrics,
+                        contentDescription = if (showLyrics) "Mostrar capa" else "Mostrar letra",
+                        tint = if (showLyrics) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
                 IconButton(onClick = { showQueue = true }) {
                     Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Fila")
                 }
             }
-            Spacer(Modifier.weight(1f))
-            Artwork(state, Modifier.fillMaxWidth().widthIn(max = 420.dp).aspectRatio(1f))
-            Spacer(Modifier.weight(1f))
+            val trackId = state.currentTrackId
+            if (showLyrics && trackId != null) {
+                LyricsView(
+                    trackId = trackId,
+                    positionMs = state.positionMs,
+                    onSeek = player::seekTo,
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp),
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+                Artwork(state, Modifier.fillMaxWidth().widthIn(max = 420.dp).aspectRatio(1f))
+                Spacer(Modifier.weight(1f))
+            }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

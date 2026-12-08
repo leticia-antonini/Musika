@@ -2,6 +2,7 @@ package dev.musika.app.data
 
 import dev.musika.app.data.api.AlbumDetail
 import dev.musika.app.data.api.LoginResponse
+import dev.musika.app.data.api.Lyrics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -29,6 +30,14 @@ class ApiContractTest {
         val body = """{"token":"abc","user":{"id":1,"username":"admin","role":"admin","createdAt":1}}"""
         val res = json.decodeFromString(LoginResponse.serializer(), body)
         assertEquals("admin", res.user.role)
+    }
+
+    @Test
+    fun parsesLyrics() {
+        val body = """{"synced":true,"lines":[{"timeMs":1000,"text":"Oi"},{"timeMs":2000,"text":""}]}"""
+        val lyrics = json.decodeFromString(Lyrics.serializer(), body)
+        assertEquals(true, lyrics.synced)
+        assertEquals(1000L, lyrics.lines.first().timeMs)
     }
 
     @Test

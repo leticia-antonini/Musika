@@ -4,6 +4,7 @@ import android.os.Build
 import dev.musika.app.data.api.ChangePasswordRequest
 import dev.musika.app.data.api.CreatePlaylistRequest
 import dev.musika.app.data.api.LoginRequest
+import dev.musika.app.data.api.Lyrics
 import dev.musika.app.data.api.MusikaApi
 import dev.musika.app.data.api.PlayRequest
 import dev.musika.app.data.api.Track
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import retrofit2.HttpException
 
 class NotLoggedInException : IllegalStateException("Sessão encerrada.")
 
@@ -53,6 +55,14 @@ class MusikaRepository(private val sessions: SessionStore, private val apis: Api
     suspend fun recentlyPlayed() = api.recentlyPlayed()
     suspend fun mostPlayed() = api.mostPlayed()
     suspend fun randomTracks() = api.randomTracks()
+    /** Letra da faixa, ou null se ela não tiver arquivo .lrc. */
+    suspend fun lyrics(trackId: Long): Lyrics? =
+        try {
+            api.lyrics(trackId)
+        } catch (e: HttpException) {
+            if (e.code() == 404) null else throw e
+        }
+
     suspend fun albums(offset: Int = 0) = api.albums(limit = 500, offset = offset)
     suspend fun album(id: Long) = api.album(id)
     suspend fun artists(offset: Int = 0) = api.artists(limit = 500, offset = offset)

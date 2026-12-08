@@ -9,7 +9,8 @@ import type { AppEnv, Deps } from "../http.ts";
 import * as catalog from "../library/catalog.ts";
 import { createFolder, deletePath, listFolder, movePath, saveUploads } from "../library/files.ts";
 import { COVER_ID_RE } from "../library/library.ts";
-import { normalizeRel, parentOf } from "../library/paths.ts";
+import { readLyrics } from "../library/lyrics.ts";
+import { normalizeRel, parentOf, toAbsolute } from "../library/paths.ts";
 import { confirmSubmit, formatBytes, formatDuration, Page } from "./layout.tsx";
 
 const COOKIE = "musika_admin";
@@ -180,8 +181,8 @@ export function adminRoutes({ db, library, config }: Deps) {
           </form>
           <form class="inline" method="post" action="/admin/library/upload" enctype="multipart/form-data">
             <input type="hidden" name="folder" value={path} />
-            <input type="file" name="files" multiple accept="audio/*" required />
-            <button type="submit">Enviar músicas</button>
+            <input type="file" name="files" multiple accept="audio/*,.lrc" required />
+            <button type="submit">Enviar músicas e letras</button>
           </form>
         </div>
         <div class="card">
@@ -207,6 +208,8 @@ export function adminRoutes({ db, library, config }: Deps) {
                   <td>
                     {e.type === "folder" ? (
                       <a href={here(e.path)}>📁 {e.name}</a>
+                    ) : e.name.toLowerCase().endsWith(".lrc") ? (
+                      <span>📝 {e.name}</span>
                     ) : e.trackId ? (
                       <a href={`/admin/tracks/${e.trackId}`}>🎵 {e.name}</a>
                     ) : (
@@ -361,9 +364,10 @@ export function adminRoutes({ db, library, config }: Deps) {
     return new Response(Bun.file(`${library.coversDir}/${id}`));
   });
 
-  admin.get("/tracks/:id", (c) => {
+  admin.get("/tracks/:id", async (c) => {
     const t = catalog.getTrack(db, Number(c.req.param("id")));
     if (!t) return c.notFound();
+    const lyrics = await readLyrics(toAbsolute(library.root, t.path));
     return c.html(
       <Page title={t.title} user={c.get("user")} flash={flash(c)}>
         <div class="card">
@@ -403,6 +407,26 @@ export function adminRoutes({ db, library, config }: Deps) {
             <span class="muted">As tags são gravadas no arquivo quando o formato permite.</span>
           </div>
         </form>
+        <div class="card">
+          <h3 style="margin-top:0">Letra</h3>
+          {lyrics ? (
+            <>
+              <p class="muted">
+                {lyrics.synced ? "Sincronizada" : "Sem marcações de tempo"} · {lyrics.lines.length} linhas
+              </p>
+              <pre style="max-height:240px;overflow:auto;white-space:pre-wrap;margin:0">
+                {lyrics.lines
+                  .slice(0, 40)
+                  .map((l) => l.text)
+                  .join("\n")}
+              </pre>
+            </>
+          ) : (
+            <p class="muted" style="margin:0">
+              Nenhuma letra. Envie um arquivo <code>.lrc</code> com o mesmo nome da música na mesma pasta.
+            </p>
+          )}
+        </div>
         {t.metadataLocked && (
           <form class="card row" method="post" action={`/admin/tracks/${t.id}/unlock`}>
             <span>Metadados editados manualmente: novas varreduras não os sobrescrevem.</span>
