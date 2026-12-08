@@ -1,0 +1,91 @@
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { updateBuffer } from "music-metadata/node";
+import { createApp } from "../src/app.ts";
+import { createUser, type Role } from "../src/auth/users.ts";
+import { loadConfig } from "../src/config.ts";
+import { openDatabase } from "../src/db/index.ts";
+import { Library } from "../src/library/library.ts";
+
+/** WAV PCM 16-bit mono de silêncio. */
+export function makeWav(seconds = 1, sampleRate = 8000): Uint8Array {
+  const dataLen = seconds * sampleRate * 2;
+  const buf = new ArrayBuffer(44 + dataLen);
+  const v = new DataView(buf);
+  const str = (off: number, s: string) => {
+    for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i));
+  };
+  str(0, "RIFF");
+  v.setUint32(4, 36 + dataLen, true);
+  str(8, "WAVE");
+  str(12, "fmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, sampleRate, true);
+  v.setUint32(28, sampleRate * 2, true);
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  str(36, "data");
+  v.setUint32(40, dataLen, true);
+  return new Uint8Array(buf);
+}
+
+export async function makeTaggedWav(tags: { title?: string; artist?: string; album?: string; track?: number }) {
+  return updateBuffer(makeWav(), {
+    title: tags.title,
+    artist: tags.artist,
+    album: tags.album,
+    track: tags.track ? { no: tags.track } : undefined,
+  });
+}
+
+export async function setup() {
+  const root = mkdtempSync(join(tmpdir(), "musika-test-"));
+  const libraryDir = join(root, "music");
+  const dataDir = join(root, "data");
+  mkdirSync(libraryDir, { recursive: true });
+  const config = loadConfig({ MUSIKA_LIBRARY_DIR: libraryDir, MUSIKA_DATA_DIR: dataDir });
+  const db = openDatabase(":memory:");
+  const library = new Library(db, libraryDir, dataDir);
+  const app = createApp({ config, db, library });
+
+  const writeFile = async (rel: string, data: Uint8Array) => {
+    const abs = join(libraryDir, rel);
+    mkdirSync(dirname(abs), { recursive: true });
+    await Bun.write(abs, data);
+  };
+
+  const addUser = (username: string, role: Role = "user") => createUser(db, username, "senha-segura", role);
+
+  const login = async (username: string) => {
+    const res = await app.request("/api/v1/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password: "senha-segura" }),
+    });
+    const body = (await res.json()) as { token: string };
+    return body.token;
+  };
+
+  const api = (token: string, path: string, init: RequestInit = {}) =>
+    app.request(`/api/v1${path}`, {
+      ...init,
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...init.headers },
+    });
+
+  return {
+    app,
+    db,
+    library,
+    libraryDir,
+    writeFile,
+    addUser,
+    login,
+    api,
+    cleanup: () => rmSync(root, { recursive: true, force: true }),
+  };
+}
+
+export type TestEnv = Awaited<ReturnType<typeof setup>>;

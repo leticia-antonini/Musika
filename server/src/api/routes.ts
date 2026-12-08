@@ -1,0 +1,193 @@
+import { type Context, Hono } from "hono";
+import { bearerAuth } from "hono/bearer-auth";
+import { z } from "zod";
+import { createSession, deleteSession, resolveSession } from "../auth/sessions.ts";
+import { setPassword, verifyPassword } from "../auth/users.ts";
+import { type AppEnv, type Deps, idParam, notFound, optionalInt, pageParams, parseJson } from "../http.ts";
+import * as catalog from "../library/catalog.ts";
+import { listFolder } from "../library/files.ts";
+import { COVER_ID_RE } from "../library/library.ts";
+import { toAbsolute } from "../library/paths.ts";
+import * as userdata from "../userdata.ts";
+import { fileResponse } from "./stream.ts";
+
+export const API_VERSION = 1;
+
+/**
+ * API REST consumida pelo app Android, montada em /api/v1.
+ * Autenticação: `Authorization: Bearer <token>` obtido em POST /auth/login.
+ */
+export function apiRoutes({ db, library }: Deps) {
+  const api = new Hono<AppEnv>();
+
+  api.get("/server", (c) => c.json({ name: "Musika", apiVersion: API_VERSION }));
+
+  api.post("/auth/login", async (c) => {
+    const body = await parseJson(
+      c,
+      z.object({ username: z.string(), password: z.string(), deviceName: z.string().max(100).optional() }),
+    );
+    const user = await verifyPassword(db, body.username, body.password);
+    if (!user) return c.json({ error: "Usuário ou senha incorretos." }, 401);
+    const token = createSession(db, user.id, "api", body.deviceName);
+    return c.json({ token, user });
+  });
+
+  // Tudo abaixo exige token.
+  api.use(
+    "*",
+    bearerAuth({
+      verifyToken: (token, c) => {
+        const user = resolveSession(db, token, "api");
+        if (!user) return false;
+        const ctx = c as Context<AppEnv>;
+        ctx.set("user", user);
+        ctx.set("token", token);
+        return true;
+      },
+    }),
+  );
+
+  api.post("/auth/logout", (c) => {
+    deleteSession(db, c.get("token"));
+    return c.body(null, 204);
+  });
+
+  api.get("/me", (c) => c.json(c.get("user")));
+
+  api.put("/me/password", async (c) => {
+    const user = c.get("user");
+    const body = await parseJson(c, z.object({ currentPassword: z.string(), newPassword: z.string() }));
+    if (!(await verifyPassword(db, user.username, body.currentPassword))) {
+      return c.json({ error: "Senha atual incorreta." }, 400);
+    }
+    await setPassword(db, user.id, body.newPassword);
+    // Trocar a senha derruba todas as sessões; devolve um token novo para este aparelho.
+    return c.json({ token: createSession(db, user.id, "api") });
+  });
+
+  // Catálogo (compartilhado entre todas as contas)
+  api.get("/tracks", (c) =>
+    c.json(
+      catalog.listTracks(db, pageParams(c), {
+        albumId: optionalInt(c.req.query("albumId")),
+        artistId: optionalInt(c.req.query("artistId")),
+      }),
+    ),
+  );
+  api.get("/tracks/random", (c) => c.json(catalog.randomTracks(db, pageParams(c, 50).limit)));
+  api.get("/tracks/:id", (c) => c.json(catalog.getTrack(db, idParam(c)) ?? notFound()));
+
+  api.get("/tracks/:id/stream", async (c) => {
+    const track = catalog.getTrack(db, idParam(c)) ?? notFound();
+    return fileResponse(toAbsolute(library.root, track.path), track.mime, c.req.header("range"));
+  });
+
+  api.get("/albums", (c) =>
+    c.json(catalog.listAlbums(db, pageParams(c), { artistId: optionalInt(c.req.query("artistId")) })),
+  );
+  api.get("/albums/recent", (c) => c.json(catalog.recentAlbums(db, pageParams(c, 20).limit)));
+  api.get("/albums/:id", (c) => {
+    const album = catalog.getAlbum(db, idParam(c)) ?? notFound();
+    return c.json({ ...album, tracks: catalog.listTracks(db, { limit: 1000, offset: 0 }, { albumId: album.id }) });
+  });
+
+  api.get("/artists", (c) => c.json(catalog.listArtists(db, pageParams(c))));
+  api.get("/artists/:id", (c) => {
+    const artist = catalog.getArtist(db, idParam(c)) ?? notFound();
+    return c.json({
+      ...artist,
+      albums: catalog.listAlbums(db, { limit: 500, offset: 0 }, { artistId: artist.id }),
+      tracks: catalog.listTracks(db, { limit: 500, offset: 0 }, { artistId: artist.id }),
+    });
+  });
+
+  api.get("/search", (c) => {
+    const q = c.req.query("q")?.trim() ?? "";
+    if (!q) return c.json({ tracks: [], albums: [], artists: [] });
+    return c.json(catalog.search(db, q, pageParams(c, 20).limit));
+  });
+
+  api.get("/folders", async (c) => {
+    const path = c.req.query("path") ?? "";
+    const entries = await listFolder(library, path);
+    const tracks = catalog.getTracksByIds(
+      db,
+      entries.flatMap((e) => (e.trackId ? [e.trackId] : [])),
+    );
+    return c.json({
+      path,
+      folders: entries.filter((e) => e.type === "folder").map(({ name, path }) => ({ name, path })),
+      tracks,
+    });
+  });
+
+  api.get("/covers/:coverId", (c) => {
+    const id = c.req.param("coverId");
+    if (!COVER_ID_RE.test(id)) notFound();
+    const file = Bun.file(`${library.coversDir}/${id}`);
+    return new Response(file, { headers: { "Cache-Control": "private, max-age=31536000, immutable" } });
+  });
+
+  // Dados da conta
+  api.get("/playlists", (c) => c.json(userdata.listPlaylists(db, c.get("user").id)));
+
+  api.post("/playlists", async (c) => {
+    const body = await parseJson(
+      c,
+      z.object({ name: z.string().trim().min(1).max(200), trackIds: z.array(z.number().int()).optional() }),
+    );
+    const id = userdata.createPlaylist(db, c.get("user").id, body.name, body.trackIds);
+    return c.json(userdata.getPlaylist(db, c.get("user").id, id), 201);
+  });
+
+  api.get("/playlists/:id", (c) => c.json(userdata.getPlaylist(db, c.get("user").id, idParam(c)) ?? notFound()));
+
+  api.patch("/playlists/:id", async (c) => {
+    const body = await parseJson(
+      c,
+      z.object({
+        name: z.string().trim().min(1).max(200).optional(),
+        trackIds: z.array(z.number().int()).optional(),
+      }),
+    );
+    const userId = c.get("user").id;
+    const id = idParam(c);
+    if (!userdata.updatePlaylist(db, userId, id, body)) notFound();
+    return c.json(userdata.getPlaylist(db, userId, id));
+  });
+
+  api.post("/playlists/:id/tracks", async (c) => {
+    const body = await parseJson(c, z.object({ trackIds: z.array(z.number().int()).min(1) }));
+    const userId = c.get("user").id;
+    const id = idParam(c);
+    if (!userdata.appendToPlaylist(db, userId, id, body.trackIds)) notFound();
+    return c.json(userdata.getPlaylist(db, userId, id));
+  });
+
+  api.delete("/playlists/:id", (c) => {
+    if (!userdata.deletePlaylist(db, c.get("user").id, idParam(c))) notFound();
+    return c.body(null, 204);
+  });
+
+  api.get("/favorites", (c) => c.json(userdata.listFavorites(db, c.get("user").id)));
+  api.get("/favorites/ids", (c) => c.json(userdata.favoriteIds(db, c.get("user").id)));
+  api.put("/favorites/:id", (c) => {
+    if (!userdata.setFavorite(db, c.get("user").id, idParam(c), true)) notFound();
+    return c.body(null, 204);
+  });
+  api.delete("/favorites/:id", (c) => {
+    if (!userdata.setFavorite(db, c.get("user").id, idParam(c), false)) notFound();
+    return c.body(null, 204);
+  });
+
+  api.post("/plays", async (c) => {
+    const body = await parseJson(c, z.object({ trackId: z.number().int() }));
+    if (!userdata.recordPlay(db, c.get("user").id, body.trackId)) notFound();
+    return c.body(null, 204);
+  });
+  api.get("/plays/recent", (c) => c.json(userdata.recentlyPlayed(db, c.get("user").id, pageParams(c, 20).limit)));
+  api.get("/plays/top", (c) => c.json(userdata.mostPlayed(db, c.get("user").id, pageParams(c, 20).limit)));
+
+  return api;
+}

@@ -1,0 +1,28 @@
+import { resolve } from "node:path";
+
+export interface Config {
+  port: number;
+  libraryDir: string;
+  dataDir: string;
+  adminUsername: string;
+  adminPassword: string | undefined;
+  scanIntervalMinutes: number;
+  maxUploadBytes: number;
+}
+
+function int(value: string | undefined, fallback: number): number {
+  const n = Number.parseInt(value ?? "", 10);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+export function loadConfig(env: Record<string, string | undefined> = Bun.env): Config {
+  return {
+    port: int(env.MUSIKA_PORT, 4533),
+    libraryDir: resolve(env.MUSIKA_LIBRARY_DIR ?? "./music"),
+    dataDir: resolve(env.MUSIKA_DATA_DIR ?? "./data"),
+    adminUsername: env.MUSIKA_ADMIN_USERNAME ?? "admin",
+    adminPassword: env.MUSIKA_ADMIN_PASSWORD,
+    scanIntervalMinutes: int(env.MUSIKA_SCAN_INTERVAL_MINUTES, 60),
+    maxUploadBytes: int(env.MUSIKA_MAX_UPLOAD_MB, 500) * 1024 * 1024,
+  };
+}

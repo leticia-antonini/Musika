@@ -1,0 +1,54 @@
+import type { Context } from "hono";
+import { HTTPException } from "hono/http-exception";
+import type { z } from "zod";
+import type { User } from "./auth/users.ts";
+import type { Config } from "./config.ts";
+import type { DB } from "./db/index.ts";
+import type { Library } from "./library/library.ts";
+
+export interface Deps {
+  config: Config;
+  db: DB;
+  library: Library;
+}
+
+export type AppEnv = { Variables: { user: User; token: string } };
+
+export function badRequest(message: string): never {
+  throw new HTTPException(400, { message });
+}
+
+export function notFound(message = "Não encontrado."): never {
+  throw new HTTPException(404, { message });
+}
+
+export async function parseJson<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    badRequest("Corpo JSON inválido.");
+  }
+  const result = schema.safeParse(body);
+  if (!result.success)
+    badRequest(result.error.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; "));
+  return result.data;
+}
+
+export function idParam(c: Context, name = "id"): number {
+  const n = Number(c.req.param(name));
+  if (!Number.isSafeInteger(n) || n <= 0) notFound();
+  return n;
+}
+
+export function pageParams(c: Context, defaultLimit = 100) {
+  const limit = Math.min(Math.max(Number(c.req.query("limit") ?? defaultLimit) || defaultLimit, 1), 500);
+  const offset = Math.max(Number(c.req.query("offset") ?? 0) || 0, 0);
+  return { limit, offset };
+}
+
+export function optionalInt(value: string | undefined): number | undefined {
+  if (value === undefined || value === "") return undefined;
+  const n = Number(value);
+  return Number.isSafeInteger(n) ? n : badRequest(`Número inválido: ${value}`);
+}

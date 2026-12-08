@@ -1,0 +1,582 @@
+/** @jsxImportSource hono/jsx */
+import { type Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { csrf } from "hono/csrf";
+import { createSession, deleteSession, resolveSession } from "../auth/sessions.ts";
+import { createUser, deleteUser, listUsers, type Role, setPassword, setRole, verifyPassword } from "../auth/users.ts";
+import type { AppEnv, Deps } from "../http.ts";
+import * as catalog from "../library/catalog.ts";
+import { createFolder, deletePath, listFolder, movePath, saveUploads } from "../library/files.ts";
+import { COVER_ID_RE } from "../library/library.ts";
+import { normalizeRel, parentOf } from "../library/paths.ts";
+import { confirmSubmit, formatBytes, formatDuration, Page } from "./layout.tsx";
+
+const COOKIE = "musika_admin";
+
+/**
+ * Painel admin renderizado no servidor (hono/jsx), montado em /admin.
+ * Só contas com papel "admin" entram. Sessão por cookie HttpOnly; formulários protegidos por
+ * verificação de Origin (middleware csrf). Mensagens de retorno vão em ?ok= / ?err= no redirect.
+ */
+export function adminRoutes({ db, library, config }: Deps) {
+  const admin = new Hono<AppEnv>();
+  admin.use("*", csrf());
+
+  const flash = (c: Context) => ({ ok: c.req.query("ok"), err: c.req.query("err") });
+  const back = (c: Context, path: string, kind: "ok" | "err", msg: string) => {
+    const url = new URL(path, "http://x");
+    url.searchParams.set(kind, msg);
+    return c.redirect(url.pathname + url.search, 303);
+  };
+  const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+  admin.get("/login", (c) =>
+    c.html(
+      <Page title="Entrar" flash={flash(c)}>
+        <form class="card login" method="post" action="/admin/login">
+          <h2>Musika · Admin</h2>
+          <input name="username" placeholder="Usuário" autocomplete="username" required />
+          <input name="password" type="password" placeholder="Senha" autocomplete="current-password" required />
+          <button type="submit">Entrar</button>
+        </form>
+      </Page>,
+    ),
+  );
+
+  admin.post("/login", async (c) => {
+    const body = await c.req.parseBody();
+    const user = await verifyPassword(db, String(body.username ?? ""), String(body.password ?? ""));
+    if (!user) return back(c, "/admin/login", "err", "Usuário ou senha incorretos.");
+    if (user.role !== "admin") return back(c, "/admin/login", "err", "Esta conta não é de administrador.");
+    const token = createSession(db, user.id, "admin");
+    setCookie(c, COOKIE, token, {
+      path: "/admin",
+      httpOnly: true,
+      sameSite: "Lax",
+      secure: new URL(c.req.url).protocol === "https:",
+      maxAge: 7 * 24 * 3600,
+    });
+    return c.redirect("/admin", 303);
+  });
+
+  admin.use("*", async (c, next) => {
+    const token = getCookie(c, COOKIE);
+    const user = token ? resolveSession(db, token, "admin") : null;
+    if (user?.role !== "admin") return c.redirect("/admin/login", 303);
+    c.set("user", user);
+    c.set("token", token as string);
+    await next();
+  });
+
+  admin.post("/logout", (c) => {
+    deleteSession(db, c.get("token"));
+    deleteCookie(c, COOKIE, { path: "/admin" });
+    return c.redirect("/admin/login", 303);
+  });
+
+  // Painel
+  admin.get("/", (c) => {
+    const s = catalog.libraryStats(db);
+    const last = library.lastScan;
+    return c.html(
+      <Page title="Painel" user={c.get("user")} flash={flash(c)}>
+        <div class="card stats">
+          <div class="stat">
+            <b>{s.tracks}</b>
+            <span>músicas</span>
+          </div>
+          <div class="stat">
+            <b>{s.albums}</b>
+            <span>álbuns</span>
+          </div>
+          <div class="stat">
+            <b>{s.artists}</b>
+            <span>artistas</span>
+          </div>
+          <div class="stat">
+            <b>{formatDuration(s.duration)}</b>
+            <span>de áudio</span>
+          </div>
+          <div class="stat">
+            <b>{formatBytes(s.size)}</b>
+            <span>em disco</span>
+          </div>
+          <div class="stat">
+            <b>{s.users}</b>
+            <span>contas</span>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Biblioteca</h3>
+          <p class="muted">
+            Pasta: <code>{library.root}</code>
+          </p>
+          {last ? (
+            <p>
+              Última varredura: {new Date(last.finishedAt).toLocaleString("pt-BR")} · {last.added} novas, {last.updated}{" "}
+              atualizadas, {last.removed} removidas, {last.errors.length} erros
+            </p>
+          ) : (
+            <p class="muted">Nenhuma varredura desde que o servidor iniciou.</p>
+          )}
+          {last && last.errors.length > 0 && (
+            <ul>
+              {last.errors.slice(0, 20).map((e) => (
+                <li>
+                  <code>{e.path}</code>: {e.error}
+                </li>
+              ))}
+            </ul>
+          )}
+          <form method="post" action="/admin/scan">
+            <button type="submit" disabled={library.scanning}>
+              {library.scanning ? "Varredura em andamento…" : "Varrer biblioteca agora"}
+            </button>
+          </form>
+        </div>
+      </Page>,
+    );
+  });
+
+  admin.post("/scan", async (c) => {
+    const r = await library.scan();
+    return back(
+      c,
+      "/admin",
+      r.errors.length ? "err" : "ok",
+      `Varredura concluída: ${r.added} novas, ${r.updated} atualizadas, ${r.removed} removidas, ${r.errors.length} erros.`,
+    );
+  });
+
+  // Arquivos e pastas
+  admin.get("/library", async (c) => {
+    let path: string;
+    let entries: Awaited<ReturnType<typeof listFolder>>;
+    try {
+      path = normalizeRel(c.req.query("path") ?? "");
+      entries = await listFolder(library, path);
+    } catch (e) {
+      return back(c, "/admin/library", "err", errMsg(e));
+    }
+    const parts = path ? path.split("/") : [];
+    const here = (p: string) => `/admin/library?path=${encodeURIComponent(p)}`;
+    return c.html(
+      <Page title="Arquivos" user={c.get("user")} flash={flash(c)}>
+        <div class="card crumbs">
+          <a href={here("")}>Biblioteca</a>
+          {parts.map((part, i) => (
+            <>
+              {" / "}
+              <a href={here(parts.slice(0, i + 1).join("/"))}>{part}</a>
+            </>
+          ))}
+        </div>
+        <div class="card row">
+          <form class="inline" method="post" action="/admin/library/folder">
+            <input type="hidden" name="parent" value={path} />
+            <input name="name" placeholder="Nova pasta" required />
+            <button type="submit">Criar pasta</button>
+          </form>
+          <form class="inline" method="post" action="/admin/library/upload" enctype="multipart/form-data">
+            <input type="hidden" name="folder" value={path} />
+            <input type="file" name="files" multiple accept="audio/*" required />
+            <button type="submit">Enviar músicas</button>
+          </form>
+        </div>
+        <div class="card">
+          <table>
+            <thead>
+              <tr>
+                <th>Nome</th>
+                <th>Tamanho</th>
+                <th>Mover / renomear para</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {path && (
+                <tr>
+                  <td colspan={4}>
+                    <a href={here(parentOf(path))}>⬑ ..</a>
+                  </td>
+                </tr>
+              )}
+              {entries.map((e) => (
+                <tr>
+                  <td>
+                    {e.type === "folder" ? (
+                      <a href={here(e.path)}>📁 {e.name}</a>
+                    ) : e.trackId ? (
+                      <a href={`/admin/tracks/${e.trackId}`}>🎵 {e.name}</a>
+                    ) : (
+                      <span>
+                        🎵 {e.name} <span class="muted">(não indexado)</span>
+                      </span>
+                    )}
+                  </td>
+                  <td class="muted">{e.size !== undefined ? formatBytes(e.size) : ""}</td>
+                  <td>
+                    <form class="inline" method="post" action="/admin/library/move">
+                      <input type="hidden" name="from" value={e.path} />
+                      <input name="to" value={e.path} size={40} />
+                      <button class="secondary" type="submit">
+                        Mover
+                      </button>
+                    </form>
+                  </td>
+                  <td>
+                    <form
+                      class="inline"
+                      method="post"
+                      action="/admin/library/delete"
+                      onsubmit={confirmSubmit(`Apagar "${e.name}" do disco? Isso não pode ser desfeito.`)}
+                    >
+                      <input type="hidden" name="path" value={e.path} />
+                      <button class="danger" type="submit">
+                        Apagar
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+              {entries.length === 0 && (
+                <tr>
+                  <td colspan={4} class="muted">
+                    Pasta vazia.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Page>,
+    );
+  });
+
+  const libraryAt = (p: string) => `/admin/library?path=${encodeURIComponent(p)}`;
+
+  admin.post("/library/folder", async (c) => {
+    const body = await c.req.parseBody();
+    const parent = String(body.parent ?? "");
+    try {
+      const created = await createFolder(library, parent, String(body.name ?? ""));
+      return back(c, libraryAt(created), "ok", "Pasta criada.");
+    } catch (e) {
+      return back(c, libraryAt(parent), "err", errMsg(e));
+    }
+  });
+
+  admin.post("/library/upload", bodyLimit({ maxSize: config.maxUploadBytes }), async (c) => {
+    const body = await c.req.parseBody({ all: true });
+    const folder = String(body.folder ?? "");
+    const raw = body.files;
+    const files = (Array.isArray(raw) ? raw : [raw]).filter((f): f is File => f instanceof File && f.size > 0);
+    try {
+      const r = await saveUploads(library, folder, files);
+      const msg = `${r.saved.length} arquivo(s) enviados, ${r.scan.added + r.scan.updated} indexados.`;
+      const extra = r.rejected.length ? ` Ignorados (formato não suportado): ${r.rejected.join(", ")}.` : "";
+      const errors = r.scan.errors.length ? ` Erros ao ler: ${r.scan.errors.map((e) => e.path).join(", ")}.` : "";
+      return back(c, libraryAt(folder), extra || errors ? "err" : "ok", msg + extra + errors);
+    } catch (e) {
+      return back(c, libraryAt(folder), "err", errMsg(e));
+    }
+  });
+
+  admin.post("/library/move", async (c) => {
+    const body = await c.req.parseBody();
+    const from = String(body.from ?? "");
+    try {
+      const to = await movePath(library, from, String(body.to ?? ""));
+      return back(c, libraryAt(parentOf(to)), "ok", "Item movido.");
+    } catch (e) {
+      return back(c, libraryAt(parentOf(from)), "err", errMsg(e));
+    }
+  });
+
+  admin.post("/library/delete", async (c) => {
+    const body = await c.req.parseBody();
+    const path = String(body.path ?? "");
+    try {
+      await deletePath(library, path);
+      return back(c, libraryAt(parentOf(path)), "ok", "Item apagado.");
+    } catch (e) {
+      return back(c, libraryAt(parentOf(path)), "err", errMsg(e));
+    }
+  });
+
+  // Músicas e metadados
+  admin.get("/tracks", (c) => {
+    const q = c.req.query("q")?.trim() ?? "";
+    const page = Math.max(Number(c.req.query("page") ?? 1) || 1, 1);
+    const tracks = q
+      ? catalog.search(db, q, 200).tracks
+      : catalog.listTracks(db, { limit: 100, offset: (page - 1) * 100 });
+    return c.html(
+      <Page title="Músicas" user={c.get("user")} flash={flash(c)}>
+        <form class="card row" method="get" action="/admin/tracks">
+          <input name="q" value={q} placeholder="Buscar por título, artista ou álbum" size={40} />
+          <button type="submit">Buscar</button>
+        </form>
+        <div class="card">
+          <table>
+            <thead>
+              <tr>
+                <th />
+                <th>Título</th>
+                <th>Artista</th>
+                <th>Álbum</th>
+                <th>Duração</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tracks.map((t) => (
+                <tr>
+                  <td>{t.coverId ? <img class="cover" src={`/admin/covers/${t.coverId}`} alt="" /> : <span />}</td>
+                  <td>
+                    <a href={`/admin/tracks/${t.id}`}>{t.title}</a>
+                    {t.metadataLocked && <span class="muted"> · editado</span>}
+                  </td>
+                  <td>{t.artistName}</td>
+                  <td>{t.albumTitle}</td>
+                  <td class="muted">{formatDuration(t.duration)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!q && (
+            <div class="row">
+              {page > 1 && <a href={`/admin/tracks?page=${page - 1}`}>← Anterior</a>}
+              {tracks.length === 100 && <a href={`/admin/tracks?page=${page + 1}`}>Próxima →</a>}
+            </div>
+          )}
+        </div>
+      </Page>,
+    );
+  });
+
+  admin.get("/covers/:coverId", (c) => {
+    const id = c.req.param("coverId");
+    if (!COVER_ID_RE.test(id)) return c.notFound();
+    return new Response(Bun.file(`${library.coversDir}/${id}`));
+  });
+
+  admin.get("/tracks/:id", (c) => {
+    const t = catalog.getTrack(db, Number(c.req.param("id")));
+    if (!t) return c.notFound();
+    return c.html(
+      <Page title={t.title} user={c.get("user")} flash={flash(c)}>
+        <div class="card">
+          <div class="row">
+            {t.coverId && (
+              <img class="cover" style="width:96px;height:96px" src={`/admin/covers/${t.coverId}`} alt="" />
+            )}
+            <div>
+              <h2 style="margin:0">{t.title}</h2>
+              <p class="muted" style="margin:0">
+                <code>{t.path}</code> · {t.mime} · {formatBytes(t.size)} · {formatDuration(t.duration)}
+                {t.bitrate ? ` · ${t.bitrate} kbps` : ""}
+              </p>
+            </div>
+          </div>
+        </div>
+        <form class="card grid-form" method="post" action={`/admin/tracks/${t.id}`}>
+          <label for="title">Título</label>
+          <input id="title" name="title" value={t.title} required />
+          <label for="artist">Artista</label>
+          <input id="artist" name="artist" value={t.artistName} required />
+          <label for="album">Álbum</label>
+          <input id="album" name="album" value={t.albumTitle} required />
+          <label for="albumArtist">Artista do álbum</label>
+          <input id="albumArtist" name="albumArtist" value={t.albumArtistName} />
+          <label for="year">Ano</label>
+          <input id="year" name="year" type="number" value={t.year ?? ""} />
+          <label for="trackNo">Faixa nº</label>
+          <input id="trackNo" name="trackNo" type="number" min="0" value={t.trackNo ?? ""} />
+          <label for="discNo">Disco nº</label>
+          <input id="discNo" name="discNo" type="number" min="0" value={t.discNo ?? ""} />
+          <label for="genre">Gênero</label>
+          <input id="genre" name="genre" value={t.genre ?? ""} />
+          <span />
+          <div class="row">
+            <button type="submit">Salvar</button>
+            <span class="muted">As tags são gravadas no arquivo quando o formato permite.</span>
+          </div>
+        </form>
+        {t.metadataLocked && (
+          <form class="card row" method="post" action={`/admin/tracks/${t.id}/unlock`}>
+            <span>Metadados editados manualmente: novas varreduras não os sobrescrevem.</span>
+            <button class="secondary" type="submit">
+              Reler tags do arquivo
+            </button>
+          </form>
+        )}
+      </Page>,
+    );
+  });
+
+  const numOrNull = (v: unknown) => {
+    const s = String(v ?? "").trim();
+    if (!s) return null;
+    const n = Number(s);
+    return Number.isSafeInteger(n) ? n : null;
+  };
+
+  admin.post("/tracks/:id", async (c) => {
+    const id = Number(c.req.param("id"));
+    const b = await c.req.parseBody();
+    const text = (k: string) => String(b[k] ?? "").trim();
+    try {
+      if (!text("title") || !text("artist") || !text("album"))
+        throw new Error("Título, artista e álbum são obrigatórios.");
+      const r = await library.updateMetadata(id, {
+        title: text("title"),
+        artist: text("artist"),
+        album: text("album"),
+        albumArtist: text("albumArtist") || text("artist"),
+        year: numOrNull(b.year),
+        trackNo: numOrNull(b.trackNo),
+        discNo: numOrNull(b.discNo),
+        genre: text("genre") || null,
+      });
+      return back(
+        c,
+        `/admin/tracks/${id}`,
+        "ok",
+        r.writtenToFile
+          ? "Metadados salvos no arquivo e no banco."
+          : "Metadados salvos no banco (formato sem escrita de tags).",
+      );
+    } catch (e) {
+      return back(c, `/admin/tracks/${id}`, "err", errMsg(e));
+    }
+  });
+
+  admin.post("/tracks/:id/unlock", async (c) => {
+    const id = Number(c.req.param("id"));
+    try {
+      await library.unlockMetadata(id);
+      return back(c, `/admin/tracks/${id}`, "ok", "Tags relidas do arquivo.");
+    } catch (e) {
+      return back(c, `/admin/tracks/${id}`, "err", errMsg(e));
+    }
+  });
+
+  // Usuários
+  admin.get("/users", (c) => {
+    const me = c.get("user");
+    return c.html(
+      <Page title="Usuários" user={me} flash={flash(c)}>
+        <form class="card row" method="post" action="/admin/users">
+          <input name="username" placeholder="Usuário" required />
+          <input name="password" type="password" placeholder="Senha (mín. 8)" required />
+          <select name="role">
+            <option value="user">Usuário</option>
+            <option value="admin">Administrador</option>
+          </select>
+          <button type="submit">Criar conta</button>
+        </form>
+        <div class="card">
+          <table>
+            <thead>
+              <tr>
+                <th>Usuário</th>
+                <th>Papel</th>
+                <th>Nova senha</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {listUsers(db).map((u) => (
+                <tr>
+                  <td>
+                    {u.username}
+                    {u.id === me.id && <span class="muted"> (você)</span>}
+                  </td>
+                  <td>
+                    <form class="inline" method="post" action={`/admin/users/${u.id}/role`}>
+                      <select name="role">
+                        <option value="user" selected={u.role === "user"}>
+                          Usuário
+                        </option>
+                        <option value="admin" selected={u.role === "admin"}>
+                          Administrador
+                        </option>
+                      </select>
+                      <button class="secondary" type="submit">
+                        Salvar
+                      </button>
+                    </form>
+                  </td>
+                  <td>
+                    <form class="inline" method="post" action={`/admin/users/${u.id}/password`}>
+                      <input name="password" type="password" placeholder="Nova senha" required />
+                      <button class="secondary" type="submit">
+                        Trocar
+                      </button>
+                    </form>
+                  </td>
+                  <td>
+                    <form
+                      class="inline"
+                      method="post"
+                      action={`/admin/users/${u.id}/delete`}
+                      onsubmit={confirmSubmit(`Remover a conta "${u.username}" e todas as playlists dela?`)}
+                    >
+                      <button class="danger" type="submit">
+                        Remover
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Page>,
+    );
+  });
+
+  const parseRole = (v: unknown): Role => (v === "admin" ? "admin" : "user");
+
+  admin.post("/users", async (c) => {
+    const b = await c.req.parseBody();
+    try {
+      await createUser(db, String(b.username ?? "").trim(), String(b.password ?? ""), parseRole(b.role));
+      return back(c, "/admin/users", "ok", "Conta criada.");
+    } catch (e) {
+      return back(c, "/admin/users", "err", errMsg(e));
+    }
+  });
+
+  admin.post("/users/:id/role", async (c) => {
+    const b = await c.req.parseBody();
+    try {
+      setRole(db, Number(c.req.param("id")), parseRole(b.role));
+      return back(c, "/admin/users", "ok", "Papel atualizado.");
+    } catch (e) {
+      return back(c, "/admin/users", "err", errMsg(e));
+    }
+  });
+
+  admin.post("/users/:id/password", async (c) => {
+    const b = await c.req.parseBody();
+    try {
+      await setPassword(db, Number(c.req.param("id")), String(b.password ?? ""));
+      return back(c, "/admin/users", "ok", "Senha alterada. As sessões dessa conta foram encerradas.");
+    } catch (e) {
+      return back(c, "/admin/users", "err", errMsg(e));
+    }
+  });
+
+  admin.post("/users/:id/delete", (c) => {
+    try {
+      deleteUser(db, Number(c.req.param("id")));
+      return back(c, "/admin/users", "ok", "Conta removida.");
+    } catch (e) {
+      return back(c, "/admin/users", "err", errMsg(e));
+    }
+  });
+
+  return admin;
+}
