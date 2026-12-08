@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -113,13 +114,17 @@ fun <T> LoadableContent(handle: LoadableHandle<T>, content: @Composable (T) -> U
     }
 }
 
+/**
+ * Capa quadrada. Com [size] nulo, ocupa toda a largura disponível (útil em células de grid),
+ * mantendo a proporção 1:1.
+ */
 @Composable
-fun CoverImage(coverId: String?, size: Dp, modifier: Modifier = Modifier, corner: Dp = 8.dp) {
+fun CoverImage(coverId: String?, size: Dp?, modifier: Modifier = Modifier, corner: Dp = 8.dp) {
     val repo = LocalAppActions.current.repository
     val shape = RoundedCornerShape(corner)
     Box(
         modifier
-            .size(size)
+            .then(if (size != null) Modifier.size(size) else Modifier.fillMaxWidth().aspectRatio(1f))
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
@@ -128,7 +133,7 @@ fun CoverImage(coverId: String?, size: Dp, modifier: Modifier = Modifier, corner
             Icons.Default.MusicNote,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(size / 2.5f),
+            modifier = Modifier.size(if (size != null) size / 2.5f else 48.dp),
         )
         val url = repo.coverUrl(coverId)
         if (url != null) {

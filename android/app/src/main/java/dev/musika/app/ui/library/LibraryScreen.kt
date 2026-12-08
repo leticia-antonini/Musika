@@ -27,6 +27,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.musika.app.ui.LocalAppActions
 import dev.musika.app.ui.components.CoverCard
@@ -87,7 +88,7 @@ private fun AlbumsTab(onAlbum: (Long) -> Unit, contentPadding: PaddingValues) {
                 bottom = contentPadding.calculateBottomPadding() + 16.dp,
             ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(list, key = { it.id }) { album ->
                 CoverCard(
@@ -95,7 +96,7 @@ private fun AlbumsTab(onAlbum: (Long) -> Unit, contentPadding: PaddingValues) {
                     subtitle = listOfNotNull(album.artistName, album.year?.toString()).joinToString(" · "),
                     coverId = album.coverId,
                     onClick = { onAlbum(album.id) },
-                    size = 160.dp,
+                    size = null,
                 )
             }
         }
@@ -111,8 +112,14 @@ private fun ArtistsTab(onArtist: (Long) -> Unit, contentPadding: PaddingValues) 
         LazyColumn(contentPadding = contentPadding) {
             items(list, key = { it.id }) { artist ->
                 ListItem(
-                    headlineContent = { Text(artist.name) },
-                    supportingContent = { Text("${artist.albumCount} álbuns · ${artist.trackCount} músicas") },
+                    headlineContent = { Text(artist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = {
+                        Text(
+                            "${artist.albumCount} álbuns · ${artist.trackCount} músicas",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
                     leadingContent = { CoverImage(artist.coverId, 48.dp, corner = 24.dp) },
                     modifier = Modifier.clickable { onArtist(artist.id) },
                 )
@@ -159,7 +166,7 @@ fun FolderContent(path: String, onFolder: (String) -> Unit, contentPadding: Padd
         LazyColumn(contentPadding = contentPadding) {
             items(folder.folders, key = { "d:" + it.path }, contentType = { "folder" }) { sub ->
                 ListItem(
-                    headlineContent = { Text(sub.name) },
+                    headlineContent = { Text(sub.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingContent = { Icon(Icons.Default.Folder, null) },
                     modifier = Modifier.clickable { onFolder(sub.path) },
                 )
