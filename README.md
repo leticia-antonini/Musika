@@ -56,12 +56,13 @@ bun run start
 
 ## Releases
 
-O APK do app e a imagem do servidor só são gerados quando uma release é publicada. Para lançar uma versão, crie uma release no GitHub com uma tag semver (ex.: `v0.2.0`) em **Releases → Draft a new release**. O workflow `release.yml` então:
+Todo o CI roda só quando uma release é publicada. Para lançar uma versão, crie uma release no GitHub com uma tag semver (ex.: `v0.2.0`) em **Releases → Draft a new release**. O workflow `release.yml` então:
 
+- roda lint, typecheck e testes do servidor;
 - compila o app e anexa `musika-v0.2.0.apk` à release;
 - publica a imagem `ghcr.io/leticia-antonini/musika-server` com as tags `0.2.0`, `0.2` e `latest`.
 
-Nos PRs e na `main`, o CI só roda os testes do servidor.
+Nenhuma action roda em PRs ou em commits na `main`. Os testes do servidor rodam dentro do workflow de release, antes de publicar a imagem.
 
 ## App Android
 
