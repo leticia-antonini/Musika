@@ -25,7 +25,7 @@ bun run typecheck                               # tsc --noEmit
 bun run lint                                    # biome check (bun run format corrige)
 ```
 
-Configuração por variáveis de ambiente, todas em `server/.env.example` (pasta das músicas, pasta de dados, porta etc.). `docker compose up` na raiz sobe o servidor com `./music` montado como biblioteca.
+Configuração por variáveis de ambiente, todas em `server/.env.example` (pasta das músicas, pasta de dados, porta etc.). `server/docker-compose.yml` sobe a imagem publicada (`ghcr.io/leticia-antonini/musika-server`); instruções de deploy no `README.md`.
 
 ### App Android (`cd android`)
 
@@ -35,7 +35,7 @@ Configuração por variáveis de ambiente, todas em `server/.env.example` (pasta
 ./gradlew testDebugUnitTest --tests 'dev.musika.app.data.ApiContractTest'
 ```
 
-Precisa de JDK 17 e Android SDK (Android Studio ou `ANDROID_HOME`). O CI (`.github/workflows/ci.yml`) roda os testes do servidor em cada PR; o APK de debug só é compilado (e publicado como artefato `musika-debug-apk`) no merge para a `main`.
+Precisa de JDK 17 e Android SDK (Android Studio ou `ANDROID_HOME`). O CI (`.github/workflows/ci.yml`) só roda os testes do servidor (PRs e `main`). O APK e a imagem Docker do servidor só são gerados ao publicar uma release no GitHub (`.github/workflows/release.yml`): o APK é anexado à release e a imagem vai para o GHCR com as tags da versão e `latest`.
 
 ## Arquitetura do servidor
 

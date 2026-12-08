@@ -1,0 +1,25 @@
+# Deploy do Musika com a imagem publicada no GitHub Container Registry.
+# Uso: crie um arquivo .env ao lado deste com MUSIKA_ADMIN_PASSWORD=... e rode `docker compose up -d`.
+services:
+  musika:
+    image: ghcr.io/leticia-antonini/musika-server:${MUSIKA_VERSION:-latest}
+    container_name: musika
+    ports:
+      - "${MUSIKA_PORT:-4533}:4533"
+    environment:
+      MUSIKA_ADMIN_USERNAME: ${MUSIKA_ADMIN_USERNAME:-admin}
+      MUSIKA_ADMIN_PASSWORD: ${MUSIKA_ADMIN_PASSWORD:?defina MUSIKA_ADMIN_PASSWORD no .env}
+      MUSIKA_SCAN_INTERVAL_MINUTES: ${MUSIKA_SCAN_INTERVAL_MINUTES:-60}
+      MUSIKA_MAX_UPLOAD_MB: ${MUSIKA_MAX_UPLOAD_MB:-500}
+    volumes:
+      - ${MUSIKA_MUSIC_DIR:-./music}:/music
+      - musika-data:/data
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://localhost:4533/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  musika-data:

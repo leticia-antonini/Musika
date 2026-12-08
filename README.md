@@ -6,17 +6,46 @@ Servidor de músicas self-hosted com painel admin e app Android nativo.
 - **Painel admin** (`/admin`): estatísticas, varredura da biblioteca, upload, criação de pastas, mover/renomear/apagar, edição de metadados e gestão de contas.
 - **App Android** (`android/`, Jetpack Compose): biblioteca por álbuns, artistas, músicas e pastas; busca enquanto digita; playlists e favoritos por conta; histórico e "mais tocadas"; mix aleatório; reprodução em segundo plano com controles na notificação e na tela de bloqueio; fila editável; Material You.
 
-## Subindo o servidor
+## Deploy do servidor
 
-Com Docker:
+A imagem do servidor é publicada a cada release em `ghcr.io/leticia-antonini/musika-server` (amd64 e arm64, então roda também em Raspberry Pi). Tags: `latest`, a versão completa (ex.: `0.2.0`) e `major.minor` (ex.: `0.2`).
 
-```sh
-MUSIKA_ADMIN_PASSWORD=uma-senha-forte docker compose up -d
-```
+1. Instale o Docker com o plugin Compose no servidor.
+2. Baixe o arquivo de compose numa pasta vazia:
 
-As músicas ficam em `./music` (subpastas viram a árvore de pastas do painel). Acesse `http://<host>:4533/admin` e entre com `admin` e a senha definida acima.
+   ```sh
+   mkdir musika && cd musika
+   curl -fsSLO https://raw.githubusercontent.com/leticia-antonini/Musika/main/server/docker-compose.yml
+   ```
 
-Sem Docker:
+3. Crie um `.env` ao lado dele:
+
+   ```sh
+   MUSIKA_ADMIN_PASSWORD=uma-senha-forte   # obrigatório: senha da conta admin criada no 1º boot
+   # Opcionais:
+   # MUSIKA_ADMIN_USERNAME=admin
+   # MUSIKA_PORT=4533
+   # MUSIKA_MUSIC_DIR=/caminho/para/suas/musicas   # padrão: ./music
+   # MUSIKA_VERSION=0.2.0                          # fixa uma versão; padrão: latest
+   # MUSIKA_SCAN_INTERVAL_MINUTES=60
+   # MUSIKA_MAX_UPLOAD_MB=500
+   ```
+
+4. Suba o servidor:
+
+   ```sh
+   docker compose up -d
+   ```
+
+5. Acesse `http://<ip-do-servidor>:4533/admin` e entre com `admin` e a senha do `.env`. Crie as contas dos usuários em **Usuários** e envie músicas em **Arquivos**, ou copie-as direto para a pasta de músicas (subpastas viram a árvore de pastas do painel).
+
+**Atualizar:** `docker compose pull && docker compose up -d`. O banco e as capas ficam no volume `musika-data`, e as músicas na pasta montada, então nada se perde ao trocar de versão.
+
+**Backup:** copie a pasta de músicas e o volume `musika-data` (ex.: `docker run --rm -v musika_musika-data:/data -v "$PWD":/backup alpine tar czf /backup/musika-data.tgz -C /data .`).
+
+**Acesso fora de casa:** coloque o servidor atrás de um proxy reverso com HTTPS (Caddy, Nginx, Traefik) ou de uma VPN como Tailscale. O app aceita `http://` na rede local, mas use `https://` quando o servidor estiver exposto à internet.
+
+### Rodando a partir do código
 
 ```sh
 cd server
@@ -25,9 +54,18 @@ cp .env.example .env   # ajuste as pastas e a senha
 bun run start
 ```
 
+## Releases
+
+O APK do app e a imagem do servidor só são gerados quando uma release é publicada. Para lançar uma versão, crie uma release no GitHub com uma tag semver (ex.: `v0.2.0`) em **Releases → Draft a new release**. O workflow `release.yml` então:
+
+- compila o app e anexa `musika-v0.2.0.apk` à release;
+- publica a imagem `ghcr.io/leticia-antonini/musika-server` com as tags `0.2.0`, `0.2` e `latest`.
+
+Nos PRs e na `main`, o CI só roda os testes do servidor.
+
 ## App Android
 
-Abra `android/` no Android Studio, ou rode `./gradlew assembleDebug`. No primeiro acesso, informe o endereço do servidor (ex.: `192.168.0.10:4533`), usuário e senha. Contas novas são criadas pelo painel admin.
+Baixe o APK da [última release](https://github.com/leticia-antonini/Musika/releases/latest), ou abra `android/` no Android Studio e rode `./gradlew assembleDebug`. No primeiro acesso, informe o endereço do servidor (ex.: `192.168.0.10:4533`), usuário e senha. Contas novas são criadas pelo painel admin.
 
 ## API
 
