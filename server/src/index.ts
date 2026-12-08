@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { createApp } from "./app.ts";
+import { LoginLimiter } from "./auth/ratelimit.ts";
 import { purgeExpiredSessions } from "./auth/sessions.ts";
 import { createUser, userCount } from "./auth/users.ts";
 import { loadConfig } from "./config.ts";
@@ -25,11 +26,11 @@ if (userCount(db) === 0) {
   console.log(`Conta de administrador "${config.adminUsername}" criada.`);
 }
 
-const app = createApp({ config, db, library, downloader });
+const app = createApp({ config, db, library, downloader, loginLimiter: new LoginLimiter() });
 
 const server = Bun.serve({
   port: config.port,
-  fetch: app.fetch,
+  fetch: (req, srv) => app.fetch(req, { ip: srv.requestIP(req)?.address }),
   maxRequestBodySize: config.maxUploadBytes,
   // Streams longos de áudio não devem ser cortados pelo timeout ocioso padrão.
   idleTimeout: 0,

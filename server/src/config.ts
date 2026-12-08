@@ -11,6 +11,7 @@ export interface Config {
   deemixArl: string | undefined;
   downloaderBitrate: string;
   downloaderMaxConcurrent: number;
+  trustProxy: boolean;
 }
 
 function int(value: string | undefined, fallback: number): number {
@@ -30,5 +31,6 @@ export function loadConfig(env: Record<string, string | undefined> = Bun.env): C
     deemixArl: env.MUSIKA_DEEMIX_ARL,
     downloaderBitrate: env.MUSIKA_DOWNLOADER_BITRATE ?? "320",
     downloaderMaxConcurrent: Math.max(int(env.MUSIKA_DOWNLOADER_MAX_CONCURRENT, 1), 1),
+    trustProxy: ["1", "true", "yes"].includes((env.MUSIKA_TRUST_PROXY ?? "").toLowerCase()),
   };
 }

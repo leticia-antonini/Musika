@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { updateBuffer } from "music-metadata/node";
 import { createApp } from "../src/app.ts";
+import { LoginLimiter } from "../src/auth/ratelimit.ts";
 import { createUser, type Role } from "../src/auth/users.ts";
 import { loadConfig } from "../src/config.ts";
 import { openDatabase } from "../src/db/index.ts";
@@ -55,7 +56,7 @@ export async function setup() {
     bitrate: config.downloaderBitrate,
     maxConcurrent: config.downloaderMaxConcurrent,
   });
-  const app = createApp({ config, db, library, downloader });
+  const app = createApp({ config, db, library, downloader, loginLimiter: new LoginLimiter() });
 
   const writeFile = async (rel: string, data: Uint8Array) => {
     const abs = join(libraryDir, rel);

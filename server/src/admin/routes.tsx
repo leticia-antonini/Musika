@@ -3,6 +3,7 @@ import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { csrf } from "hono/csrf";
+import { clientIp, tooManyAttempts } from "../auth/ratelimit.ts";
 import { createSession, deleteSession, resolveSession } from "../auth/sessions.ts";
 import { createUser, deleteUser, listUsers, type Role, setPassword, setRole, verifyPassword } from "../auth/users.ts";
 import type { AppEnv, Deps } from "../http.ts";
@@ -20,7 +21,7 @@ const COOKIE = "musika_admin";
  * Só contas com papel "admin" entram. Sessão por cookie HttpOnly; formulários protegidos por
  * verificação de Origin (middleware csrf). Mensagens de retorno vão em ?ok= / ?err= no redirect.
  */
-export function adminRoutes({ db, library, config, downloader }: Deps) {
+export function adminRoutes({ db, library, config, downloader, loginLimiter }: Deps) {
   const admin = new Hono<AppEnv>();
   admin.use("*", csrf());
 
@@ -47,15 +48,25 @@ export function adminRoutes({ db, library, config, downloader }: Deps) {
 
   admin.post("/login", async (c) => {
     const body = await c.req.parseBody();
-    const user = await verifyPassword(db, String(body.username ?? ""), String(body.password ?? ""));
-    if (!user) return back(c, "/admin/login", "err", "Usuário ou senha incorretos.");
+    const username = String(body.username ?? "");
+    const ip = clientIp(c, config.trustProxy);
+    const wait = loginLimiter.retryAfter(ip, username);
+    if (wait > 0) return back(c, "/admin/login", "err", tooManyAttempts(wait));
+    const user = await verifyPassword(db, username, String(body.password ?? ""));
+    if (!user) {
+      loginLimiter.fail(ip, username);
+      return back(c, "/admin/login", "err", "Usuário ou senha incorretos.");
+    }
+    loginLimiter.succeed(ip, username);
     if (user.role !== "admin") return back(c, "/admin/login", "err", "Esta conta não é de administrador.");
     const token = createSession(db, user.id, "admin");
     setCookie(c, COOKIE, token, {
       path: "/admin",
       httpOnly: true,
       sameSite: "Lax",
-      secure: new URL(c.req.url).protocol === "https:",
+      secure:
+        new URL(c.req.url).protocol === "https:" ||
+        (config.trustProxy && c.req.header("x-forwarded-proto")?.split(",")[0]?.trim() === "https"),
       maxAge: 7 * 24 * 3600,
     });
     return c.redirect("/admin", 303);
@@ -121,6 +132,12 @@ export function adminRoutes({ db, library, config, downloader }: Deps) {
           ) : (
             <p class="muted">Nenhuma varredura desde que o servidor iniciou.</p>
           )}
+          {library.lastScanError && (
+            <p class="flash err">
+              Varredura de {new Date(library.lastScanError.at).toLocaleString("pt-BR")} falhou:{" "}
+              {library.lastScanError.message}
+            </p>
+          )}
           {last && last.errors.length > 0 && (
             <ul>
               {last.errors.slice(0, 20).map((e) => (
@@ -141,7 +158,12 @@ export function adminRoutes({ db, library, config, downloader }: Deps) {
   });
 
   admin.post("/scan", async (c) => {
-    const r = await library.scan();
+    let r: Awaited<ReturnType<typeof library.scan>>;
+    try {
+      r = await library.scan();
+    } catch (e) {
+      return back(c, "/admin", "err", errMsg(e));
+    }
     return back(
       c,
       "/admin",
@@ -432,10 +454,12 @@ export function adminRoutes({ db, library, config, downloader }: Deps) {
     );
   });
 
-  admin.get("/covers/:coverId", (c) => {
+  admin.get("/covers/:coverId", async (c) => {
     const id = c.req.param("coverId");
     if (!COVER_ID_RE.test(id)) return c.notFound();
-    return new Response(Bun.file(`${library.coversDir}/${id}`));
+    const file = Bun.file(`${library.coversDir}/${id}`);
+    if (!(await file.exists())) return c.notFound();
+    return new Response(file);
   });
 
   admin.get("/tracks/:id", async (c) => {

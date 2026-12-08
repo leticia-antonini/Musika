@@ -119,7 +119,7 @@ class MainActivity : ComponentActivity() {
                             LaunchedEffect(s.session.serverUrl, s.session.username) {
                                 runCatching { container.repository.refreshFavorites() }
                             }
-                            MainApp(s.session.username)
+                            MainApp(s.session.username, s.session.isAdmin)
                         }
                     }
                 }
@@ -138,7 +138,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun MainApp(username: String) {
+    private fun MainApp(username: String, isAdmin: Boolean) {
         val navigationState = rememberNavigationState(startRoute = HomeRoute, topLevelRoutes = TOP_LEVEL_ROUTES)
         val nav = remember(navigationState) { Navigator(navigationState) }
         val snackbar = remember { SnackbarHostState() }
@@ -164,7 +164,7 @@ class MainActivity : ComponentActivity() {
                     bottomBar = {
                         Column {
                             MiniPlayer(onExpand = { nowPlaying = true })
-                            BottomBar(navigationState, nav)
+                            BottomBar(navigationState, nav, isAdmin)
                         }
                     },
                 ) { padding ->
@@ -251,9 +251,10 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun BottomBar(state: NavigationState, nav: Navigator) {
+    private fun BottomBar(state: NavigationState, nav: Navigator, isAdmin: Boolean) {
         NavigationBar {
-            TABS.forEach { tab ->
+            // Downloads gravam na biblioteca compartilhada; o servidor só aceita contas admin.
+            TABS.filter { isAdmin || it.route != DownloadsRoute }.forEach { tab ->
                 NavigationBarItem(
                     selected = tab.route == state.topLevelRoute,
                     onClick = { nav.navigate(tab.route) },

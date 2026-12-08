@@ -50,14 +50,27 @@ describe("auth", () => {
 });
 
 describe("downloads", () => {
-  test("lista fila vazia para usuário autenticado", async () => {
-    const response = await env.api(token, "/downloads");
+  test("lista fila vazia para admin", async () => {
+    await env.addUser("root", "admin");
+    const response = await env.api(await env.login("root"), "/downloads");
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual([]);
   });
 
+  test("conta comum não vê nem cria downloads", async () => {
+    expect((await env.api(token, "/downloads")).status).toBe(403);
+    expect((await env.api(token, "/downloads/abc")).status).toBe(403);
+    const post = await env.api(token, "/downloads", {
+      method: "POST",
+      body: JSON.stringify({ url: "https://www.deezer.com/track/123" }),
+    });
+    expect(post.status).toBe(403);
+    expect(((await post.json()) as { error: string }).error).toContain("administradores");
+  });
+
   test("recusa novos jobs sem ARL configurado no servidor", async () => {
-    const response = await env.api(token, "/downloads", {
+    await env.addUser("root", "admin");
+    const response = await env.api(await env.login("root"), "/downloads", {
       method: "POST",
       body: JSON.stringify({ url: "https://www.deezer.com/track/123", bitrate: "320" }),
     });
