@@ -35,7 +35,7 @@ Configuração por variáveis de ambiente, todas em `server/.env.example` (pasta
 ./gradlew testDebugUnitTest --tests 'dev.musika.app.data.ApiContractTest'
 ```
 
-Precisa de JDK 17 e Android SDK (Android Studio ou `ANDROID_HOME`). O CI (`.github/workflows/ci.yml`) roda os dois lados em cada PR.
+Precisa de JDK 17 e Android SDK (Android Studio ou `ANDROID_HOME`). O CI (`.github/workflows/ci.yml`) roda os testes do servidor em cada PR; o APK de debug só é compilado (e publicado como artefato `musika-debug-apk`) no merge para a `main`.
 
 ## Arquitetura do servidor
 
