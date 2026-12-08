@@ -1,9 +1,11 @@
 package dev.musika.app.ui
 
 import android.Manifest
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -67,7 +69,9 @@ import dev.musika.app.ui.playlists.AddToPlaylistDialog
 import dev.musika.app.ui.playlists.PlaylistScreen
 import dev.musika.app.ui.playlists.PlaylistsScreen
 import dev.musika.app.ui.search.SearchScreen
+import dev.musika.app.ui.settings.SettingsScreen
 import dev.musika.app.ui.theme.MusikaTheme
+import dev.musika.app.ui.theme.isDark
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -78,6 +82,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object PlaylistsRoute : NavKey
 @Serializable data object DownloadsRoute : NavKey
 @Serializable data object FavoritesRoute : NavKey
+@Serializable data object SettingsRoute : NavKey
 @Serializable data class AlbumRoute(val id: Long) : NavKey
 @Serializable data class ArtistRoute(val id: Long) : NavKey
 @Serializable data class FolderRoute(val path: String) : NavKey
@@ -106,7 +111,16 @@ class MainActivity : ComponentActivity() {
         player = PlayerConnection(this, container.repository)
 
         setContent {
-            MusikaTheme {
+            val settings by container.settings.state.collectAsStateWithLifecycle()
+            val dark = settings.themeMode.isDark()
+            // Ícones da barra de status/navegação seguem o tema escolhido, não só o do sistema.
+            LaunchedEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+                )
+            }
+            MusikaTheme(darkTheme = dark, dynamicColor = settings.dynamicColor) {
                 val session by container.sessions.state.collectAsStateWithLifecycle()
                 Surface(Modifier.fillMaxSize()) {
                     when (val s = session) {
@@ -175,6 +189,7 @@ class MainActivity : ComponentActivity() {
                                 username = username,
                                 onAlbum = { nav.navigate(AlbumRoute(it)) },
                                 onFavorites = { nav.navigate(FavoritesRoute) },
+                                onSettings = { nav.navigate(SettingsRoute) },
                                 contentPadding = content,
                             )
                         }
@@ -198,6 +213,9 @@ class MainActivity : ComponentActivity() {
                         }
                         entry<DownloadsRoute> {
                             DownloadsScreen(contentPadding = content)
+                        }
+                        entry<SettingsRoute> {
+                            SettingsScreen(username = username, onBack = nav::goBack, contentPadding = content)
                         }
                         entry<FavoritesRoute> {
                             FavoritesScreen(onBack = nav::goBack, contentPadding = content)

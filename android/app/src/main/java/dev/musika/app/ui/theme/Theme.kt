@@ -10,17 +10,32 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import dev.musika.app.data.ThemeMode
 
 private val Purple = Color(0xFF7C4DFF)
 
 private val DarkFallback = darkColorScheme(primary = Color(0xFFCFBCFF), secondary = Color(0xFFCBC2DB))
 private val LightFallback = lightColorScheme(primary = Purple, secondary = Color(0xFF625B71))
 
-/** Material 3 com cores dinâmicas (Material You) no Android 12+. */
+/** Cores dinâmicas (Material You) só existem no Android 12+. */
+val supportsDynamicColor: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
 @Composable
-fun MusikaTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun ThemeMode.isDark(): Boolean = when (this) {
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
+}
+
+/** Material 3, com cores dinâmicas no Android 12+ quando [dynamicColor] está ligado. */
+@Composable
+fun MusikaTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = true,
+    content: @Composable () -> Unit,
+) {
     val colors = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        dynamicColor && supportsDynamicColor -> {
             val ctx = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
         }

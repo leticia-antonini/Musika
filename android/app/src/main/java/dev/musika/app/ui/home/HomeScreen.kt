@@ -10,8 +10,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -44,6 +44,7 @@ fun HomeScreen(
     username: String,
     onAlbum: (Long) -> Unit,
     onFavorites: () -> Unit,
+    onSettings: () -> Unit,
     contentPadding: PaddingValues,
 ) {
     val actions = LocalAppActions.current
@@ -64,8 +65,8 @@ fun HomeScreen(
             TopAppBar(
                 title = { Text("Olá, $username") },
                 actions = {
-                    IconButton(onClick = { scope.launch { repo.logout() } }) {
-                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Sair")
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Default.Settings, contentDescription = "Configurações")
                     }
                 },
             )

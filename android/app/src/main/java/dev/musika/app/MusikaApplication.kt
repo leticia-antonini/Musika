@@ -9,6 +9,7 @@ import coil3.request.crossfade
 import dev.musika.app.data.ApiProvider
 import dev.musika.app.data.MusikaRepository
 import dev.musika.app.data.SessionStore
+import dev.musika.app.data.SettingsStore
 import dev.musika.app.data.buildHttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -19,6 +20,7 @@ import okhttp3.OkHttpClient
 class AppContainer(app: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val sessions = SessionStore(app, scope)
+    val settings = SettingsStore(app, scope)
     val httpClient: OkHttpClient = buildHttpClient(sessions, scope)
     val repository = MusikaRepository(sessions, ApiProvider(httpClient))
 }
