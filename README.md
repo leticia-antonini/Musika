@@ -32,6 +32,7 @@ A imagem do servidor é publicada a cada release em `ghcr.io/leticia-antonini/mu
    # MUSIKA_DEEMIX_ARL=...                         # habilita downloads; trate como segredo
    # MUSIKA_DOWNLOADER_BITRATE=320                # 128, 320 ou flac
    # MUSIKA_DOWNLOADER_MAX_CONCURRENT=1
+   # MUSIKA_TRUST_PROXY=true                       # só atrás de um proxy reverso (veja abaixo)
    ```
 
 4. Suba o servidor:
@@ -40,13 +41,13 @@ A imagem do servidor é publicada a cada release em `ghcr.io/leticia-antonini/mu
    docker compose up -d
    ```
 
-5. Acesse `http://<ip-do-servidor>:4533/admin` e entre com `admin` e a senha do `.env`. Crie as contas dos usuários em **Usuários** e envie músicas em **Arquivos**, ou copie-as direto para a pasta de músicas (subpastas viram a árvore de pastas do painel). Configure `MUSIKA_DEEMIX_ARL` para habilitar a página **Downloads** no painel e a aba de downloads no app.
+5. Acesse `http://<ip-do-servidor>:4533/admin` e entre com `admin` e a senha do `.env`. Crie as contas dos usuários em **Usuários** e envie músicas em **Arquivos**, ou copie-as direto para a pasta de músicas (subpastas viram a árvore de pastas do painel). Configure `MUSIKA_DEEMIX_ARL` para habilitar a página **Downloads** no painel e a aba de downloads no app (só para contas admin).
 
 **Atualizar:** `docker compose pull && docker compose up -d`. O banco e as capas ficam no volume `musika-data`, e as músicas na pasta montada, então nada se perde ao trocar de versão.
 
 **Backup:** copie a pasta de músicas e o volume `musika-data` (ex.: `docker run --rm -v musika_musika-data:/data -v "$PWD":/backup alpine tar czf /backup/musika-data.tgz -C /data .`).
 
-**Acesso fora de casa:** coloque o servidor atrás de um proxy reverso com HTTPS (Caddy, Nginx, Traefik) ou de uma VPN como Tailscale. O app aceita `http://` na rede local, mas use `https://` quando o servidor estiver exposto à internet.
+**Acesso fora de casa:** coloque o servidor atrás de um proxy reverso com HTTPS (Caddy, Nginx, Traefik) ou de uma VPN como Tailscale. O app aceita `http://` na rede local, mas use `https://` quando o servidor estiver exposto à internet. Atrás de um proxy, defina `MUSIKA_TRUST_PROXY=true` para o limite de tentativas de login usar o IP real de quem acessa (`X-Forwarded-For`) e o cookie do painel sair com `Secure`. Sem proxy, deixe desligado: senão qualquer cliente pode forjar o IP.
 
 ### Rodando a partir do código
 

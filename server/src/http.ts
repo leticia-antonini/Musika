@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
+import type { LoginLimiter } from "./auth/ratelimit.ts";
 import type { User } from "./auth/users.ts";
 import type { Config } from "./config.ts";
 import type { DB } from "./db/index.ts";
@@ -12,12 +13,21 @@ export interface Deps {
   db: DB;
   library: Library;
   downloader: Downloader;
+  loginLimiter: LoginLimiter;
 }
 
-export type AppEnv = { Variables: { user: User; token: string } };
+export type AppEnv = {
+  /** Preenchido em index.ts com o IP da conexão (Bun `server.requestIP`). */
+  Bindings: { ip?: string };
+  Variables: { user: User; token: string };
+};
 
 export function badRequest(message: string): never {
   throw new HTTPException(400, { message });
+}
+
+export function forbidden(message: string): never {
+  throw new HTTPException(403, { message });
 }
 
 export function notFound(message = "Não encontrado."): never {

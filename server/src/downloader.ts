@@ -196,10 +196,19 @@ export class Downloader {
         job.progress = Math.min(99, Math.floor(((index + 1) / items.length) * 100));
       }
 
-      await this.library.scan();
+      let scanError: string | undefined;
+      try {
+        await this.library.scan();
+      } catch (error) {
+        scanError = `Arquivos baixados, mas a varredura falhou: ${error instanceof Error ? error.message : String(error)}`;
+      }
       job.progress = 100;
-      job.status = job.failedTracks > 0 ? "completed_with_errors" : "completed";
-      if (job.failedTracks > 0) job.error = `${job.failedTracks} faixa(s) não puderam ser baixadas.`;
+      job.status = job.failedTracks > 0 || scanError ? "completed_with_errors" : "completed";
+      const errors = [
+        job.failedTracks > 0 ? `${job.failedTracks} faixa(s) não puderam ser baixadas.` : undefined,
+        scanError,
+      ].filter(Boolean);
+      if (errors.length) job.error = errors.join(" ");
     } catch (error) {
       job.status = "failed";
       job.error = error instanceof Error ? error.message : String(error);

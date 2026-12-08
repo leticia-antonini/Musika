@@ -1,9 +1,13 @@
+import { notFound } from "../http.ts";
+
 /**
  * Resposta de arquivo com suporte a HTTP Range (206 Partial Content), usada pelo player
  * do app para seek e para retomar downloads.
  */
 export async function fileResponse(path: string, mime: string, rangeHeader: string | undefined): Promise<Response> {
   const file = Bun.file(path);
+  // Faixa no banco cujo arquivo sumiu do disco (antes da próxima varredura): 404, não um 200 vazio.
+  if (!(await file.exists())) notFound("Arquivo da música não encontrado no disco.");
   const size = file.size;
   const base = {
     "Accept-Ranges": "bytes",

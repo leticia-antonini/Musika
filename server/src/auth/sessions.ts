@@ -5,6 +5,8 @@ export type SessionKind = "api" | "admin";
 
 const DAY = 24 * 60 * 60 * 1000;
 const TTL: Record<SessionKind, number> = { api: 90 * DAY, admin: 7 * DAY };
+/** Renova a sessão no máximo uma vez por minuto, para não gravar no banco a cada capa ou trecho de áudio. */
+const TOUCH_INTERVAL = 60 * 1000;
 
 function hashToken(token: string): string {
   return new Bun.CryptoHasher("sha256").update(token).digest("hex");
@@ -25,8 +27,8 @@ export function createSession(db: DB, userId: number, kind: SessionKind, deviceN
 export function resolveSession(db: DB, token: string, kind: SessionKind): User | null {
   const hash = hashToken(token);
   const row = db
-    .query<{ user_id: number; expires_at: number }, { hash: string; kind: SessionKind }>(
-      "SELECT user_id, expires_at FROM sessions WHERE token_hash = $hash AND kind = $kind",
+    .query<{ user_id: number; expires_at: number; last_used_at: number }, { hash: string; kind: SessionKind }>(
+      "SELECT user_id, expires_at, last_used_at FROM sessions WHERE token_hash = $hash AND kind = $kind",
     )
     .get({ hash, kind });
   if (!row) return null;
@@ -35,11 +37,13 @@ export function resolveSession(db: DB, token: string, kind: SessionKind): User |
     db.query("DELETE FROM sessions WHERE token_hash = $hash").run({ hash });
     return null;
   }
-  db.query("UPDATE sessions SET last_used_at = $now, expires_at = $expires WHERE token_hash = $hash").run({
-    now,
-    expires: now + TTL[kind],
-    hash,
-  });
+  if (now - row.last_used_at >= TOUCH_INTERVAL) {
+    db.query("UPDATE sessions SET last_used_at = $now, expires_at = $expires WHERE token_hash = $hash").run({
+      now,
+      expires: now + TTL[kind],
+      hash,
+    });
+  }
   return getUser(db, row.user_id);
 }
 

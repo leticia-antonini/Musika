@@ -1,9 +1,10 @@
 import { type Context, Hono } from "hono";
 import { bearerAuth } from "hono/bearer-auth";
 import { z } from "zod";
+import { clientIp, tooManyAttempts } from "../auth/ratelimit.ts";
 import { createSession, deleteSession, resolveSession } from "../auth/sessions.ts";
 import { setPassword, verifyPassword } from "../auth/users.ts";
-import { type AppEnv, type Deps, idParam, notFound, optionalInt, pageParams, parseJson } from "../http.ts";
+import { type AppEnv, type Deps, forbidden, idParam, notFound, optionalInt, pageParams, parseJson } from "../http.ts";
 import * as catalog from "../library/catalog.ts";
 import { listFolder } from "../library/files.ts";
 import { COVER_ID_RE } from "../library/library.ts";
@@ -18,7 +19,7 @@ export const API_VERSION = 1;
  * API REST consumida pelo app Android, montada em /api/v1.
  * Autenticação: `Authorization: Bearer <token>` obtido em POST /auth/login.
  */
-export function apiRoutes({ db, library, downloader }: Deps) {
+export function apiRoutes({ db, library, downloader, config, loginLimiter }: Deps) {
   const api = new Hono<AppEnv>();
 
   api.get("/server", (c) => c.json({ name: "Musika", apiVersion: API_VERSION }));
@@ -28,8 +29,18 @@ export function apiRoutes({ db, library, downloader }: Deps) {
       c,
       z.object({ username: z.string(), password: z.string(), deviceName: z.string().max(100).optional() }),
     );
+    const ip = clientIp(c, config.trustProxy);
+    const wait = loginLimiter.retryAfter(ip, body.username);
+    if (wait > 0) {
+      c.header("Retry-After", String(wait));
+      return c.json({ error: tooManyAttempts(wait) }, 429);
+    }
     const user = await verifyPassword(db, body.username, body.password);
-    if (!user) return c.json({ error: "Usuário ou senha incorretos." }, 401);
+    if (!user) {
+      loginLimiter.fail(ip, body.username);
+      return c.json({ error: "Usuário ou senha incorretos." }, 401);
+    }
+    loginLimiter.succeed(ip, body.username);
     const token = createSession(db, user.id, "api", body.deviceName);
     return c.json({ token, user });
   });
@@ -56,7 +67,12 @@ export function apiRoutes({ db, library, downloader }: Deps) {
 
   api.get("/me", (c) => c.json(c.get("user")));
 
-  // Downloads são executados dentro do processo Musika pela biblioteca deemix.
+  // Downloads são executados dentro do processo Musika pela biblioteca deemix. Como gravam na
+  // biblioteca compartilhada, só contas admin podem usar (e ver a fila).
+  api.use("/downloads/*", (c, next) => {
+    if (c.get("user").role !== "admin") forbidden("Só administradores podem baixar músicas.");
+    return next();
+  });
   api.get("/downloads", (c) => c.json(downloader.list()));
   api.post("/downloads", async (c) => {
     const body = await parseJson(
@@ -146,10 +162,11 @@ export function apiRoutes({ db, library, downloader }: Deps) {
     });
   });
 
-  api.get("/covers/:coverId", (c) => {
+  api.get("/covers/:coverId", async (c) => {
     const id = c.req.param("coverId");
     if (!COVER_ID_RE.test(id)) notFound();
     const file = Bun.file(`${library.coversDir}/${id}`);
+    if (!(await file.exists())) notFound();
     return new Response(file, { headers: { "Cache-Control": "private, max-age=31536000, immutable" } });
   });
 

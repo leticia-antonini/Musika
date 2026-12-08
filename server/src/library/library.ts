@@ -23,6 +23,9 @@ export interface ScanResult {
   finishedAt: number;
 }
 
+/** Varredura cancelada antes de remover faixas, porque a biblioteca parece indisponível. */
+export class ScanAbortedError extends Error {}
+
 export interface MetadataEdit {
   title: string;
   artist: string;
@@ -54,6 +57,8 @@ export class Library {
   readonly coversDir: string;
   private running: Promise<ScanResult> | null = null;
   lastScan: ScanResult | null = null;
+  /** Motivo da última varredura completa ter falhado; limpo quando uma varredura termina bem. */
+  lastScanError: { message: string; at: number } | null = null;
 
   constructor(
     readonly db: DB,
@@ -72,9 +77,20 @@ export class Library {
   /** Varredura completa. Chamadas simultâneas reaproveitam a varredura em andamento. */
   scan(): Promise<ScanResult> {
     if (!this.running) {
-      this.running = this.fullScan().finally(() => {
-        this.running = null;
-      });
+      this.running = this.fullScan()
+        .then(
+          (r) => {
+            this.lastScanError = null;
+            return r;
+          },
+          (e: unknown) => {
+            this.lastScanError = { message: e instanceof Error ? e.message : String(e), at: Date.now() };
+            throw e;
+          },
+        )
+        .finally(() => {
+          this.running = null;
+        });
     }
     return this.running;
   }
@@ -82,12 +98,21 @@ export class Library {
   private async fullScan(): Promise<ScanResult> {
     const result = emptyResult();
     const seen = new Set<string>();
+    // Qualquer pasta que não possa ser lida cancela a varredura antes de remover faixas: com um HD
+    // desmontado ou um volume que não subiu, apagar "o que sumiu" levaria playlists, favoritos e
+    // histórico de todas as contas junto.
     for await (const abs of walk(this.root)) {
       const rel = toRel(this.root, abs);
       seen.add(rel);
       await this.scanOne(rel, result);
     }
     const all = this.db.query<{ id: number; path: string }, []>("SELECT id, path FROM tracks").all();
+    if (seen.size === 0 && all.length > 0) {
+      throw new ScanAbortedError(
+        `A pasta de músicas (${this.root}) está vazia, mas o banco tem ${all.length} faixa(s). ` +
+          "A varredura foi cancelada sem remover nada. Confira se a pasta está montada.",
+      );
+    }
     const del = this.db.query("DELETE FROM tracks WHERE id = $id");
     this.db.transaction(() => {
       for (const row of all) {
@@ -299,8 +324,11 @@ async function* walk(dir: string): AsyncGenerator<string> {
   let entries: import("node:fs").Dirent[];
   try {
     entries = await readdir(dir, { withFileTypes: true });
-  } catch {
-    return;
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new ScanAbortedError(
+      `Não foi possível ler a pasta ${dir}; a varredura foi cancelada sem remover nada. (${reason})`,
+    );
   }
   for (const entry of entries) {
     if (entry.name.startsWith(".")) continue;
