@@ -2,25 +2,61 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Estado atual
+## Visão geral
 
-O repositório ainda não tem código (só `README.md`). Ainda não existem comandos de build, lint ou teste. Quando o primeiro scaffold for criado, atualize este arquivo com os comandos reais (incluindo como rodar um único teste) e remova esta seção.
+Musika é um servidor de músicas self-hosted em duas partes, no mesmo repositório:
 
-## Objetivo do projeto
+- `server/`: backend em **Bun + TypeScript** (Hono, `bun:sqlite`, `music-metadata`). Serve a API REST do app em `/api/v1` e o painel admin renderizado no servidor em `/admin`.
+- `android/`: app Android nativo em **Kotlin + Jetpack Compose** (Material 3, Media3/ExoPlayer, Retrofit, Coil, Navigation Compose).
 
-Musika é um servidor de músicas self-hosted, composto por duas partes que vivem neste mesmo repositório:
+Os textos voltados ao usuário (painel, mensagens de erro da API, app) são em português.
 
-1. **Backend + painel admin (self-hosted)**
-   - Gerencia os arquivos de áudio organizados em pastas no disco. O sistema de arquivos é a fonte dos arquivos; o banco guarda metadados e referências aos caminhos.
-   - Gerencia metadados das músicas (título, artista, álbum, capa, duração etc.), lendo tags dos arquivos e permitindo edição pelo painel admin.
-   - Expõe uma API consumida pelo app mobile (catálogo, busca, streaming de áudio, capas).
-   - Suporta múltiplas contas de usuário. Dados por usuário (playlists, favoritos, histórico) devem ser isolados por conta; o painel admin é restrito a contas com papel de administrador.
+## Comandos
 
-2. **App Android nativo**
-   - Cliente da API do backend, com funcionalidades modernas de player (reprodução em segundo plano, controles na notificação/tela de bloqueio, fila, playlists, busca).
+### Servidor (`cd server`)
 
-## Diretrizes de arquitetura
+```sh
+bun install
+MUSIKA_ADMIN_PASSWORD=senha-forte bun run dev   # hot reload; cria a conta admin no 1º boot
+bun test                                        # todos os testes
+bun test test/api.test.ts                       # um arquivo
+bun test -t "playlists de uma conta"            # testes cujo nome casa com o padrão
+bun run typecheck                               # tsc --noEmit
+bun run lint                                    # biome check (bun run format corrige)
+```
 
-- A API é o contrato entre backend e app: mudanças na API devem ser refletidas nos dois lados no mesmo PR, ou versionadas.
-- O backend deve rodar em um único host do usuário (self-hosted), então prefira dependências fáceis de implantar (ex.: um container Docker) a serviços externos gerenciados.
-- Streaming de áudio deve suportar requisições HTTP Range, para permitir seek e retomada no app.
+Configuração por variáveis de ambiente, todas em `server/.env.example` (pasta das músicas, pasta de dados, porta etc.). `docker compose up` na raiz sobe o servidor com `./music` montado como biblioteca.
+
+### App Android (`cd android`)
+
+```sh
+./gradlew assembleDebug                 # APK de debug
+./gradlew testDebugUnitTest             # testes JVM
+./gradlew testDebugUnitTest --tests 'dev.musika.app.data.ApiContractTest'
+```
+
+Precisa de JDK 17 e Android SDK (Android Studio ou `ANDROID_HOME`). O CI (`.github/workflows/ci.yml`) roda os dois lados em cada PR.
+
+## Arquitetura do servidor
+
+- **Pastas no disco são a fonte dos arquivos; o SQLite guarda metadados e o caminho relativo.** `src/library/library.ts` (`Library`) varre `MUSIKA_LIBRARY_DIR`, lê tags com `music-metadata` e faz upsert de artistas/álbuns/faixas. A varredura completa roda no boot, a cada `MUSIKA_SCAN_INTERVAL_MINUTES` e pelo painel. Uma faixa só é relida se o tamanho ou o mtime mudou.
+- **Caminhos** sempre relativos à raiz, com `/`, normalizados por `src/library/paths.ts` (`normalizeRel`/`toAbsolute` impedem sair da biblioteca). Use essas funções em qualquer código novo que receba um caminho.
+- **Mover/renomear/apagar** passa por `src/library/files.ts`, que reescreve `tracks.path` no banco em vez de reindexar, preservando os ids das faixas (playlists, favoritos e histórico apontam para esses ids). Uma operação de arquivo que não passe por lá faz a próxima varredura apagar e recriar as faixas com ids novos.
+- **Edição de metadados** (`Library.updateMetadata`) grava as tags no arquivo com `updateFile` do `music-metadata` quando o formato permite e marca `metadata_locked = 1`; faixas travadas têm só os campos técnicos atualizados nas varreduras.
+- **Capas** são extraídas (embutidas ou `cover/folder.jpg` na pasta) para `MUSIKA_DATA_DIR/covers/<sha1>.<ext>` e referenciadas por `cover_id`.
+- **Contas**: `users.role` é `admin` ou `user`. O catálogo é compartilhado; playlists, favoritos e histórico são por conta (`src/userdata.ts`, toda query filtra por `userId`). Sessões em `sessions` guardam só o SHA-256 do token; `kind = 'api'` (Bearer, app) e `kind = 'admin'` (cookie `musika_admin`, painel). O painel só aceita contas admin e usa o middleware `csrf` do Hono (checagem de Origin).
+- **Banco**: `src/db/migrations.ts` é uma lista ordenada aplicada via `PRAGMA user_version`. Nunca edite uma migração existente; acrescente uma nova. `bun:sqlite` roda com `strict: true`, então os parâmetros são `$nome` no SQL e `{ nome }` no objeto.
+- **Streaming** (`src/api/stream.ts`) responde `206` para `Range`, o que o ExoPlayer usa para seek.
+- **Testes** usam `test/helpers.ts`: `setup()` cria pastas temporárias, banco `:memory:` e o app Hono, e testa via `app.request()` sem abrir porta. `makeTaggedWav()` gera WAVs com tags para servir de fixture.
+- Arquivos `.tsx` do painel começam com `/** @jsxImportSource hono/jsx */` para funcionarem mesmo quando o servidor é iniciado fora de `server/`.
+
+## Arquitetura do app
+
+- `MusikaApplication` monta um `AppContainer` manual (sem framework de DI): `SessionStore` (DataStore com servidor + token), um único `OkHttpClient` com `AuthInterceptor`, e `MusikaRepository`. Acesse com `context.musika`.
+- **O mesmo `OkHttpClient` serve API, áudio e capas**: o Retrofit, o `OkHttpDataSource` do ExoPlayer e o Coil (`SingletonImageLoader.Factory`) passam pelo interceptor que injeta `Authorization: Bearer`. Um 401 do servidor limpa a sessão e o app volta para a tela de login.
+- **Reprodução**: `PlaybackService` (Media3 `MediaSessionService`) tem o ExoPlayer e cuida da notificação, da tela de bloqueio e do foco de áudio, e registra cada faixa tocada em `POST /plays`. A UI fala com ele por `PlayerConnection` (um `MediaController` exposto como `StateFlow<PlayerUiState>`), conectado em `MainActivity.onStart` e liberado em `onStop`.
+- **UI**: Compose + Material 3 com cores dinâmicas; rotas type-safe (`@Serializable`) em `ui/MainActivity.kt`. Repositório, player e ações globais (adicionar à playlist, snackbar) chegam às telas via `LocalAppActions`. As telas carregam dados com `rememberLoadable { ... }` + `LoadableContent` (`ui/components/Common.kt`).
+
+## Contrato da API
+
+`server/src/api/routes.ts` e `android/app/src/main/java/dev/musika/app/data/api/` (`Models.kt`, `MusikaApi.kt`) precisam andar juntos: uma mudança de endpoint ou de DTO altera os dois lados no mesmo PR, ou vira uma nova versão (`/api/v2`). Os DTOs do servidor são camelCase e planos (ex.: `artistName`, `albumTitle` dentro da faixa). `ApiContractTest` no app decodifica exemplos do JSON real do servidor.
