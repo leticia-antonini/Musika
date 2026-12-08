@@ -1,0 +1,41 @@
+import { join } from "node:path";
+import { createApp } from "./app.ts";
+import { purgeExpiredSessions } from "./auth/sessions.ts";
+import { createUser, userCount } from "./auth/users.ts";
+import { loadConfig } from "./config.ts";
+import { openDatabase } from "./db/index.ts";
+import { Library } from "./library/library.ts";
+
+const config = loadConfig();
+const db = openDatabase(join(config.dataDir, "musika.db"));
+const library = new Library(db, config.libraryDir, config.dataDir);
+
+if (userCount(db) === 0) {
+  if (!config.adminPassword) {
+    console.error("Nenhuma conta existe ainda. Defina MUSIKA_ADMIN_PASSWORD para criar o administrador inicial.");
+    process.exit(1);
+  }
+  await createUser(db, config.adminUsername, config.adminPassword, "admin");
+  console.log(`Conta de administrador "${config.adminUsername}" criada.`);
+}
+
+const app = createApp({ config, db, library });
+
+const server = Bun.serve({
+  port: config.port,
+  fetch: app.fetch,
+  maxRequestBodySize: config.maxUploadBytes,
+  // Streams longos de áudio não devem ser cortados pelo timeout ocioso padrão.
+  idleTimeout: 0,
+});
+console.log(`Musika ouvindo em ${server.url} (biblioteca: ${config.libraryDir})`);
+
+const runScan = () =>
+  library.scan().then(
+    (r) => console.log(`Varredura: +${r.added} ~${r.updated} -${r.removed} (${r.errors.length} erros)`),
+    (e) => console.error("Falha na varredura:", e),
+  );
+
+runScan();
+if (config.scanIntervalMinutes > 0) setInterval(runScan, config.scanIntervalMinutes * 60_000);
+setInterval(() => purgeExpiredSessions(db), 6 * 3600_000);

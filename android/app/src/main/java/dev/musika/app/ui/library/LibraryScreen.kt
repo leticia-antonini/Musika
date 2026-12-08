@@ -1,0 +1,170 @@
+package dev.musika.app.ui.library
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.musika.app.ui.LocalAppActions
+import dev.musika.app.ui.components.CoverCard
+import dev.musika.app.ui.components.CoverImage
+import dev.musika.app.ui.components.EmptyState
+import dev.musika.app.ui.components.LoadableContent
+import dev.musika.app.ui.components.TrackRow
+import dev.musika.app.ui.components.rememberLoadable
+import kotlinx.coroutines.launch
+
+private val TABS = listOf("Álbuns", "Artistas", "Músicas", "Pastas")
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LibraryScreen(
+    onAlbum: (Long) -> Unit,
+    onArtist: (Long) -> Unit,
+    onFolder: (String) -> Unit,
+    contentPadding: PaddingValues,
+) {
+    val pager = rememberPagerState { TABS.size }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize()) {
+        TopAppBar(title = { Text("Biblioteca") })
+        PrimaryTabRow(selectedTabIndex = pager.currentPage) {
+            TABS.forEachIndexed { i, title ->
+                Tab(
+                    selected = pager.currentPage == i,
+                    onClick = { scope.launch { pager.animateScrollToPage(i) } },
+                    text = { Text(title) },
+                )
+            }
+        }
+        HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
+            when (page) {
+                0 -> AlbumsTab(onAlbum, contentPadding)
+                1 -> ArtistsTab(onArtist, contentPadding)
+                2 -> TracksTab(contentPadding)
+                else -> FoldersTab(onFolder, contentPadding)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumsTab(onAlbum: (Long) -> Unit, contentPadding: PaddingValues) {
+    val repo = LocalAppActions.current.repository
+    val albums = rememberLoadable { repo.albums() }
+    LoadableContent(albums) { list ->
+        if (list.isEmpty()) return@LoadableContent EmptyState("Nenhum álbum ainda.")
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(150.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 16.dp,
+                bottom = contentPadding.calculateBottomPadding() + 16.dp,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(list, key = { it.id }) { album ->
+                CoverCard(
+                    title = album.title,
+                    subtitle = listOfNotNull(album.artistName, album.year?.toString()).joinToString(" · "),
+                    coverId = album.coverId,
+                    onClick = { onAlbum(album.id) },
+                    size = 160.dp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtistsTab(onArtist: (Long) -> Unit, contentPadding: PaddingValues) {
+    val repo = LocalAppActions.current.repository
+    val artists = rememberLoadable { repo.artists() }
+    LoadableContent(artists) { list ->
+        if (list.isEmpty()) return@LoadableContent EmptyState("Nenhum artista ainda.")
+        LazyColumn(contentPadding = contentPadding) {
+            items(list, key = { it.id }) { artist ->
+                ListItem(
+                    headlineContent = { Text(artist.name) },
+                    supportingContent = { Text("${artist.albumCount} álbuns · ${artist.trackCount} músicas") },
+                    leadingContent = { CoverImage(artist.coverId, 48.dp, corner = 24.dp) },
+                    modifier = Modifier.clickable { onArtist(artist.id) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TracksTab(contentPadding: PaddingValues) {
+    val actions = LocalAppActions.current
+    val tracks = rememberLoadable { actions.repository.tracks() }
+    LoadableContent(tracks) { list ->
+        if (list.isEmpty()) return@LoadableContent EmptyState("Nenhuma música ainda.")
+        LazyColumn(contentPadding = contentPadding) {
+            item {
+                ListItem(
+                    headlineContent = { Text("Tocar tudo em ordem aleatória") },
+                    leadingContent = { Icon(Icons.Default.Shuffle, null) },
+                    modifier = Modifier.fillMaxWidth().clickable { actions.player.play(list, shuffle = true) },
+                )
+            }
+            itemsIndexed(list, key = { _, t -> t.id }) { i, track ->
+                TrackRow(track, onClick = { actions.player.play(list, i) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun FoldersTab(onFolder: (String) -> Unit, contentPadding: PaddingValues) {
+    FolderContent(path = "", onFolder = onFolder, contentPadding = contentPadding)
+}
+
+/** Conteúdo de uma pasta da biblioteca: subpastas e músicas. Reusado pela tela de pasta. */
+@Composable
+fun FolderContent(path: String, onFolder: (String) -> Unit, contentPadding: PaddingValues) {
+    val actions = LocalAppActions.current
+    val listing = rememberLoadable(path) { actions.repository.folder(path) }
+    LoadableContent(listing) { folder ->
+        if (folder.folders.isEmpty() && folder.tracks.isEmpty()) return@LoadableContent EmptyState("Pasta vazia.")
+        LazyColumn(contentPadding = contentPadding) {
+            items(folder.folders, key = { "d:" + it.path }) { sub ->
+                ListItem(
+                    headlineContent = { Text(sub.name) },
+                    leadingContent = { Icon(Icons.Default.Folder, null) },
+                    modifier = Modifier.clickable { onFolder(sub.path) },
+                )
+            }
+            itemsIndexed(folder.tracks, key = { _, t -> "t:" + t.id }) { i, track ->
+                TrackRow(track, onClick = { actions.player.play(folder.tracks, i) })
+            }
+        }
+    }
+}
+
