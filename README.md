@@ -64,6 +64,10 @@ Todo o CI roda só quando uma release é publicada. Para lançar uma versão, cr
 
 Nenhuma action roda em PRs ou em commits na `main`. Os testes do servidor rodam dentro do workflow de release, antes de publicar a imagem.
 
+## Letras
+
+Coloque um arquivo `.lrc` com o mesmo nome da música na mesma pasta (ex.: `Banda/Disco/01 Abertura.flac` e `Banda/Disco/01 Abertura.lrc`), copiando direto para a pasta ou enviando pelo painel em **Arquivos**. Não precisa de nova varredura. Letras com marcações de tempo (`[mm:ss.xx]`) aparecem sincronizadas no app, com a linha atual destacada, e tocar numa linha pula para aquele trecho. Arquivos sem marcações aparecem como texto corrido. Ao mover, renomear ou apagar a música pelo painel, o `.lrc` vai junto.
+
 ## App Android
 
 Baixe o APK da [última release](https://github.com/leticia-antonini/Musika/releases/latest), ou abra `android/` no Android Studio e rode `./gradlew assembleDebug`. No primeiro acesso, informe o endereço do servidor (ex.: `192.168.0.10:4533`), usuário e senha. Contas novas são criadas pelo painel admin.
@@ -79,6 +83,7 @@ Base `/api/v1`, autenticação `Authorization: Bearer <token>` obtido em `POST /
 | GET / PUT | `/me`, `/me/password` | Conta atual |
 | GET | `/tracks`, `/tracks/random`, `/tracks/:id` | Faixas (`limit`, `offset`, `albumId`, `artistId`) |
 | GET | `/tracks/:id/stream` | Áudio, com suporte a `Range` |
+| GET | `/tracks/:id/lyrics` | Letra do `.lrc` da música (`{ synced, lines: [{ timeMs, text }] }`), 404 se não houver |
 | GET | `/albums`, `/albums/recent`, `/albums/:id` | Álbuns (detalhe inclui faixas) |
 | GET | `/artists`, `/artists/:id` | Artistas (detalhe inclui álbuns e faixas) |
 | GET | `/search?q=` | Busca em faixas, álbuns e artistas |

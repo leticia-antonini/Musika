@@ -2,7 +2,13 @@ import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { pruneOrphans } from "./catalog.ts";
 import type { Library } from "./library.ts";
+import { findLrcFile } from "./lyrics.ts";
 import { audioMime, normalizeRel, PathError, parentOf, toAbsolute, validateName } from "./paths.ts";
+
+const isLrc = (name: string) => extname(name).toLowerCase() === ".lrc";
+
+/** Arquivos que o painel mostra e aceita: áudio e letras (.lrc). */
+const isManaged = (name: string) => Boolean(audioMime(name)) || isLrc(name);
 
 export interface FolderEntry {
   name: string;
@@ -12,7 +18,7 @@ export interface FolderEntry {
   trackId?: number;
 }
 
-/** Lista o conteúdo de uma pasta da biblioteca (pastas primeiro, depois arquivos de áudio). */
+/** Lista o conteúdo de uma pasta da biblioteca (pastas primeiro, depois arquivos de áudio e letras). */
 export async function listFolder(lib: Library, rel: string): Promise<FolderEntry[]> {
   const folder = normalizeRel(rel);
   const abs = toAbsolute(lib.root, folder);
@@ -28,7 +34,7 @@ export async function listFolder(lib: Library, rel: string): Promise<FolderEntry
     if (e.name.startsWith(".")) continue;
     const path = folder ? `${folder}/${e.name}` : e.name;
     if (e.isDirectory()) out.push({ name: e.name, path, type: "folder" });
-    else if (e.isFile() && audioMime(e.name)) {
+    else if (e.isFile() && isManaged(e.name)) {
       const st = await stat(join(abs, e.name));
       out.push({ name: e.name, path, type: "file", size: st.size, trackId: trackIds.get(path) });
     }
@@ -42,7 +48,10 @@ export async function createFolder(lib: Library, parent: string, name: string): 
   return rel;
 }
 
-/** Salva arquivos enviados numa pasta e já indexa cada um. Nunca sobrescreve: adiciona sufixo numérico. */
+/**
+ * Salva arquivos enviados numa pasta e já indexa os de áudio. Nunca sobrescreve áudio (adiciona sufixo
+ * numérico); um .lrc com o mesmo nome substitui o anterior, para facilitar a troca da letra.
+ */
 export async function saveUploads(lib: Library, folder: string, files: File[]) {
   const target = normalizeRel(folder);
   const dirAbs = toAbsolute(lib.root, target);
@@ -51,6 +60,11 @@ export async function saveUploads(lib: Library, folder: string, files: File[]) {
   const rejected: string[] = [];
   for (const file of files) {
     const name = validateName(basename(file.name.replaceAll("\\", "/")));
+    if (isLrc(name)) {
+      await Bun.write(join(dirAbs, name), file);
+      saved.push(joinRel(target, name));
+      continue;
+    }
     if (!audioMime(name)) {
       rejected.push(file.name);
       continue;
@@ -59,7 +73,7 @@ export async function saveUploads(lib: Library, folder: string, files: File[]) {
     await Bun.write(join(dirAbs, finalName), file);
     saved.push(joinRel(target, finalName));
   }
-  const scan = await lib.scanPaths(saved);
+  const scan = await lib.scanPaths(saved.filter((p) => audioMime(p)));
   return { saved, rejected, scan };
 }
 
@@ -77,9 +91,14 @@ export async function movePath(lib: Library, from: string, to: string): Promise<
   const dstAbs = toAbsolute(lib.root, dst);
   if (await exists(dstAbs)) throw new PathError("Já existe um item com esse nome no destino.");
   const isDir = (await stat(srcAbs)).isDirectory();
-  if (!isDir && !audioMime(dst)) throw new PathError("Mantenha a extensão de áudio do arquivo.");
+  if (!isDir && isLrc(src) !== isLrc(dst)) throw new PathError("Mantenha a extensão .lrc do arquivo de letra.");
+  if (!isDir && !isLrc(src) && !audioMime(dst)) throw new PathError("Mantenha a extensão de áudio do arquivo.");
+  // A letra acompanha a música: "Banda/01.mp3" -> "Outra/Faixa.mp3" leva "01.lrc" para "Outra/Faixa.lrc".
+  const lrc = !isDir && audioMime(src) ? await findLrcFile(srcAbs) : null;
+  const lrcDst = lrc ? dstAbs.slice(0, dstAbs.length - extname(dstAbs).length) + extname(lrc) : null;
   await mkdir(toAbsolute(lib.root, parentOf(dst)), { recursive: true });
   await rename(srcAbs, dstAbs);
+  if (lrc && lrcDst && !(await exists(lrcDst))) await rename(lrc, lrcDst);
 
   const rows = lib.db
     .query<{ id: number; path: string }, { src: string }>(
@@ -100,7 +119,10 @@ export async function movePath(lib: Library, from: string, to: string): Promise<
 export async function deletePath(lib: Library, rel: string) {
   const target = normalizeRel(rel);
   if (!target) throw new PathError("Não é possível apagar a raiz da biblioteca.");
-  await rm(toAbsolute(lib.root, target), { recursive: true });
+  const abs = toAbsolute(lib.root, target);
+  const lrc = audioMime(target) && (await stat(abs)).isFile() ? await findLrcFile(abs) : null;
+  await rm(abs, { recursive: true });
+  if (lrc) await rm(lrc, { force: true });
   lib.db
     .query("DELETE FROM tracks WHERE path = $target OR substr(path, 1, length($target) + 1) = $target || '/'")
     .run({ target });

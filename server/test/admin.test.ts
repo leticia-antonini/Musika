@@ -93,3 +93,23 @@ test("não remove o último administrador", async () => {
   });
   expect(res.headers.get("location")).toContain("err=");
 });
+
+test("upload aceita .lrc e a página da música mostra a letra", async () => {
+  const { cookie } = await adminLogin("root");
+  const headers = { Origin: ORIGIN, Cookie: cookie as string };
+  const wav = new Blob([(await makeTaggedWav({ title: "Com letra" })) as Uint8Array<ArrayBuffer>]);
+  await env.app.request(`${ORIGIN}/admin/library/upload`, {
+    method: "POST",
+    headers,
+    body: form({ folder: "A", files: wav }, "faixa.wav"),
+  });
+  const up = await env.app.request(`${ORIGIN}/admin/library/upload`, {
+    method: "POST",
+    headers,
+    body: form({ folder: "A", files: new Blob(["[00:01.00]Linha cantada"]) }, "faixa.lrc"),
+  });
+  expect(up.headers.get("location")).toContain("ok=");
+  expect(existsSync(join(env.libraryDir, "A/faixa.lrc"))).toBe(true);
+  const page = await env.app.request(`${ORIGIN}/admin/tracks/1`, { headers });
+  expect(await page.text()).toContain("Linha cantada");
+});

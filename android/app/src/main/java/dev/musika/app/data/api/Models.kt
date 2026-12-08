@@ -134,3 +134,10 @@ data class ChangePasswordRequest(val currentPassword: String, val newPassword: S
 
 @Serializable
 data class TokenResponse(val token: String)
+
+@Serializable
+data class LyricLine(val timeMs: Long, val text: String)
+
+/** Letra vinda de um .lrc ao lado da música (server/src/library/lyrics.ts). */
+@Serializable
+data class Lyrics(val synced: Boolean, val lines: List<LyricLine>)

@@ -7,6 +7,7 @@ import { type AppEnv, type Deps, idParam, notFound, optionalInt, pageParams, par
 import * as catalog from "../library/catalog.ts";
 import { listFolder } from "../library/files.ts";
 import { COVER_ID_RE } from "../library/library.ts";
+import { readLyrics } from "../library/lyrics.ts";
 import { toAbsolute } from "../library/paths.ts";
 import * as userdata from "../userdata.ts";
 import { fileResponse } from "./stream.ts";
@@ -81,6 +82,13 @@ export function apiRoutes({ db, library }: Deps) {
   api.get("/tracks/:id/stream", async (c) => {
     const track = catalog.getTrack(db, idParam(c)) ?? notFound();
     return fileResponse(toAbsolute(library.root, track.path), track.mime, c.req.header("range"));
+  });
+
+  // Letra do arquivo .lrc com o mesmo nome da música. 404 quando não há letra.
+  api.get("/tracks/:id/lyrics", async (c) => {
+    const track = catalog.getTrack(db, idParam(c)) ?? notFound();
+    const lyrics = await readLyrics(toAbsolute(library.root, track.path));
+    return c.json(lyrics ?? notFound("Esta música não tem letra."));
   });
 
   api.get("/albums", (c) =>

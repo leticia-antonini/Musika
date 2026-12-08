@@ -66,7 +66,7 @@ class PlayerConnection(private val context: Context, private val repository: Mus
             ticker = launch {
                 while (isActive) {
                     if (c.isPlaying) publish()
-                    delay(500)
+                    delay(250) // frequente o bastante para a letra sincronizada acompanhar
                 }
             }
         }
