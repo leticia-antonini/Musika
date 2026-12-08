@@ -79,7 +79,9 @@ export function apiRoutes({ db, library, downloader, config, loginLimiter }: Dep
       c,
       z.object({ url: z.string().trim().url().max(2000), bitrate: z.enum(["128", "320", "flac"]).optional() }),
     );
-    if (!downloader.enabled) return c.json({ error: "O downloader não está configurado no servidor." }, 503);
+    if (!downloader.enabled) {
+      return c.json({ error: "Configure email/senha do Deezer ou ARL no servidor." }, 503);
+    }
     try {
       return c.json(downloader.enqueue(body.url, body.bitrate), 202);
     } catch (error) {

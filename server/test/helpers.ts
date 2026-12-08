@@ -53,6 +53,9 @@ export async function setup() {
   const library = new Library(db, libraryDir, dataDir);
   const downloader = new Downloader(library, {
     arl: config.deemixArl,
+    email: config.deemixEmail,
+    password: config.deemixPassword,
+    recaptchaToken: config.deemixRecaptchaToken,
     bitrate: config.downloaderBitrate,
     maxConcurrent: config.downloaderMaxConcurrent,
   });

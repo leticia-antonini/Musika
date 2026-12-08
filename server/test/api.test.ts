@@ -68,7 +68,7 @@ describe("downloads", () => {
     expect(((await post.json()) as { error: string }).error).toContain("administradores");
   });
 
-  test("recusa novos jobs sem ARL configurado no servidor", async () => {
+  test("recusa novos jobs sem credenciais configuradas no servidor", async () => {
     await env.addUser("root", "admin");
     const response = await env.api(await env.login("root"), "/downloads", {
       method: "POST",
@@ -78,9 +78,28 @@ describe("downloads", () => {
   });
 
   test("aceita apenas links HTTPS de domínios Deezer", () => {
-    const downloader = new Downloader(env.library, { arl: "teste", bitrate: "320", maxConcurrent: 1 });
+    const downloader = new Downloader(env.library, {
+      arl: "teste",
+      email: undefined,
+      password: undefined,
+      recaptchaToken: undefined,
+      bitrate: "320",
+      maxConcurrent: 1,
+    });
     expect(() => downloader.enqueue("http://127.0.0.1/track/123")).toThrow();
     expect(() => downloader.enqueue("https://example.com/track/123")).toThrow();
+  });
+
+  test("email e senha habilitam login sem ARL", () => {
+    const downloader = new Downloader(env.library, {
+      arl: undefined,
+      email: "conta@example.com",
+      password: "senha",
+      recaptchaToken: undefined,
+      bitrate: "320",
+      maxConcurrent: 1,
+    });
+    expect(downloader.enabled).toBe(true);
   });
 });
 

@@ -350,7 +350,9 @@ export function adminRoutes({ db, library, config, downloader, loginLimiter }: D
             <button type="submit">Baixar</button>
           </form>
           {!downloader.enabled && (
-            <p class="flash err">Configure MUSIKA_DEEMIX_ARL no ambiente do servidor para habilitar o downloader.</p>
+            <p class="flash err">
+              Configure MUSIKA_DEEMIX_EMAIL e MUSIKA_DEEMIX_PASSWORD, ou MUSIKA_DEEMIX_ARL, no ambiente do servidor.
+            </p>
           )}
         </div>
         <div class="card">

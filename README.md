@@ -29,7 +29,10 @@ A imagem do servidor é publicada a cada release em `ghcr.io/leticia-antonini/mu
    # MUSIKA_VERSION=0.2.0                          # fixa uma versão; padrão: latest
    # MUSIKA_SCAN_INTERVAL_MINUTES=60
    # MUSIKA_MAX_UPLOAD_MB=500
-   # MUSIKA_DEEMIX_ARL=...                         # habilita downloads; trate como segredo
+   # MUSIKA_DEEMIX_EMAIL=...                       # login Deezer; segredo do servidor
+   # MUSIKA_DEEMIX_PASSWORD=...                    # senha Deezer; segredo do servidor
+   # MUSIKA_DEEMIX_RECAPTCHA_TOKEN=...             # opcional, curto prazo, se login exigir reCAPTCHA
+   # MUSIKA_DEEMIX_ARL=...                         # fallback opcional; também é segredo
    # MUSIKA_DOWNLOADER_BITRATE=320                # 128, 320 ou flac
    # MUSIKA_DOWNLOADER_MAX_CONCURRENT=1
    # MUSIKA_TRUST_PROXY=true                       # só atrás de um proxy reverso (veja abaixo)
@@ -41,7 +44,7 @@ A imagem do servidor é publicada a cada release em `ghcr.io/leticia-antonini/mu
    docker compose up -d
    ```
 
-5. Acesse `http://<ip-do-servidor>:4533/admin` e entre com `admin` e a senha do `.env`. Crie as contas dos usuários em **Usuários** e envie músicas em **Arquivos**, ou copie-as direto para a pasta de músicas (subpastas viram a árvore de pastas do painel). Configure `MUSIKA_DEEMIX_ARL` para habilitar a página **Downloads** no painel e a aba de downloads no app (só para contas admin).
+5. Acesse `http://<ip-do-servidor>:4533/admin` e entre com `admin` e a senha do `.env`. Crie as contas dos usuários em **Usuários** e envie músicas em **Arquivos**, ou copie-as direto para a pasta de músicas (subpastas viram a árvore de pastas do painel). Configure `MUSIKA_DEEMIX_EMAIL` e `MUSIKA_DEEMIX_PASSWORD` (ou um `MUSIKA_DEEMIX_ARL`) para habilitar downloads no painel e na aba do app (só para contas admin).
 
 **Atualizar:** `docker compose pull && docker compose up -d`. O banco e as capas ficam no volume `musika-data`, e as músicas na pasta montada, então nada se perde ao trocar de versão.
 
@@ -78,7 +81,7 @@ Baixe o APK da [última release](https://github.com/leticia-antonini/Musika/rele
 
 ## Downloads Deezer
 
-O servidor usa a publicação ESM `@karlincoder/deemix` 3.13.3 (GPL-3.0-or-later) diretamente no processo Bun; não é necessário instalar um executável separado. Configure `MUSIKA_DEEMIX_ARL` no ambiente do servidor, nunca em um formulário ou no app. O ARL é uma credencial sensível. A publicação disponível é um build comunitário da biblioteca deemix, não o pacote oficial privado do workspace atual do upstream. Use o downloader somente para conteúdo que você tem autorização para obter e respeitando os termos aplicáveis.
+O servidor usa a publicação ESM `@karlincoder/deemix` 3.13.3 (GPL-3.0-or-later) diretamente no processo Bun; não é necessário instalar um executável separado. Prefira configurar `MUSIKA_DEEMIX_EMAIL` e `MUSIKA_DEEMIX_PASSWORD` no ambiente do servidor; eles nunca são enviados ao app ou expostos pela API. Se a Deezer exigir reCAPTCHA, o login headless pode falhar; `MUSIKA_DEEMIX_RECAPTCHA_TOKEN` é uma opção temporária e o token expira. `MUSIKA_DEEMIX_ARL` continua como fallback. Trate todas essas credenciais como segredos. A publicação disponível é um build comunitário da biblioteca deemix, não o pacote oficial privado do workspace atual do upstream. Use o downloader somente para conteúdo que você tem autorização para obter e respeitando os termos aplicáveis.
 
 ## API
 

@@ -13,6 +13,9 @@ const db = openDatabase(join(config.dataDir, "musika.db"));
 const library = new Library(db, config.libraryDir, config.dataDir);
 const downloader = new Downloader(library, {
   arl: config.deemixArl,
+  email: config.deemixEmail,
+  password: config.deemixPassword,
+  recaptchaToken: config.deemixRecaptchaToken,
   bitrate: config.downloaderBitrate,
   maxConcurrent: config.downloaderMaxConcurrent,
 });

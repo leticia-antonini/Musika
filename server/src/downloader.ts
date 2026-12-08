@@ -21,6 +21,9 @@ export interface DownloadJob {
 
 export interface DownloaderConfig {
   arl: string | undefined;
+  email: string | undefined;
+  password: string | undefined;
+  recaptchaToken: string | undefined;
   bitrate: string;
   maxConcurrent: number;
 }
@@ -71,11 +74,13 @@ export class Downloader {
   ) {}
 
   get enabled() {
-    return Boolean(this.config.arl?.trim());
+    return Boolean(this.config.arl?.trim() || (this.config.email?.trim() && this.config.password));
   }
 
   enqueue(url: string, bitrate = this.config.bitrate): DownloadJob {
-    if (!this.enabled) throw new Error("Configure MUSIKA_DEEMIX_ARL no servidor para habilitar downloads.");
+    if (!this.enabled) {
+      throw new Error("Configure email e senha do Deezer ou um ARL no servidor para habilitar downloads.");
+    }
     this.validateUrl(url);
     if (!(bitrate in FORMATS)) throw new Error("Qualidade inválida.");
 
@@ -116,6 +121,29 @@ export class Downloader {
     }
   }
 
+  private async authenticate(deezer: Deezer) {
+    const email = this.config.email?.trim();
+    const password = this.config.password;
+    const arl = this.config.arl?.trim();
+    const emailConfigured = Boolean(email && password);
+    if (email && password) {
+      try {
+        if (await deezer.login(email, password, this.config.recaptchaToken?.trim() ?? "")) return;
+      } catch {
+        // Tenta o ARL como fallback, se foi configurado.
+      }
+    }
+
+    if (arl && (await deezer.loginViaArl(arl))) return;
+    if (emailConfigured) {
+      throw new Error(
+        "O login do Deezer por email falhou. Verifique as credenciais; se a Deezer exigir reCAPTCHA, configure um token válido em MUSIKA_DEEMIX_RECAPTCHA_TOKEN ou use MUSIKA_DEEMIX_ARL.",
+      );
+    }
+    if (arl) throw new Error("Não foi possível autenticar no Deezer com o ARL configurado.");
+    throw new Error("Configure email e senha do Deezer ou um ARL no ambiente do servidor.");
+  }
+
   private async pump() {
     while (this.active < this.config.maxConcurrent) {
       const job = [...this.jobs.values()].find((candidate) => candidate.status === "queued");
@@ -132,18 +160,18 @@ export class Downloader {
     job.status = "downloading";
     job.startedAt = Date.now();
     try {
-      const [{ DEFAULT_SETTINGS, Downloader: DeemixEngine, OverwriteOption, generateDownloadObject }, arl] =
-        await Promise.all([
-          import("@karlincoder/deemix").then((module) => module as unknown as DeemixRuntime),
-          Promise.resolve(this.config.arl?.trim()),
-        ]);
-      if (!arl) throw new Error("O ARL do Deezer não está configurado.");
+      const {
+        DEFAULT_SETTINGS,
+        Downloader: DeemixEngine,
+        OverwriteOption,
+        generateDownloadObject,
+      } = (await import("@karlincoder/deemix")) as unknown as DeemixRuntime;
 
       const format = FORMATS[job.bitrate];
       if (format === undefined) throw new Error("Qualidade inválida.");
 
       const deezer = new Deezer();
-      if (!(await deezer.loginViaArl(arl))) throw new Error("Não foi possível autenticar no Deezer. Verifique o ARL.");
+      await this.authenticate(deezer);
 
       const listener = {
         send: (event: string, data?: DeemixListenerData) => {

@@ -9,6 +9,9 @@ export interface Config {
   scanIntervalMinutes: number;
   maxUploadBytes: number;
   deemixArl: string | undefined;
+  deemixEmail: string | undefined;
+  deemixPassword: string | undefined;
+  deemixRecaptchaToken: string | undefined;
   downloaderBitrate: string;
   downloaderMaxConcurrent: number;
   trustProxy: boolean;
@@ -29,6 +32,9 @@ export function loadConfig(env: Record<string, string | undefined> = Bun.env): C
     scanIntervalMinutes: int(env.MUSIKA_SCAN_INTERVAL_MINUTES, 60),
     maxUploadBytes: int(env.MUSIKA_MAX_UPLOAD_MB, 500) * 1024 * 1024,
     deemixArl: env.MUSIKA_DEEMIX_ARL,
+    deemixEmail: env.MUSIKA_DEEMIX_EMAIL,
+    deemixPassword: env.MUSIKA_DEEMIX_PASSWORD,
+    deemixRecaptchaToken: env.MUSIKA_DEEMIX_RECAPTCHA_TOKEN,
     downloaderBitrate: env.MUSIKA_DOWNLOADER_BITRATE ?? "320",
     downloaderMaxConcurrent: Math.max(int(env.MUSIKA_DOWNLOADER_MAX_CONCURRENT, 1), 1),
     trustProxy: ["1", "true", "yes"].includes((env.MUSIKA_TRUST_PROXY ?? "").toLowerCase()),
