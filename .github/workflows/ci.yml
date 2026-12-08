@@ -19,7 +19,9 @@ jobs:
       - run: bun run typecheck
       - run: bun test
 
+  # O APK só é gerado quando algo é mergeado na main, não em cada commit de PR.
   android:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -32,3 +34,7 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew --no-daemon assembleDebug testDebugUnitTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: musika-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
