@@ -15,7 +15,13 @@ services:
       - ${MUSIKA_MUSIC_DIR:-./music}:/music
       - musika-data:/data
     healthcheck:
-      test: ["CMD", "bun", "-e", "fetch('http://localhost:4533/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "fetch('http://localhost:4533/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
       interval: 30s
       timeout: 5s
       retries: 3
