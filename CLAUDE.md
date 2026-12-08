@@ -58,6 +58,10 @@ Precisa de JDK 17 e Android SDK (Android Studio ou `ANDROID_HOME`). Não há CI 
 - **Reprodução**: `PlaybackService` (Media3 `MediaSessionService`) tem o ExoPlayer e cuida da notificação, da tela de bloqueio e do foco de áudio, e registra cada faixa tocada em `POST /plays`. A UI fala com ele por `PlayerConnection` (um `MediaController` exposto como `StateFlow<PlayerUiState>`), conectado em `MainActivity.onStart` e liberado em `onStop`. A posição é publicada a cada 250 ms, o que a letra sincronizada (`ui/player/LyricsView.kt`) usa para destacar a linha atual.
 - **UI**: Compose + Material 3 com cores dinâmicas; rotas type-safe (`@Serializable`) em `ui/MainActivity.kt`. Repositório, player e ações globais (adicionar à playlist, snackbar) chegam às telas via `LocalAppActions`. As telas carregam dados com `rememberLoadable { ... }` + `LoadableContent` (`ui/components/Common.kt`).
 
+## Skills do Claude Code
+
+`.claude/skills/` traz skills de Android copiadas do [android/skills](https://github.com/android/skills) (Apache 2.0): Compose (desempenho, layouts adaptativos, edge-to-edge), Media3 Cast, Navigation 3, testes, ANR, R8, segurança de intents e permissões, upgrade para AGP 9 e Android CLI. A lista, o commit de origem e como atualizar estão em `.claude/skills/README.md`. Não edite os arquivos copiados; atualize a partir da origem.
+
 ## Contrato da API
 
 `server/src/api/routes.ts` e `android/app/src/main/java/dev/musika/app/data/api/` (`Models.kt`, `MusikaApi.kt`) precisam andar juntos: uma mudança de endpoint ou de DTO altera os dois lados no mesmo PR, ou vira uma nova versão (`/api/v2`). Os DTOs do servidor são camelCase e planos (ex.: `artistName`, `albumTitle` dentro da faixa). `ApiContractTest` no app decodifica exemplos do JSON real do servidor.
