@@ -1,6 +1,7 @@
 name: Release
 
-# Roda quando uma release é publicada no GitHub (ex.: tag v0.2.0).
+# Único workflow do projeto: roda só quando uma release é publicada no GitHub (ex.: tag v0.2.0).
+# - Testa o servidor (lint, typecheck, testes) antes de publicar a imagem.
 # - Compila o APK e anexa à release.
 # - Publica a imagem do servidor em ghcr.io/<dono>/musika-server com as tags da versão e "latest".
 on:
@@ -8,6 +9,19 @@ on:
     types: [published]
 
 jobs:
+  server-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - run: bun run typecheck
+      - run: bun test
+
   apk:
     runs-on: ubuntu-latest
     permissions:
@@ -32,6 +46,7 @@ jobs:
           gh release upload "$TAG" "musika-${TAG}.apk" --clobber
 
   server-image:
+    needs: server-test
     runs-on: ubuntu-latest
     permissions:
       contents: read

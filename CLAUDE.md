@@ -35,7 +35,7 @@ Configuração por variáveis de ambiente, todas em `server/.env.example` (pasta
 ./gradlew testDebugUnitTest --tests 'dev.musika.app.data.ApiContractTest'
 ```
 
-Precisa de JDK 17 e Android SDK (Android Studio ou `ANDROID_HOME`). O CI (`.github/workflows/ci.yml`) só roda os testes do servidor (PRs e `main`). O APK e a imagem Docker do servidor só são gerados ao publicar uma release no GitHub (`.github/workflows/release.yml`): o APK é anexado à release e a imagem vai para o GHCR com as tags da versão e `latest`.
+Precisa de JDK 17 e Android SDK (Android Studio ou `ANDROID_HOME`). Não há CI em PRs nem na `main`: o único workflow (`.github/workflows/release.yml`) roda ao publicar uma release no GitHub. Ele testa o servidor, anexa o APK à release e publica a imagem no GHCR com as tags da versão e `latest`. Rode os testes localmente antes de abrir PRs.
 
 ## Arquitetura do servidor
 
