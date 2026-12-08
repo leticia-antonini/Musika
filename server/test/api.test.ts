@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseFile } from "music-metadata/node";
+import { Downloader } from "../src/downloader.ts";
 import type { AlbumDto, TrackDto } from "../src/library/catalog.ts";
 import { movePath } from "../src/library/files.ts";
 import { makeTaggedWav, makeWav, setup, type TestEnv } from "./helpers.ts";
@@ -45,6 +46,28 @@ describe("auth", () => {
   test("logout invalida o token", async () => {
     expect((await env.api(token, "/auth/logout", { method: "POST" })).status).toBe(204);
     expect((await env.api(token, "/me")).status).toBe(401);
+  });
+});
+
+describe("downloads", () => {
+  test("lista fila vazia para usuário autenticado", async () => {
+    const response = await env.api(token, "/downloads");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual([]);
+  });
+
+  test("recusa novos jobs sem ARL configurado no servidor", async () => {
+    const response = await env.api(token, "/downloads", {
+      method: "POST",
+      body: JSON.stringify({ url: "https://www.deezer.com/track/123", bitrate: "320" }),
+    });
+    expect(response.status).toBe(503);
+  });
+
+  test("aceita apenas links HTTPS de domínios Deezer", () => {
+    const downloader = new Downloader(env.library, { arl: "teste", bitrate: "320", maxConcurrent: 1 });
+    expect(() => downloader.enqueue("http://127.0.0.1/track/123")).toThrow();
+    expect(() => downloader.enqueue("https://example.com/track/123")).toThrow();
   });
 });
 

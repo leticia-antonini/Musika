@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import coil3.compose.AsyncImage
+import dev.musika.app.playback.PlayerConnection
 import dev.musika.app.playback.PlayerUiState
 import dev.musika.app.ui.LocalAppActions
 import kotlinx.coroutines.launch
@@ -72,11 +73,16 @@ import kotlinx.coroutines.launch
 fun MiniPlayer(onExpand: () -> Unit, modifier: Modifier = Modifier) {
     val player = LocalAppActions.current.player
     val state by player.state.collectAsStateWithLifecycle()
+    // Lida só dentro do lambda de progresso (fase de desenho): a posição não recompõe o MiniPlayer.
+    val position = player.position.collectAsStateWithLifecycle()
     if (!state.hasMedia) return
     Surface(tonalElevation = 3.dp, modifier = modifier.fillMaxWidth().clickable(onClick = onExpand)) {
         Column {
             LinearProgressIndicator(
-                progress = { if (state.durationMs > 0) state.positionMs.toFloat() / state.durationMs else 0f },
+                progress = {
+                    val duration = state.durationMs
+                    if (duration > 0) position.value.toFloat() / duration else 0f
+                },
                 modifier = Modifier.fillMaxWidth().height(2.dp),
             )
             Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -122,19 +128,48 @@ private fun formatMs(ms: Long): String {
     return "%d:%02d".format(s / 60, s % 60)
 }
 
+/**
+ * Slider e tempos. É o único trecho de "Tocando agora" que recompõe a cada atualização da
+ * posição; o resto da tela só muda com eventos do player.
+ */
+@Composable
+private fun SeekBar(player: PlayerConnection, durationMs: Long) {
+    val positionMs by player.position.collectAsStateWithLifecycle()
+    // Enquanto o usuário arrasta o slider, mostramos a posição do dedo, não a do player.
+    var dragging by remember { mutableStateOf(false) }
+    var dragValue by remember { mutableFloatStateOf(0f) }
+    val duration = durationMs.coerceAtLeast(1)
+    Slider(
+        value = if (dragging) dragValue else positionMs.toFloat() / duration,
+        onValueChange = {
+            dragging = true
+            dragValue = it
+        },
+        onValueChangeFinished = {
+            player.seekTo((dragValue * duration).toLong())
+            dragging = false
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        val shown = if (dragging) (dragValue * duration).toLong() else positionMs
+        Text(formatMs(shown), style = MaterialTheme.typography.labelMedium)
+        Text(formatMs(durationMs), style = MaterialTheme.typography.labelMedium)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NowPlayingScreen(onClose: () -> Unit) {
     val actions = LocalAppActions.current
     val player = actions.player
     val state by player.state.collectAsStateWithLifecycle()
+    // Não é lida aqui: vai como provedor para a letra, que a observa sozinha.
+    val position = player.position.collectAsStateWithLifecycle()
     val favorites by actions.repository.favoriteIds.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var showQueue by remember { mutableStateOf(false) }
     var showLyrics by rememberSaveable { mutableStateOf(false) }
-    // Enquanto o usuário arrasta o slider, mostramos a posição do dedo, não a do player.
-    var dragging by remember { mutableStateOf(false) }
-    var dragValue by remember { mutableFloatStateOf(0f) }
 
     Surface(Modifier.fillMaxSize()) {
         Column(
@@ -163,7 +198,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
             if (showLyrics && trackId != null) {
                 LyricsView(
                     trackId = trackId,
-                    positionMs = state.positionMs,
+                    position = { position.value },
                     onSeek = player::seekTo,
                     modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp),
                 )
@@ -201,24 +236,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                 }
             }
 
-            val duration = state.durationMs.coerceAtLeast(1)
-            Slider(
-                value = if (dragging) dragValue else state.positionMs.toFloat() / duration,
-                onValueChange = {
-                    dragging = true
-                    dragValue = it
-                },
-                onValueChangeFinished = {
-                    player.seekTo((dragValue * duration).toLong())
-                    dragging = false
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                val shown = if (dragging) (dragValue * duration).toLong() else state.positionMs
-                Text(formatMs(shown), style = MaterialTheme.typography.labelMedium)
-                Text(formatMs(state.durationMs), style = MaterialTheme.typography.labelMedium)
-            }
+            SeekBar(player, state.durationMs)
             Spacer(Modifier.height(16.dp))
 
             Row(

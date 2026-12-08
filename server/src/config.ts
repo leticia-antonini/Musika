@@ -8,6 +8,9 @@ export interface Config {
   adminPassword: string | undefined;
   scanIntervalMinutes: number;
   maxUploadBytes: number;
+  deemixArl: string | undefined;
+  downloaderBitrate: string;
+  downloaderMaxConcurrent: number;
 }
 
 function int(value: string | undefined, fallback: number): number {
@@ -24,5 +27,8 @@ export function loadConfig(env: Record<string, string | undefined> = Bun.env): C
     adminPassword: env.MUSIKA_ADMIN_PASSWORD,
     scanIntervalMinutes: int(env.MUSIKA_SCAN_INTERVAL_MINUTES, 60),
     maxUploadBytes: int(env.MUSIKA_MAX_UPLOAD_MB, 500) * 1024 * 1024,
+    deemixArl: env.MUSIKA_DEEMIX_ARL,
+    downloaderBitrate: env.MUSIKA_DOWNLOADER_BITRATE ?? "320",
+    downloaderMaxConcurrent: Math.max(int(env.MUSIKA_DOWNLOADER_MAX_CONCURRENT, 1), 1),
   };
 }

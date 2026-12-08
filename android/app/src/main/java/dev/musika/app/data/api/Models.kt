@@ -12,6 +12,25 @@ data class User(val id: Long, val username: String, val role: String, val create
 data class ServerInfo(val name: String, val apiVersion: Int)
 
 @Serializable
+data class DownloadJob(
+    val id: String,
+    val url: String,
+    val bitrate: String,
+    val status: String,
+    val createdAt: Long,
+    val progress: Int = 0,
+    val currentTrack: String? = null,
+    val completedTracks: Int = 0,
+    val failedTracks: Int = 0,
+    val startedAt: Long? = null,
+    val finishedAt: Long? = null,
+    val error: String? = null,
+)
+
+@Serializable
+data class DownloadRequest(val url: String, val bitrate: String = "320")
+
+@Serializable
 data class LoginRequest(val username: String, val password: String, val deviceName: String? = null)
 
 @Serializable

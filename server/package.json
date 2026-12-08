@@ -12,6 +12,9 @@
     "format": "biome check --write ."
   },
   "dependencies": {
+    "@karlincoder/deemix": "3.13.3",
+    "@karlincoder/deezer-sdk": "1.10.0",
+    "deezer-sdk": "npm:@karlincoder/deezer-sdk@1.10.0",
     "hono": "^5.0.0",
     "music-metadata": "^13.1.0",
     "zod": "^4.6.7"

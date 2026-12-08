@@ -29,7 +29,6 @@ data class PlayerUiState(
     val currentTrackId: Long? = null,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
-    val positionMs: Long = 0,
     val durationMs: Long = 0,
     val shuffle: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
@@ -42,6 +41,9 @@ data class PlayerUiState(
 /**
  * Lado da UI do player: conecta um MediaController ao PlaybackService e expõe o estado
  * como StateFlow para o Compose. Fica no Activity (ver MainActivity) e é liberado no onStop.
+ *
+ * A posição fica num fluxo à parte ([position]) porque muda a cada 250 ms: assim só quem
+ * mostra a posição (barra de progresso, letra) é recomposto, não as telas inteiras.
  */
 class PlayerConnection(private val context: Context, private val repository: MusikaRepository) {
     private val scope = CoroutineScope(Dispatchers.Main)
@@ -50,6 +52,14 @@ class PlayerConnection(private val context: Context, private val repository: Mus
 
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
+
+    private val _position = MutableStateFlow(0L)
+    /** Posição da faixa atual em ms. */
+    val position: StateFlow<Long> = _position.asStateFlow()
+
+    /** Só a faixa atual, para as listas destacarem a linha sem recompor a cada evento do player. */
+    private val _currentTrackId = MutableStateFlow<Long?>(null)
+    val currentTrackId: StateFlow<Long?> = _currentTrackId.asStateFlow()
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = publish()
@@ -65,7 +75,7 @@ class PlayerConnection(private val context: Context, private val repository: Mus
             publish()
             ticker = launch {
                 while (isActive) {
-                    if (c.isPlaying) publish()
+                    if (c.isPlaying) publishPosition()
                     delay(250) // frequente o bastante para a letra sincronizada acompanhar
                 }
             }
@@ -80,6 +90,13 @@ class PlayerConnection(private val context: Context, private val repository: Mus
         }
         controller = null
         _state.value = PlayerUiState()
+        _position.value = 0
+        _currentTrackId.value = null
+    }
+
+    private fun publishPosition() {
+        val c = controller ?: return
+        _position.value = c.currentPosition.coerceAtLeast(0)
     }
 
     private fun publish() {
@@ -93,19 +110,21 @@ class PlayerConnection(private val context: Context, private val repository: Mus
                 artist = item.mediaMetadata.artist?.toString().orEmpty(),
             )
         }
+        val currentTrackId = c.currentMediaItem?.mediaId?.toLongOrNull()
+        _currentTrackId.value = currentTrackId
         _state.value = PlayerUiState(
             connected = true,
             current = c.currentMediaItem?.mediaMetadata,
-            currentTrackId = c.currentMediaItem?.mediaId?.toLongOrNull(),
+            currentTrackId = currentTrackId,
             isPlaying = c.isPlaying,
             isBuffering = c.playbackState == Player.STATE_BUFFERING,
-            positionMs = c.currentPosition.coerceAtLeast(0),
             durationMs = c.duration.takeIf { it > 0 } ?: 0,
             shuffle = c.shuffleModeEnabled,
             repeatMode = c.repeatMode,
             queue = queue,
             queueIndex = c.currentMediaItemIndex,
         )
+        publishPosition()
     }
 
     private fun Track.toMediaItem(): MediaItem =
@@ -164,7 +183,7 @@ class PlayerConnection(private val context: Context, private val repository: Mus
     fun previous() = controller?.seekToPrevious()
     fun seekTo(positionMs: Long) {
         controller?.seekTo(positionMs)
-        publish()
+        publishPosition()
     }
     fun skipToQueueItem(index: Int) = controller?.seekToDefaultPosition(index)
     fun removeFromQueue(index: Int) = controller?.removeMediaItem(index)

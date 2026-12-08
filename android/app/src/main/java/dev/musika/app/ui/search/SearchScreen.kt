@@ -39,11 +39,13 @@ import dev.musika.app.ui.components.CoverImage
 import dev.musika.app.ui.components.EmptyState
 import dev.musika.app.ui.components.SectionTitle
 import dev.musika.app.ui.components.TrackRow
+import dev.musika.app.ui.components.rememberTrackListState
 import kotlinx.coroutines.delay
 
 @Composable
 fun SearchScreen(onAlbum: (Long) -> Unit, onArtist: (Long) -> Unit, contentPadding: PaddingValues) {
     val actions = LocalAppActions.current
+    val trackList = rememberTrackListState()
     var query by rememberSaveable { mutableStateOf("") }
     var result by remember { mutableStateOf<SearchResult?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -108,8 +110,8 @@ fun SearchScreen(onAlbum: (Long) -> Unit, onArtist: (Long) -> Unit, contentPaddi
                 }
                 if (r.tracks.isNotEmpty()) {
                     item { SectionTitle("Músicas") }
-                    itemsIndexed(r.tracks, key = { _, t -> "t" + t.id }) { i, track ->
-                        TrackRow(track, onClick = { actions.player.play(r.tracks, i) })
+                    itemsIndexed(r.tracks, key = { _, t -> "t" + t.id }, contentType = { _, _ -> "track" }) { i, track ->
+                        TrackRow(track, trackList, onClick = { actions.player.play(r.tracks, i) })
                     }
                 }
             }

@@ -4,12 +4,14 @@ import type { z } from "zod";
 import type { User } from "./auth/users.ts";
 import type { Config } from "./config.ts";
 import type { DB } from "./db/index.ts";
+import type { Downloader } from "./downloader.ts";
 import type { Library } from "./library/library.ts";
 
 export interface Deps {
   config: Config;
   db: DB;
   library: Library;
+  downloader: Downloader;
 }
 
 export type AppEnv = { Variables: { user: User; token: string } };

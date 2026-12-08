@@ -4,11 +4,17 @@ import { purgeExpiredSessions } from "./auth/sessions.ts";
 import { createUser, userCount } from "./auth/users.ts";
 import { loadConfig } from "./config.ts";
 import { openDatabase } from "./db/index.ts";
+import { Downloader } from "./downloader.ts";
 import { Library } from "./library/library.ts";
 
 const config = loadConfig();
 const db = openDatabase(join(config.dataDir, "musika.db"));
 const library = new Library(db, config.libraryDir, config.dataDir);
+const downloader = new Downloader(library, {
+  arl: config.deemixArl,
+  bitrate: config.downloaderBitrate,
+  maxConcurrent: config.downloaderMaxConcurrent,
+});
 
 if (userCount(db) === 0) {
   if (!config.adminPassword) {
@@ -19,7 +25,7 @@ if (userCount(db) === 0) {
   console.log(`Conta de administrador "${config.adminUsername}" criada.`);
 }
 
-const app = createApp({ config, db, library });
+const app = createApp({ config, db, library, downloader });
 
 const server = Bun.serve({
   port: config.port,

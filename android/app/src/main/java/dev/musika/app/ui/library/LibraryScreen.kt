@@ -34,6 +34,7 @@ import dev.musika.app.ui.components.CoverImage
 import dev.musika.app.ui.components.EmptyState
 import dev.musika.app.ui.components.LoadableContent
 import dev.musika.app.ui.components.TrackRow
+import dev.musika.app.ui.components.rememberTrackListState
 import dev.musika.app.ui.components.rememberLoadable
 import kotlinx.coroutines.launch
 
@@ -124,6 +125,7 @@ private fun ArtistsTab(onArtist: (Long) -> Unit, contentPadding: PaddingValues) 
 private fun TracksTab(contentPadding: PaddingValues) {
     val actions = LocalAppActions.current
     val tracks = rememberLoadable { actions.repository.tracks() }
+    val trackList = rememberTrackListState()
     LoadableContent(tracks) { list ->
         if (list.isEmpty()) return@LoadableContent EmptyState("Nenhuma música ainda.")
         LazyColumn(contentPadding = contentPadding) {
@@ -134,8 +136,8 @@ private fun TracksTab(contentPadding: PaddingValues) {
                     modifier = Modifier.fillMaxWidth().clickable { actions.player.play(list, shuffle = true) },
                 )
             }
-            itemsIndexed(list, key = { _, t -> t.id }) { i, track ->
-                TrackRow(track, onClick = { actions.player.play(list, i) })
+            itemsIndexed(list, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { i, track ->
+                TrackRow(track, trackList, onClick = { actions.player.play(list, i) })
             }
         }
     }
@@ -151,18 +153,19 @@ private fun FoldersTab(onFolder: (String) -> Unit, contentPadding: PaddingValues
 fun FolderContent(path: String, onFolder: (String) -> Unit, contentPadding: PaddingValues) {
     val actions = LocalAppActions.current
     val listing = rememberLoadable(path) { actions.repository.folder(path) }
+    val trackList = rememberTrackListState()
     LoadableContent(listing) { folder ->
         if (folder.folders.isEmpty() && folder.tracks.isEmpty()) return@LoadableContent EmptyState("Pasta vazia.")
         LazyColumn(contentPadding = contentPadding) {
-            items(folder.folders, key = { "d:" + it.path }) { sub ->
+            items(folder.folders, key = { "d:" + it.path }, contentType = { "folder" }) { sub ->
                 ListItem(
                     headlineContent = { Text(sub.name) },
                     leadingContent = { Icon(Icons.Default.Folder, null) },
                     modifier = Modifier.clickable { onFolder(sub.path) },
                 )
             }
-            itemsIndexed(folder.tracks, key = { _, t -> "t:" + t.id }) { i, track ->
-                TrackRow(track, onClick = { actions.player.play(folder.tracks, i) })
+            itemsIndexed(folder.tracks, key = { _, t -> "t:" + t.id }, contentType = { _, _ -> "track" }) { i, track ->
+                TrackRow(track, trackList, onClick = { actions.player.play(folder.tracks, i) })
             }
         }
     }

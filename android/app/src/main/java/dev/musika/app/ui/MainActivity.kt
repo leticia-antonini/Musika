@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
@@ -42,24 +43,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavDestination.Companion.hasRoute
-import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
-import androidx.navigation.toRoute
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.ui.NavDisplay
 import dev.musika.app.data.SessionState
 import dev.musika.app.musika
 import dev.musika.app.playback.PlayerConnection
 import dev.musika.app.ui.detail.AlbumScreen
 import dev.musika.app.ui.detail.ArtistScreen
 import dev.musika.app.ui.detail.FavoritesScreen
+import dev.musika.app.ui.downloads.DownloadsScreen
 import dev.musika.app.ui.detail.FolderScreen
 import dev.musika.app.ui.home.HomeScreen
 import dev.musika.app.ui.library.LibraryScreen
 import dev.musika.app.ui.login.LoginScreen
+import dev.musika.app.ui.navigation.NavigationState
+import dev.musika.app.ui.navigation.Navigator
+import dev.musika.app.ui.navigation.rememberNavigationState
+import dev.musika.app.ui.navigation.toEntries
 import dev.musika.app.ui.player.MiniPlayer
 import dev.musika.app.ui.player.NowPlayingScreen
 import dev.musika.app.ui.playlists.AddToPlaylistDialog
@@ -70,25 +71,30 @@ import dev.musika.app.ui.theme.MusikaTheme
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
-// Rotas type-safe do Navigation Compose.
-@Serializable object HomeRoute
-@Serializable object LibraryRoute
-@Serializable object SearchRoute
-@Serializable object PlaylistsRoute
-@Serializable object FavoritesRoute
-@Serializable data class AlbumRoute(val id: Long)
-@Serializable data class ArtistRoute(val id: Long)
-@Serializable data class FolderRoute(val path: String)
-@Serializable data class PlaylistRoute(val id: Long)
+// Rotas do Navigation 3. Serializáveis para a pilha sobreviver à morte do processo.
+@Serializable data object HomeRoute : NavKey
+@Serializable data object LibraryRoute : NavKey
+@Serializable data object SearchRoute : NavKey
+@Serializable data object PlaylistsRoute : NavKey
+@Serializable data object DownloadsRoute : NavKey
+@Serializable data object FavoritesRoute : NavKey
+@Serializable data class AlbumRoute(val id: Long) : NavKey
+@Serializable data class ArtistRoute(val id: Long) : NavKey
+@Serializable data class FolderRoute(val path: String) : NavKey
+@Serializable data class PlaylistRoute(val id: Long) : NavKey
 
-private data class Tab(val route: Any, val label: String, val icon: ImageVector)
+private data class Tab(val route: NavKey, val label: String, val icon: ImageVector)
 
 private val TABS = listOf(
     Tab(HomeRoute, "Início", Icons.Default.Home),
     Tab(LibraryRoute, "Biblioteca", Icons.Default.LibraryMusic),
     Tab(SearchRoute, "Buscar", Icons.Default.Search),
     Tab(PlaylistsRoute, "Playlists", Icons.AutoMirrored.Filled.QueueMusic),
+    Tab(DownloadsRoute, "Baixar", Icons.Default.Download),
 )
+
+/** Cada aba tem a sua pilha; o Início é a aba inicial e a de saída do app. */
+private val TOP_LEVEL_ROUTES: Set<NavKey> = TABS.mapTo(LinkedHashSet()) { it.route }
 
 class MainActivity : ComponentActivity() {
     private lateinit var player: PlayerConnection
@@ -133,7 +139,8 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun MainApp(username: String) {
-        val nav = rememberNavController()
+        val navigationState = rememberNavigationState(startRoute = HomeRoute, topLevelRoutes = TOP_LEVEL_ROUTES)
+        val nav = remember(navigationState) { Navigator(navigationState) }
         val snackbar = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
         var addToPlaylist by remember { mutableStateOf<List<Long>?>(null) }
@@ -157,13 +164,13 @@ class MainActivity : ComponentActivity() {
                     bottomBar = {
                         Column {
                             MiniPlayer(onExpand = { nowPlaying = true })
-                            BottomBar(nav)
+                            BottomBar(navigationState, nav)
                         }
                     },
                 ) { padding ->
                     val content = PaddingValues(bottom = padding.calculateBottomPadding())
-                    NavHost(nav, startDestination = HomeRoute) {
-                        composable<HomeRoute> {
+                    val entryProvider = entryProvider {
+                        entry<HomeRoute> {
                             HomeScreen(
                                 username = username,
                                 onAlbum = { nav.navigate(AlbumRoute(it)) },
@@ -171,7 +178,7 @@ class MainActivity : ComponentActivity() {
                                 contentPadding = content,
                             )
                         }
-                        composable<LibraryRoute> {
+                        entry<LibraryRoute> {
                             LibraryScreen(
                                 onAlbum = { nav.navigate(AlbumRoute(it)) },
                                 onArtist = { nav.navigate(ArtistRoute(it)) },
@@ -179,51 +186,54 @@ class MainActivity : ComponentActivity() {
                                 contentPadding = content,
                             )
                         }
-                        composable<SearchRoute> {
+                        entry<SearchRoute> {
                             SearchScreen(
                                 onAlbum = { nav.navigate(AlbumRoute(it)) },
                                 onArtist = { nav.navigate(ArtistRoute(it)) },
                                 contentPadding = content,
                             )
                         }
-                        composable<PlaylistsRoute> {
+                        entry<PlaylistsRoute> {
                             PlaylistsScreen(onPlaylist = { nav.navigate(PlaylistRoute(it)) }, contentPadding = content)
                         }
-                        composable<FavoritesRoute> {
-                            FavoritesScreen(onBack = { nav.popBackStack() }, contentPadding = content)
+                        entry<DownloadsRoute> {
+                            DownloadsScreen(contentPadding = content)
                         }
-                        composable<AlbumRoute> { entry ->
+                        entry<FavoritesRoute> {
+                            FavoritesScreen(onBack = nav::goBack, contentPadding = content)
+                        }
+                        entry<AlbumRoute> { key ->
                             AlbumScreen(
-                                id = entry.toRoute<AlbumRoute>().id,
-                                onBack = { nav.popBackStack() },
+                                id = key.id,
+                                onBack = nav::goBack,
                                 onArtist = { nav.navigate(ArtistRoute(it)) },
                                 contentPadding = content,
                             )
                         }
-                        composable<ArtistRoute> { entry ->
+                        entry<ArtistRoute> { key ->
                             ArtistScreen(
-                                id = entry.toRoute<ArtistRoute>().id,
-                                onBack = { nav.popBackStack() },
+                                id = key.id,
+                                onBack = nav::goBack,
                                 onAlbum = { nav.navigate(AlbumRoute(it)) },
                                 contentPadding = content,
                             )
                         }
-                        composable<FolderRoute> { entry ->
+                        entry<FolderRoute> { key ->
                             FolderScreen(
-                                path = entry.toRoute<FolderRoute>().path,
-                                onBack = { nav.popBackStack() },
+                                path = key.path,
+                                onBack = nav::goBack,
                                 onFolder = { nav.navigate(FolderRoute(it)) },
                                 contentPadding = content,
                             )
                         }
-                        composable<PlaylistRoute> { entry ->
-                            PlaylistScreen(
-                                id = entry.toRoute<PlaylistRoute>().id,
-                                onBack = { nav.popBackStack() },
-                                contentPadding = content,
-                            )
+                        entry<PlaylistRoute> { key ->
+                            PlaylistScreen(id = key.id, onBack = nav::goBack, contentPadding = content)
                         }
                     }
+                    NavDisplay(
+                        entries = navigationState.toEntries(entryProvider),
+                        onBack = nav::goBack,
+                    )
                 }
 
                 AnimatedVisibility(
@@ -241,20 +251,12 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun BottomBar(nav: androidx.navigation.NavHostController) {
-        val entry by nav.currentBackStackEntryAsState()
+    private fun BottomBar(state: NavigationState, nav: Navigator) {
         NavigationBar {
             TABS.forEach { tab ->
-                val selected = entry?.destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true
                 NavigationBarItem(
-                    selected = selected,
-                    onClick = {
-                        nav.navigate(tab.route) {
-                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
+                    selected = tab.route == state.topLevelRoute,
+                    onClick = { nav.navigate(tab.route) },
                     icon = { Icon(tab.icon, contentDescription = null) },
                     label = { Text(tab.label) },
                 )

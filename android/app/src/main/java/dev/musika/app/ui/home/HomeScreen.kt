@@ -30,6 +30,7 @@ import dev.musika.app.ui.components.CoverCard
 import dev.musika.app.ui.components.LoadableContent
 import dev.musika.app.ui.components.SectionTitle
 import dev.musika.app.ui.components.TrackRow
+import dev.musika.app.ui.components.rememberTrackListState
 import dev.musika.app.ui.components.rememberLoadable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -48,6 +49,7 @@ fun HomeScreen(
     val actions = LocalAppActions.current
     val repo = actions.repository
     val scope = rememberCoroutineScope()
+    val trackList = rememberTrackListState()
     val data = rememberLoadable {
         coroutineScope {
             val albums = async { repo.recentAlbums() }
@@ -109,13 +111,13 @@ fun HomeScreen(
                     if (home.recent.isNotEmpty()) {
                         SectionTitle("Tocadas recentemente")
                         home.recent.take(8).forEachIndexed { i, track ->
-                            TrackRow(track, onClick = { actions.player.play(home.recent, i) })
+                            TrackRow(track, trackList, onClick = { actions.player.play(home.recent, i) })
                         }
                     }
                     if (home.top.isNotEmpty()) {
                         SectionTitle("Mais tocadas")
                         home.top.take(8).forEachIndexed { i, track ->
-                            TrackRow(track, onClick = { actions.player.play(home.top, i) })
+                            TrackRow(track, trackList, onClick = { actions.player.play(home.top, i) })
                         }
                     }
                     if (home.recentAlbums.isEmpty()) {

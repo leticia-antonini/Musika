@@ -20,7 +20,7 @@ const COOKIE = "musika_admin";
  * Só contas com papel "admin" entram. Sessão por cookie HttpOnly; formulários protegidos por
  * verificação de Origin (middleware csrf). Mensagens de retorno vão em ?ok= / ?err= no redirect.
  */
-export function adminRoutes({ db, library, config }: Deps) {
+export function adminRoutes({ db, library, config, downloader }: Deps) {
   const admin = new Hono<AppEnv>();
   admin.use("*", csrf());
 
@@ -305,6 +305,80 @@ export function adminRoutes({ db, library, config }: Deps) {
       return back(c, libraryAt(parentOf(path)), "ok", "Item apagado.");
     } catch (e) {
       return back(c, libraryAt(parentOf(path)), "err", errMsg(e));
+    }
+  });
+
+  // Downloads via deemix
+  admin.get("/downloads", (c) =>
+    c.html(
+      <Page title="Downloads" user={c.get("user")} flash={flash(c)}>
+        <div class="card">
+          <h2>Adicionar música</h2>
+          <p class="muted">
+            Cole um link do Deezer (faixa, álbum, playlist ou artista). O download é executado dentro do servidor
+            Musika.
+          </p>
+          <form class="row" method="post" action="/admin/downloads">
+            <input name="url" type="url" placeholder="https://www.deezer.com/track/..." size={60} required />
+            <select name="bitrate">
+              <option value="320">MP3 320 kbps</option>
+              <option value="flac">FLAC</option>
+              <option value="128">MP3 128 kbps</option>
+            </select>
+            <button type="submit">Baixar</button>
+          </form>
+          {!downloader.enabled && (
+            <p class="flash err">Configure MUSIKA_DEEMIX_ARL no ambiente do servidor para habilitar o downloader.</p>
+          )}
+        </div>
+        <div class="card">
+          <h2>Fila</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Status</th>
+                <th>Link</th>
+                <th>Bitrate</th>
+                <th>Data</th>
+                <th>Erro</th>
+              </tr>
+            </thead>
+            <tbody>
+              {downloader.list().map((job) => (
+                <tr>
+                  <td>
+                    {job.status}
+                    {job.status === "downloading" ? ` · ${job.progress}%` : ""}
+                  </td>
+                  <td>
+                    <code>{job.currentTrack ?? job.url}</code>
+                  </td>
+                  <td>{job.bitrate}</td>
+                  <td>{new Date(job.createdAt).toLocaleString("pt-BR")}</td>
+                  <td>{job.error ?? ""}</td>
+                </tr>
+              ))}
+              {downloader.list().length === 0 && (
+                <tr>
+                  <td colspan={5} class="muted">
+                    Nenhum download.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Page>,
+    ),
+  );
+
+  admin.post("/downloads", async (c) => {
+    const body = await c.req.parseBody();
+    try {
+      downloader.enqueue(String(body.url ?? ""), String(body.bitrate ?? "320"));
+      return back(c, "/admin/downloads", "ok", "Download adicionado à fila.");
+    } catch (e) {
+      return back(c, "/admin/downloads", "err", errMsg(e));
     }
   });
 

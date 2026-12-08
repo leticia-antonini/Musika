@@ -18,7 +18,7 @@ export const API_VERSION = 1;
  * API REST consumida pelo app Android, montada em /api/v1.
  * Autenticação: `Authorization: Bearer <token>` obtido em POST /auth/login.
  */
-export function apiRoutes({ db, library }: Deps) {
+export function apiRoutes({ db, library, downloader }: Deps) {
   const api = new Hono<AppEnv>();
 
   api.get("/server", (c) => c.json({ name: "Musika", apiVersion: API_VERSION }));
@@ -55,6 +55,22 @@ export function apiRoutes({ db, library }: Deps) {
   });
 
   api.get("/me", (c) => c.json(c.get("user")));
+
+  // Downloads são executados dentro do processo Musika pela biblioteca deemix.
+  api.get("/downloads", (c) => c.json(downloader.list()));
+  api.post("/downloads", async (c) => {
+    const body = await parseJson(
+      c,
+      z.object({ url: z.string().trim().url().max(2000), bitrate: z.enum(["128", "320", "flac"]).optional() }),
+    );
+    if (!downloader.enabled) return c.json({ error: "O downloader não está configurado no servidor." }, 503);
+    try {
+      return c.json(downloader.enqueue(body.url, body.bitrate), 202);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : String(error) }, 400);
+    }
+  });
+  api.get("/downloads/:id", (c) => c.json(downloader.get(c.req.param("id")) ?? notFound()));
 
   api.put("/me/password", async (c) => {
     const user = c.get("user");

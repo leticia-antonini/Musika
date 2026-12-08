@@ -32,6 +32,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,8 +51,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.musika.app.data.api.Track
+import dev.musika.app.ui.AppActions
 import dev.musika.app.ui.LocalAppActions
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /** Estado de carregamento simples para telas que buscam dados uma vez. */
@@ -60,25 +64,36 @@ sealed interface Loadable<out T> {
     data class Ready<T>(val value: T) : Loadable<T>
 }
 
-class LoadableHandle<T>(val state: Loadable<T>, val reload: () -> Unit)
+/**
+ * @property reload recarrega mostrando o indicador de carregamento.
+ * @property refresh recarrega em segundo plano, mantendo o conteúdo na tela (para atualização
+ *   periódica); se falhar, o conteúdo atual continua.
+ */
+class LoadableHandle<T>(val state: Loadable<T>, val reload: () -> Unit, val refresh: () -> Unit)
 
 @Composable
 fun <T> rememberLoadable(vararg keys: Any?, load: suspend () -> T): LoadableHandle<T> {
     var attempt by remember { mutableIntStateOf(0) }
     var state by remember(*keys) { mutableStateOf<Loadable<T>>(Loadable.Loading) }
     LaunchedEffect(*keys, attempt) {
-        state = try {
+        val result = try {
             Loadable.Ready(load())
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             Loadable.Error(e.message ?: "Erro ao carregar.")
         }
+        // Num refresh que falhou, mantém o que já estava na tela.
+        if (result is Loadable.Ready || state !is Loadable.Ready) state = result
     }
-    return LoadableHandle(state) {
-        state = Loadable.Loading
-        attempt++
-    }
+    return LoadableHandle(
+        state,
+        reload = {
+            state = Loadable.Loading
+            attempt++
+        },
+        refresh = { attempt++ },
+    )
 }
 
 @Composable
@@ -135,20 +150,45 @@ fun formatDuration(seconds: Double): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
 
+/**
+ * O que as linhas de faixa de uma lista compartilham: faixa atual, favoritos, ações e escopo.
+ * Criado uma vez por tela com [rememberTrackListState], acima da lista: cada linha só lê os
+ * estados, em vez de cada uma assinar os fluxos do player e dos favoritos.
+ */
+@Stable
+class TrackListState(
+    val actions: AppActions,
+    val scope: CoroutineScope,
+    private val currentTrackId: State<Long?>,
+    private val favoriteIds: State<Set<Long>>,
+) {
+    fun isCurrent(trackId: Long): Boolean = currentTrackId.value == trackId
+    fun isFavorite(trackId: Long): Boolean = trackId in favoriteIds.value
+}
+
+@Composable
+fun rememberTrackListState(): TrackListState {
+    val actions = LocalAppActions.current
+    val scope = rememberCoroutineScope()
+    val currentTrackId = actions.player.currentTrackId.collectAsStateWithLifecycle()
+    val favoriteIds = actions.repository.favoriteIds.collectAsStateWithLifecycle()
+    return remember(actions, scope, currentTrackId, favoriteIds) {
+        TrackListState(actions, scope, currentTrackId, favoriteIds)
+    }
+}
+
 /** Linha de faixa com favorito e menu (tocar a seguir, fila, playlist). */
 @Composable
 fun TrackRow(
     track: Track,
+    list: TrackListState,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     leading: (@Composable () -> Unit)? = null,
     extraMenu: (@Composable (dismiss: () -> Unit) -> Unit)? = null,
 ) {
-    val actions = LocalAppActions.current
-    val favorites by actions.repository.favoriteIds.collectAsStateWithLifecycle()
-    val playing by actions.player.state.collectAsStateWithLifecycle()
-    val isCurrent = playing.currentTrackId == track.id
-    val scope = rememberCoroutineScope()
+    val actions = list.actions
+    val isCurrent = list.isCurrent(track.id)
     var menu by remember { mutableStateOf(false) }
 
     Row(
@@ -176,8 +216,8 @@ fun TrackRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        val fav = track.id in favorites
-        IconButton(onClick = { scope.launch { runCatching { actions.repository.toggleFavorite(track.id) } } }) {
+        val fav = list.isFavorite(track.id)
+        IconButton(onClick = { list.scope.launch { runCatching { actions.repository.toggleFavorite(track.id) } } }) {
             Icon(
                 if (fav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                 contentDescription = if (fav) "Remover dos favoritos" else "Favoritar",

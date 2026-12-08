@@ -55,6 +55,7 @@ export function Page(props: { title: string; user?: User; flash?: { ok?: string;
               <a href="/admin">Painel</a>
               <a href="/admin/library">Arquivos</a>
               <a href="/admin/tracks">Músicas</a>
+              <a href="/admin/downloads">Downloads</a>
               <a href="/admin/users">Usuários</a>
             </nav>
             <span class="muted">{props.user.username}</span>

@@ -20,6 +20,12 @@ interface MusikaApi {
     @POST("auth/logout")
     suspend fun logout()
 
+    @GET("downloads")
+    suspend fun downloads(): List<DownloadJob>
+
+    @POST("downloads")
+    suspend fun enqueueDownload(@Body body: DownloadRequest): DownloadJob
+
     @GET("me")
     suspend fun me(): User
 

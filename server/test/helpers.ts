@@ -6,6 +6,7 @@ import { createApp } from "../src/app.ts";
 import { createUser, type Role } from "../src/auth/users.ts";
 import { loadConfig } from "../src/config.ts";
 import { openDatabase } from "../src/db/index.ts";
+import { Downloader } from "../src/downloader.ts";
 import { Library } from "../src/library/library.ts";
 
 /** WAV PCM 16-bit mono de silêncio. */
@@ -49,7 +50,12 @@ export async function setup() {
   const config = loadConfig({ MUSIKA_LIBRARY_DIR: libraryDir, MUSIKA_DATA_DIR: dataDir });
   const db = openDatabase(":memory:");
   const library = new Library(db, libraryDir, dataDir);
-  const app = createApp({ config, db, library });
+  const downloader = new Downloader(library, {
+    arl: config.deemixArl,
+    bitrate: config.downloaderBitrate,
+    maxConcurrent: config.downloaderMaxConcurrent,
+  });
+  const app = createApp({ config, db, library, downloader });
 
   const writeFile = async (rel: string, data: Uint8Array) => {
     const abs = join(libraryDir, rel);

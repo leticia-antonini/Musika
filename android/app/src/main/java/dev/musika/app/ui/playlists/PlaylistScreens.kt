@@ -38,6 +38,7 @@ import dev.musika.app.ui.components.EmptyState
 import dev.musika.app.ui.components.LoadableContent
 import dev.musika.app.ui.components.MenuItem
 import dev.musika.app.ui.components.TrackRow
+import dev.musika.app.ui.components.rememberTrackListState
 import dev.musika.app.ui.components.formatDuration
 import dev.musika.app.ui.components.rememberLoadable
 import dev.musika.app.ui.detail.BackTopBar
@@ -96,6 +97,7 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit, contentPadding: PaddingValues) 
     val actions = LocalAppActions.current
     val scope = rememberCoroutineScope()
     val loaded = rememberLoadable(id) { actions.repository.playlist(id) }
+    val trackList = rememberTrackListState()
     // Cópia local para refletir edições sem recarregar a tela.
     var edited by remember(id) { mutableStateOf<PlaylistDetail?>(null) }
     var renaming by remember { mutableStateOf(false) }
@@ -116,6 +118,7 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit, contentPadding: PaddingValues) 
         }
         LoadableContent(loaded) { initial ->
             val p = edited ?: initial
+            val ids = remember(p) { p.tracks.map { it.id } }
             LazyColumn(contentPadding = contentPadding) {
                 item {
                     CollectionHeader(p.name, "${p.trackCount} músicas · ${formatDuration(p.duration)}", p.coverId, p.tracks)
@@ -123,10 +126,10 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit, contentPadding: PaddingValues) 
                 if (p.tracks.isEmpty()) {
                     item { EmptyState("Adicione músicas pelo menu ⋮ de qualquer faixa.") }
                 }
-                itemsIndexed(p.tracks, key = { i, t -> "$i-${t.id}" }) { i, track ->
-                    val ids = p.tracks.map { it.id }
+                itemsIndexed(p.tracks, key = { i, t -> "$i-${t.id}" }, contentType = { _, _ -> "track" }) { i, track ->
                     TrackRow(
                         track,
+                        trackList,
                         onClick = { actions.player.play(p.tracks, i) },
                         extraMenu = { dismiss ->
                             if (i > 0) {

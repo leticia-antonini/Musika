@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Musika é um servidor de músicas self-hosted em duas partes, no mesmo repositório:
 
 - `server/`: backend em **Bun + TypeScript** (Hono, `bun:sqlite`, `music-metadata`). Serve a API REST do app em `/api/v1` e o painel admin renderizado no servidor em `/admin`.
-- `android/`: app Android nativo em **Kotlin + Jetpack Compose** (Material 3, Media3/ExoPlayer, Retrofit, Coil, Navigation Compose).
+- `android/`: app Android nativo em **Kotlin + Jetpack Compose** (Material 3, Media3/ExoPlayer, Retrofit, Coil, Navigation 3).
 
 Os textos voltados ao usuário (painel, mensagens de erro da API, app) são em português.
 
@@ -55,8 +55,8 @@ Precisa de JDK 17 e Android SDK (Android Studio ou `ANDROID_HOME`). Não há CI 
 
 - `MusikaApplication` monta um `AppContainer` manual (sem framework de DI): `SessionStore` (DataStore com servidor + token), um único `OkHttpClient` com `AuthInterceptor`, e `MusikaRepository`. Acesse com `context.musika`.
 - **O mesmo `OkHttpClient` serve API, áudio e capas**: o Retrofit, o `OkHttpDataSource` do ExoPlayer e o Coil (`SingletonImageLoader.Factory`) passam pelo interceptor que injeta `Authorization: Bearer`. Um 401 do servidor limpa a sessão e o app volta para a tela de login.
-- **Reprodução**: `PlaybackService` (Media3 `MediaSessionService`) tem o ExoPlayer e cuida da notificação, da tela de bloqueio e do foco de áudio, e registra cada faixa tocada em `POST /plays`. A UI fala com ele por `PlayerConnection` (um `MediaController` exposto como `StateFlow<PlayerUiState>`), conectado em `MainActivity.onStart` e liberado em `onStop`. A posição é publicada a cada 250 ms, o que a letra sincronizada (`ui/player/LyricsView.kt`) usa para destacar a linha atual.
-- **UI**: Compose + Material 3 com cores dinâmicas; rotas type-safe (`@Serializable`) em `ui/MainActivity.kt`. Repositório, player e ações globais (adicionar à playlist, snackbar) chegam às telas via `LocalAppActions`. As telas carregam dados com `rememberLoadable { ... }` + `LoadableContent` (`ui/components/Common.kt`).
+- **Reprodução**: `PlaybackService` (Media3 `MediaSessionService`) tem o ExoPlayer e cuida da notificação, da tela de bloqueio e do foco de áudio, e registra cada faixa tocada em `POST /plays`. A UI fala com ele por `PlayerConnection` (um `MediaController` exposto como `StateFlow<PlayerUiState>`), conectado em `MainActivity.onStart` e liberado em `onStop`. A posição é publicada a cada 250 ms num fluxo à parte (`PlayerConnection.position`), o que a letra sincronizada (`ui/player/LyricsView.kt`) usa para destacar a linha atual; leia-a só onde ela é mostrada (lambda de progresso, `SeekBar`, `derivedStateOf`) para não recompor telas inteiras 4 vezes por segundo.
+- **UI**: Compose + Material 3 com cores dinâmicas; rotas `@Serializable` que implementam `NavKey` (Navigation 3) em `ui/MainActivity.kt`, com uma pilha por aba da barra inferior (`ui/navigation/NavigationState.kt` e `Navigator.kt`). Listas de faixas criam um `rememberTrackListState()` por tela e o passam a cada `TrackRow`, em vez de cada linha assinar os fluxos do player e dos favoritos. Repositório, player e ações globais (adicionar à playlist, snackbar) chegam às telas via `LocalAppActions`. As telas carregam dados com `rememberLoadable { ... }` + `LoadableContent` (`ui/components/Common.kt`).
 
 ## Contrato da API
 

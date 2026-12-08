@@ -41,6 +41,7 @@ import dev.musika.app.ui.components.EmptyState
 import dev.musika.app.ui.components.LoadableContent
 import dev.musika.app.ui.components.SectionTitle
 import dev.musika.app.ui.components.TrackRow
+import dev.musika.app.ui.components.rememberTrackListState
 import dev.musika.app.ui.components.formatDuration
 import dev.musika.app.ui.components.rememberLoadable
 import dev.musika.app.ui.library.FolderContent
@@ -94,6 +95,7 @@ fun CollectionHeader(title: String, subtitle: String, coverId: String?, tracks: 
 fun AlbumScreen(id: Long, onBack: () -> Unit, onArtist: (Long) -> Unit, contentPadding: PaddingValues) {
     val actions = LocalAppActions.current
     val album = rememberLoadable(id) { actions.repository.album(id) }
+    val trackList = rememberTrackListState()
     Column(Modifier.fillMaxSize()) {
         BackTopBar("", onBack)
         LoadableContent(album) { a ->
@@ -110,9 +112,10 @@ fun AlbumScreen(id: Long, onBack: () -> Unit, onArtist: (Long) -> Unit, contentP
                 item {
                     TextButtonRow("Ver artista: ${a.artistName}") { onArtist(a.artistId) }
                 }
-                itemsIndexed(a.tracks, key = { _, t -> t.id }) { i, track ->
+                itemsIndexed(a.tracks, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { i, track ->
                     TrackRow(
                         track,
+                        trackList,
                         onClick = { actions.player.play(a.tracks, i) },
                         leading = {
                             Text(
@@ -140,6 +143,7 @@ private fun TextButtonRow(text: String, onClick: () -> Unit) {
 fun ArtistScreen(id: Long, onBack: () -> Unit, onAlbum: (Long) -> Unit, contentPadding: PaddingValues) {
     val actions = LocalAppActions.current
     val artist = rememberLoadable(id) { actions.repository.artist(id) }
+    val trackList = rememberTrackListState()
     Column(Modifier.fillMaxSize()) {
         BackTopBar("", onBack)
         LoadableContent(artist) { a ->
@@ -161,8 +165,8 @@ fun ArtistScreen(id: Long, onBack: () -> Unit, onAlbum: (Long) -> Unit, contentP
                     }
                 }
                 item { SectionTitle("Músicas") }
-                itemsIndexed(a.tracks, key = { _, t -> t.id }) { i, track ->
-                    TrackRow(track, onClick = { actions.player.play(a.tracks, i) })
+                itemsIndexed(a.tracks, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { i, track ->
+                    TrackRow(track, trackList, onClick = { actions.player.play(a.tracks, i) })
                 }
             }
         }
@@ -181,6 +185,7 @@ fun FolderScreen(path: String, onBack: () -> Unit, onFolder: (String) -> Unit, c
 fun FavoritesScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
     val actions = LocalAppActions.current
     val favorites = rememberLoadable { actions.repository.favorites() }
+    val trackList = rememberTrackListState()
     Column(Modifier.fillMaxSize()) {
         BackTopBar("Favoritas", onBack)
         LoadableContent(favorites) { tracks ->
@@ -189,8 +194,8 @@ fun FavoritesScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
                 item {
                     CollectionHeader("Favoritas", "${tracks.size} músicas", tracks.firstOrNull()?.coverId, tracks)
                 }
-                itemsIndexed(tracks, key = { _, t -> t.id }) { i, track ->
-                    TrackRow(track, onClick = { actions.player.play(tracks, i) })
+                itemsIndexed(tracks, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { i, track ->
+                    TrackRow(track, trackList, onClick = { actions.player.play(tracks, i) })
                 }
             }
         }

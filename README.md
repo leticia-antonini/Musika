@@ -2,9 +2,9 @@
 
 Servidor de músicas self-hosted com painel admin e app Android nativo.
 
-- **Servidor** (`server/`, Bun + TypeScript): organiza as músicas em pastas, lê e edita metadados (tags gravadas no próprio arquivo), suporta várias contas e expõe uma API REST com streaming (HTTP Range).
-- **Painel admin** (`/admin`): estatísticas, varredura da biblioteca, upload, criação de pastas, mover/renomear/apagar, edição de metadados e gestão de contas.
-- **App Android** (`android/`, Jetpack Compose): biblioteca por álbuns, artistas, músicas e pastas; busca enquanto digita; playlists e favoritos por conta; histórico e "mais tocadas"; mix aleatório; reprodução em segundo plano com controles na notificação e na tela de bloqueio; fila editável; Material You.
+- **Servidor** (`server/`, Bun + TypeScript): organiza as músicas em pastas, lê e edita metadados (tags gravadas no próprio arquivo), suporta várias contas e expõe uma API REST com streaming (HTTP Range). Integra a biblioteca deemix no próprio processo para adicionar downloads à biblioteca.
+- **Painel admin** (`/admin`): estatísticas, varredura da biblioteca, download de links Deezer, upload, criação de pastas, mover/renomear/apagar, edição de metadados e gestão de contas.
+- **App Android** (`android/`, Jetpack Compose): biblioteca por álbuns, artistas, músicas e pastas; busca enquanto digita; playlists e favoritos por conta; histórico e "mais tocadas"; mix aleatório; aba para solicitar e acompanhar downloads no servidor; reprodução em segundo plano com controles na notificação e na tela de bloqueio; fila editável; Material You.
 
 ## Deploy do servidor
 
@@ -29,6 +29,9 @@ A imagem do servidor é publicada a cada release em `ghcr.io/leticia-antonini/mu
    # MUSIKA_VERSION=0.2.0                          # fixa uma versão; padrão: latest
    # MUSIKA_SCAN_INTERVAL_MINUTES=60
    # MUSIKA_MAX_UPLOAD_MB=500
+   # MUSIKA_DEEMIX_ARL=...                         # habilita downloads; trate como segredo
+   # MUSIKA_DOWNLOADER_BITRATE=320                # 128, 320 ou flac
+   # MUSIKA_DOWNLOADER_MAX_CONCURRENT=1
    ```
 
 4. Suba o servidor:
@@ -37,7 +40,7 @@ A imagem do servidor é publicada a cada release em `ghcr.io/leticia-antonini/mu
    docker compose up -d
    ```
 
-5. Acesse `http://<ip-do-servidor>:4533/admin` e entre com `admin` e a senha do `.env`. Crie as contas dos usuários em **Usuários** e envie músicas em **Arquivos**, ou copie-as direto para a pasta de músicas (subpastas viram a árvore de pastas do painel).
+5. Acesse `http://<ip-do-servidor>:4533/admin` e entre com `admin` e a senha do `.env`. Crie as contas dos usuários em **Usuários** e envie músicas em **Arquivos**, ou copie-as direto para a pasta de músicas (subpastas viram a árvore de pastas do painel). Configure `MUSIKA_DEEMIX_ARL` para habilitar a página **Downloads** no painel e a aba de downloads no app.
 
 **Atualizar:** `docker compose pull && docker compose up -d`. O banco e as capas ficam no volume `musika-data`, e as músicas na pasta montada, então nada se perde ao trocar de versão.
 
@@ -72,6 +75,10 @@ Coloque um arquivo `.lrc` com o mesmo nome da música na mesma pasta (ex.: `Band
 
 Baixe o APK da [última release](https://github.com/leticia-antonini/Musika/releases/latest), ou abra `android/` no Android Studio e rode `./gradlew assembleDebug`. No primeiro acesso, informe o endereço do servidor (ex.: `192.168.0.10:4533`), usuário e senha. Contas novas são criadas pelo painel admin.
 
+## Downloads Deezer
+
+O servidor usa a publicação ESM `@karlincoder/deemix` 3.13.3 (GPL-3.0-or-later) diretamente no processo Bun; não é necessário instalar um executável separado. Configure `MUSIKA_DEEMIX_ARL` no ambiente do servidor, nunca em um formulário ou no app. O ARL é uma credencial sensível. A publicação disponível é um build comunitário da biblioteca deemix, não o pacote oficial privado do workspace atual do upstream. Use o downloader somente para conteúdo que você tem autorização para obter e respeitando os termos aplicáveis.
+
 ## API
 
 Base `/api/v1`, autenticação `Authorization: Bearer <token>` obtido em `POST /auth/login`.
@@ -91,4 +98,5 @@ Base `/api/v1`, autenticação `Authorization: Bearer <token>` obtido em `POST /
 | GET | `/covers/:coverId` | Capa |
 | GET / POST / PATCH / DELETE | `/playlists`, `/playlists/:id`, `POST /playlists/:id/tracks` | Playlists da conta |
 | GET / PUT / DELETE | `/favorites`, `/favorites/ids`, `/favorites/:trackId` | Favoritos da conta |
-| POST / GET | `/plays`, `/plays/recent`, `/plays/top` | Histórico da conta |
+| GET / POST | `/plays`, `/plays/recent`, `/plays/top` | Histórico da conta |
+| GET / POST | `/downloads`, `/downloads/:id` | Fila de downloads do servidor (bitrate `128`, `320` ou `flac`) |

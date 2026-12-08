@@ -4,6 +4,7 @@ import { adminRoutes } from "./admin/routes.tsx";
 import { apiRoutes } from "./api/routes.ts";
 import { UserError } from "./auth/users.ts";
 import type { AppEnv, Deps } from "./http.ts";
+
 import { PathError } from "./library/paths.ts";
 
 export function createApp(deps: Deps) {
