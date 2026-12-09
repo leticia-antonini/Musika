@@ -247,6 +247,16 @@ describe("streaming", () => {
     const bad = await env.api(token, `/tracks/${track?.id}/stream`, { headers: { Range: `bytes=${size}-` } });
     expect(bad.status).toBe(416);
   });
+
+  test("aceita o token na query só no stream", async () => {
+    const [track] = (await (await env.api(token, "/tracks?limit=1")).json()) as TrackDto[];
+    const ok = await env.app.request(`/api/v1/tracks/${track?.id}/stream?token=${token}`);
+    expect(ok.status).toBe(200);
+    const wrong = await env.app.request(`/api/v1/tracks/${track?.id}/stream?token=errado`);
+    expect(wrong.status).toBe(401);
+    const other = await env.app.request(`/api/v1/tracks?token=${token}`);
+    expect(other.status).toBe(401);
+  });
 });
 
 describe("dados por conta", () => {

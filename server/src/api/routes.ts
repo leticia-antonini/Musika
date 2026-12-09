@@ -26,6 +26,8 @@ import { fileResponse } from "./stream.ts";
 
 export const API_VERSION = 1;
 
+const STREAM_PATH = /\/tracks\/\d+\/stream$/;
+
 /**
  * API REST consumida pelo app Android, montada em /api/v1.
  * Autenticação: `Authorization: Bearer <token>` obtido em POST /auth/login.
@@ -57,19 +59,24 @@ export function apiRoutes({ db, library, downloader, config, loginLimiter }: Dep
   });
 
   // Tudo abaixo exige token.
-  api.use(
-    "*",
-    bearerAuth({
-      verifyToken: (token, c) => {
-        const user = resolveSession(db, token, "api");
-        if (!user) return false;
-        const ctx = c as Context<AppEnv>;
-        ctx.set("user", user);
-        ctx.set("token", token);
-        return true;
-      },
-    }),
-  );
+  const verifyToken = (token: string, c: Context<AppEnv>) => {
+    const user = resolveSession(db, token, "api");
+    if (!user) return false;
+    c.set("user", user);
+    c.set("token", token);
+    return true;
+  };
+  const bearer = bearerAuth({ verifyToken: (token, c) => verifyToken(token, c as Context<AppEnv>) });
+  api.use("*", async (c, next) => {
+    // O player de fila do app (expo-audio) não manda cabeçalhos no áudio: o stream também aceita
+    // o token em `?token=`. Só ele; o resto da API continua exigindo o cabeçalho.
+    const queryToken = c.req.query("token");
+    if (queryToken && !c.req.header("Authorization") && STREAM_PATH.test(c.req.path)) {
+      if (!verifyToken(queryToken, c)) return c.json({ error: "Sessão inválida. Entre de novo." }, 401);
+      return next();
+    }
+    return bearer(c as never, next);
+  });
 
   api.post("/auth/logout", (c) => {
     deleteSession(db, c.get("token"));

@@ -12,6 +12,7 @@ import { cachedCoverUri, loadCover } from "@/lib/covers";
 import { moved, shuffled } from "@/lib/shuffle";
 import { createStore, useStore } from "@/lib/store";
 import { currentApi, sessionStore } from "@/state/session";
+import { showMessage } from "@/ui/chrome";
 
 export type RepeatMode = "off" | "all" | "one";
 
@@ -54,7 +55,10 @@ let modeSet = false;
 function source(track: Track): AudioSource {
   const api = currentApi();
   if (!api) return null;
-  return { uri: api.streamUrl(track.id), headers: api.authHeaders, name: track.title };
+  // O AudioPlaylist do Android ignora `headers` (o ExoPlayer da fila usa uma fonte HTTP sem eles),
+  // então o token vai também na URL; o servidor aceita `?token=` só no stream.
+  const uri = api.token ? `${api.streamUrl(track.id)}?token=${encodeURIComponent(api.token)}` : api.streamUrl(track.id);
+  return { uri, headers: api.authHeaders, name: track.title };
 }
 
 function ensurePlaylist(): AudioPlaylist {
@@ -78,7 +82,33 @@ async function ensureAudioMode() {
   requestNotificationPermissionsAsync().catch(() => {});
 }
 
+/**
+ * Um erro deixa o ExoPlayer parado (estado IDLE) até um novo `prepare()`, que a API JS não expõe:
+ * cada fila nova usa um player novo, e o erro aparece num aviso.
+ */
+function resetPlaylist() {
+  const p = playlist;
+  playlist = null;
+  if (!p) return;
+  try {
+    p.clearLockScreenControls();
+    p.destroy();
+  } catch {
+    // Já liberado.
+  }
+}
+
+let lastError = "";
+
 function onStatus(status: AudioPlaylistStatus) {
+  const error = (status as { error?: { message?: string } | string | null }).error;
+  if (error) {
+    const text = typeof error === "string" ? error : (error.message ?? "erro desconhecido");
+    if (text !== lastError) {
+      lastError = text;
+      showMessage(`Não foi possível tocar: ${text}`);
+    }
+  }
   positionStore.set(status.currentTime);
   playerStore.set((s) => {
     const index = s.queue.length ? Math.min(Math.max(status.currentIndex, 0), s.queue.length - 1) : -1;
@@ -148,6 +178,8 @@ export function currentTrack(): Track | undefined {
 export function play(tracks: readonly Track[], startIndex = 0, shuffle = false): void {
   if (tracks.length === 0) return;
   void ensureAudioMode();
+  resetPlaylist();
+  lastError = "";
   const p = ensurePlaylist();
   const start = Math.min(Math.max(startIndex, 0), tracks.length - 1);
   let queue = tracks.slice();
@@ -161,7 +193,6 @@ export function play(tracks: readonly Track[], startIndex = 0, shuffle = false):
     // "Aleatório" sem faixa escolhida: começa de qualquer uma.
     if (startIndex === 0) queue = shuffled(tracks);
   }
-  p.clear();
   for (const t of queue) p.add(source(t));
   p.skipTo(index);
   p.play();

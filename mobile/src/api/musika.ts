@@ -67,7 +67,7 @@ export class MusikaApi extends ApiClient {
   recentlyPlayed = (limit = 20) => this.get<Track[]>("plays/recent", { limit });
   mostPlayed = (limit = 20) => this.get<Track[]>("plays/top", { limit });
 
-  /** Endereço do áudio (com suporte a Range). Precisa de `authHeaders`. */
+  /** Endereço do áudio (com suporte a Range). Precisa de `authHeaders` ou de `?token=`. */
   streamUrl = (trackId: number) => this.url(`tracks/${trackId}/stream`);
 
   /** Endereço de uma capa. Precisa de `authHeaders`. */
