@@ -6,6 +6,7 @@ import { csrf } from "hono/csrf";
 import { clientIp, tooManyAttempts } from "../auth/ratelimit.ts";
 import { createSession, deleteSession, resolveSession } from "../auth/sessions.ts";
 import { createUser, deleteUser, listUsers, type Role, setPassword, setRole, verifyPassword } from "../auth/users.ts";
+import { DOWNLOAD_KINDS, type DownloadKind, type DownloadSearchResult } from "../downloader.ts";
 import type { AppEnv, Deps } from "../http.ts";
 import * as catalog from "../library/catalog.ts";
 import { createFolder, deletePath, listFolder, movePath, saveUploads } from "../library/files.ts";
@@ -330,24 +331,71 @@ export function adminRoutes({ db, library, config, downloader, loginLimiter }: D
     }
   });
 
-  // Downloads via deemix
-  admin.get("/downloads", (c) =>
-    c.html(
-      <Page title="Downloads" user={c.get("user")} flash={flash(c)}>
+  // Downloads via deemix: busca no Deezer por nome e baixa o item escolhido.
+  const KIND_LABELS: Record<DownloadKind, string> = { track: "Música", album: "Álbum", artist: "Artista" };
+  const BITRATES = [
+    ["320", "MP3 320 kbps"],
+    ["flac", "FLAC"],
+    ["128", "MP3 128 kbps"],
+  ] as const;
+  const kindParam = (value: unknown) => DOWNLOAD_KINDS.find((kind) => kind === value) as DownloadKind | undefined;
+  const downloadsAt = (q: string, type: DownloadKind | undefined, bitrate: string) => {
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (type) params.set("type", type);
+    if (bitrate !== "320") params.set("bitrate", bitrate);
+    const query = params.toString();
+    return query ? `/admin/downloads?${query}` : "/admin/downloads";
+  };
+
+  admin.get("/downloads", async (c) => {
+    const q = (c.req.query("q") ?? "").trim().slice(0, 200);
+    const type = kindParam(c.req.query("type"));
+    const bitrate = BITRATES.some(([value]) => value === c.req.query("bitrate"))
+      ? String(c.req.query("bitrate"))
+      : "320";
+    let results: DownloadSearchResult[] = [];
+    let searchError: string | undefined;
+    if (q) {
+      try {
+        results = await downloader.search(q, type);
+      } catch {
+        searchError = "Não foi possível buscar no Deezer.";
+      }
+    }
+    const pageFlash = flash(c);
+    return c.html(
+      <Page title="Downloads" user={c.get("user")} flash={{ ...pageFlash, err: pageFlash.err ?? searchError }}>
         <div class="card">
           <h2>Adicionar música</h2>
           <p class="muted">
-            Cole um link do Deezer (faixa, álbum, playlist ou artista). O download é executado dentro do servidor
-            Musika.
+            Busque pelo nome de uma música, álbum ou artista no Deezer e escolha o que baixar. Baixar um artista traz a
+            discografia inteira. O download é executado dentro do servidor Musika.
           </p>
-          <form class="row" method="post" action="/admin/downloads">
-            <input name="url" type="url" placeholder="https://www.deezer.com/track/..." size={60} required />
-            <select name="bitrate">
-              <option value="320">MP3 320 kbps</option>
-              <option value="flac">FLAC</option>
-              <option value="128">MP3 128 kbps</option>
+          <form class="row" method="get" action="/admin/downloads">
+            <input name="q" type="search" value={q} placeholder="Música, álbum ou artista" size={40} required />
+            <select name="type">
+              <option value="" selected={!type}>
+                Tudo
+              </option>
+              <option value="track" selected={type === "track"}>
+                Músicas
+              </option>
+              <option value="album" selected={type === "album"}>
+                Álbuns
+              </option>
+              <option value="artist" selected={type === "artist"}>
+                Artistas
+              </option>
             </select>
-            <button type="submit">Baixar</button>
+            <select name="bitrate">
+              {BITRATES.map(([value, label]) => (
+                <option value={value} selected={bitrate === value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <button type="submit">Buscar</button>
           </form>
           {!downloader.enabled && (
             <p class="flash err">
@@ -355,13 +403,71 @@ export function adminRoutes({ db, library, config, downloader, loginLimiter }: D
             </p>
           )}
         </div>
+        {q && !searchError && (
+          <div class="card">
+            <h2>Resultados</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th></th>
+                  <th>Nome</th>
+                  <th>Tipo</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {results.map((item) => (
+                  <tr>
+                    <td>
+                      {item.coverUrl && (
+                        <img
+                          src={item.coverUrl}
+                          alt=""
+                          width={48}
+                          height={48}
+                          loading="lazy"
+                          referrerpolicy="no-referrer"
+                        />
+                      )}
+                    </td>
+                    <td>
+                      <strong>{item.title}</strong>
+                      <div class="muted">{item.subtitle}</div>
+                    </td>
+                    <td>{KIND_LABELS[item.type]}</td>
+                    <td>
+                      <form method="post" action="/admin/downloads">
+                        <input type="hidden" name="type" value={item.type} />
+                        <input type="hidden" name="id" value={item.id} />
+                        <input type="hidden" name="title" value={item.title} />
+                        <input type="hidden" name="bitrate" value={bitrate} />
+                        <input type="hidden" name="q" value={q} />
+                        <input type="hidden" name="searchType" value={type ?? ""} />
+                        <button type="submit" disabled={!downloader.enabled}>
+                          Baixar
+                        </button>
+                      </form>
+                    </td>
+                  </tr>
+                ))}
+                {results.length === 0 && (
+                  <tr>
+                    <td colspan={4} class="muted">
+                      Nada encontrado.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
         <div class="card">
           <h2>Fila</h2>
           <table>
             <thead>
               <tr>
                 <th>Status</th>
-                <th>Link</th>
+                <th>Item</th>
                 <th>Bitrate</th>
                 <th>Data</th>
                 <th>Erro</th>
@@ -375,7 +481,8 @@ export function adminRoutes({ db, library, config, downloader, loginLimiter }: D
                     {job.status === "downloading" ? ` · ${job.progress}%` : ""}
                   </td>
                   <td>
-                    <code>{job.currentTrack ?? job.url}</code>
+                    {job.currentTrack ?? job.title}
+                    <div class="muted">{KIND_LABELS[job.type]}</div>
                   </td>
                   <td>{job.bitrate}</td>
                   <td>{new Date(job.createdAt).toLocaleString("pt-BR")}</td>
@@ -393,16 +500,26 @@ export function adminRoutes({ db, library, config, downloader, loginLimiter }: D
           </table>
         </div>
       </Page>,
-    ),
-  );
+    );
+  });
 
   admin.post("/downloads", async (c) => {
     const body = await c.req.parseBody();
+    const bitrate = String(body.bitrate ?? "320");
+    const target = downloadsAt(
+      String(body.q ?? "")
+        .trim()
+        .slice(0, 200),
+      kindParam(body.searchType),
+      bitrate,
+    );
+    const type = kindParam(body.type);
     try {
-      downloader.enqueue(String(body.url ?? ""), String(body.bitrate ?? "320"));
-      return back(c, "/admin/downloads", "ok", "Download adicionado à fila.");
+      if (!type) throw new Error("Tipo de item inválido.");
+      downloader.enqueue({ type, id: String(body.id ?? ""), title: String(body.title ?? "") }, bitrate);
+      return back(c, target, "ok", "Download adicionado à fila.");
     } catch (e) {
-      return back(c, "/admin/downloads", "err", errMsg(e));
+      return back(c, target, "err", errMsg(e));
     }
   });
 

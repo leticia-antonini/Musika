@@ -26,8 +26,8 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -270,10 +270,10 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun BottomBar(state: NavigationState, nav: Navigator, isAdmin: Boolean) {
-        NavigationBar {
+        ShortNavigationBar {
             // Downloads gravam na biblioteca compartilhada; o servidor só aceita contas admin.
             TABS.filter { isAdmin || it.route != DownloadsRoute }.forEach { tab ->
-                NavigationBarItem(
+                ShortNavigationBarItem(
                     selected = tab.route == state.topLevelRoute,
                     onClick = { nav.navigate(tab.route) },
                     icon = { Icon(tab.icon, contentDescription = null) },

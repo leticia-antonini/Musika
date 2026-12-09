@@ -19,7 +19,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -77,7 +77,7 @@ fun SearchScreen(onAlbum: (Long) -> Unit, onArtist: (Long) -> Unit, contentPaddi
             shape = RoundedCornerShape(28.dp),
             modifier = Modifier.fillMaxWidth().padding(16.dp),
         )
-        Box(Modifier.fillMaxWidth()) { if (loading) LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        Box(Modifier.fillMaxWidth()) { if (loading) LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
         val r = result
         when {
             query.isBlank() -> EmptyState("Busque na sua biblioteca.")
@@ -88,11 +88,10 @@ fun SearchScreen(onAlbum: (Long) -> Unit, onArtist: (Long) -> Unit, contentPaddi
                     item { SectionTitle("Artistas") }
                     items(r.artists, key = { "ar" + it.id }) { artist ->
                         ListItem(
-                            headlineContent = { Text(artist.name) },
                             supportingContent = { Text("${artist.trackCount} músicas") },
                             leadingContent = { CoverImage(artist.coverId, 48.dp, corner = 24.dp) },
                             modifier = Modifier.clickable { onArtist(artist.id) },
-                        )
+                        ) { Text(artist.name) }
                     }
                 }
                 if (r.albums.isNotEmpty()) {

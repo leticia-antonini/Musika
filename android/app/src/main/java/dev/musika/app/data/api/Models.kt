@@ -14,7 +14,10 @@ data class ServerInfo(val name: String, val apiVersion: Int)
 @Serializable
 data class DownloadJob(
     val id: String,
-    val url: String,
+    /** "track", "album" ou "artist". */
+    val type: String,
+    val deezerId: String,
+    val title: String,
     val bitrate: String,
     val status: String,
     val createdAt: Long,
@@ -28,7 +31,18 @@ data class DownloadJob(
 )
 
 @Serializable
-data class DownloadRequest(val url: String, val bitrate: String = "320")
+data class DownloadRequest(val type: String, val id: String, val title: String, val bitrate: String = "320")
+
+/** Resultado de GET /downloads/search: um item do Deezer que pode ser baixado. */
+@Serializable
+data class DownloadSearchResult(
+    /** "track", "album" ou "artist". */
+    val type: String,
+    val id: String,
+    val title: String,
+    val subtitle: String = "",
+    val coverUrl: String? = null,
+)
 
 @Serializable
 data class LoginRequest(val username: String, val password: String, val deviceName: String? = null)

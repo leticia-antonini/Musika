@@ -4,9 +4,33 @@ import type { Library } from "./library/library.ts";
 
 type DeemixJobStatus = "queued" | "downloading" | "completed" | "completed_with_errors" | "failed";
 
+export const DOWNLOAD_KINDS = ["track", "album", "artist"] as const;
+export type DownloadKind = (typeof DOWNLOAD_KINDS)[number];
+
+/** Um item da busca no Deezer que pode ser baixado. */
+export interface DownloadSearchResult {
+  type: DownloadKind;
+  id: string;
+  title: string;
+  subtitle: string;
+  coverUrl?: string;
+}
+
+/** O que baixar: um item escolhido na busca. */
+export interface DownloadTarget {
+  type: DownloadKind;
+  id: string;
+  title: string;
+}
+
+/** Busca na API pública do Deezer (`search/<endpoint>`); devolve o JSON cru. Injetável nos testes. */
+export type DeezerSearchApi = (endpoint: DownloadKind, query: string) => Promise<unknown>;
+
 export interface DownloadJob {
   id: string;
-  url: string;
+  type: DownloadKind;
+  deezerId: string;
+  title: string;
   bitrate: string;
   status: DeemixJobStatus;
   createdAt: number;
@@ -62,6 +86,61 @@ const FORMATS: Record<string, number> = {
   flac: TrackFormats.FLAC,
 };
 
+const SEARCH_LIMIT = 15;
+
+const defaultSearchApi: DeezerSearchApi = (endpoint, query) => {
+  const { api } = new Deezer();
+  const options = { limit: SEARCH_LIMIT };
+  if (endpoint === "track") return api.search_track(query, options);
+  if (endpoint === "album") return api.search_album(query, options);
+  return api.search_artist(query, options);
+};
+
+type Json = Record<string, unknown>;
+const obj = (value: unknown): Json | undefined =>
+  typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Json) : undefined;
+const str = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** Converte a resposta `{ data: [...] }` de `search/<endpoint>` em resultados. Ignora itens incompletos. */
+function parseSearch(endpoint: DownloadKind, body: unknown): DownloadSearchResult[] {
+  const response = obj(body);
+  const apiError = obj(response?.error);
+  if (apiError) throw new Error(str(apiError.message) ?? "Erro na busca do Deezer.");
+  const data = Array.isArray(response?.data) ? response.data : [];
+  const results: DownloadSearchResult[] = [];
+  for (const raw of data) {
+    const item = obj(raw);
+    const id = num(item?.id);
+    if (!item || id === undefined || !Number.isInteger(id) || id <= 0) continue;
+    if (endpoint === "track") {
+      const title = str(item.title);
+      if (!title) continue;
+      const artist = str(obj(item.artist)?.name);
+      const album = obj(item.album);
+      const subtitle = [artist, str(album?.title)].filter(Boolean).join(" — ");
+      results.push({ type: "track", id: String(id), title, subtitle, coverUrl: str(album?.cover_medium) });
+    } else if (endpoint === "album") {
+      const title = str(item.title);
+      if (!title) continue;
+      const artist = str(obj(item.artist)?.name);
+      const tracks = num(item.nb_tracks);
+      const subtitle = [artist, tracks === undefined ? undefined : plural(tracks, "faixa", "faixas")]
+        .filter(Boolean)
+        .join(" · ");
+      results.push({ type: "album", id: String(id), title, subtitle, coverUrl: str(item.cover_medium) });
+    } else {
+      const name = str(item.name);
+      if (!name) continue;
+      const albums = num(item.nb_album);
+      const subtitle = albums === undefined ? "Artista" : `Artista · ${plural(albums, "álbum", "álbuns")}`;
+      results.push({ type: "artist", id: String(id), title: name, subtitle, coverUrl: str(item.picture_medium) });
+    }
+  }
+  return results;
+}
+
 /** Integra a biblioteca deemix no processo Bun e indexa as faixas após cada job. */
 export class Downloader {
   private readonly jobs = new Map<string, DownloadJob>();
@@ -71,22 +150,35 @@ export class Downloader {
   constructor(
     private readonly library: Library,
     private readonly config: DownloaderConfig,
+    private readonly searchApi: DeezerSearchApi = defaultSearchApi,
   ) {}
 
   get enabled() {
     return Boolean(this.config.arl?.trim() || (this.config.email?.trim() && this.config.password));
   }
 
-  enqueue(url: string, bitrate = this.config.bitrate): DownloadJob {
+  /** Busca faixas, álbuns ou artistas no Deezer; sem `type`, os três (nessa ordem). */
+  async search(query: string, type?: DownloadKind): Promise<DownloadSearchResult[]> {
+    const q = query.trim();
+    if (!q) throw new Error("Digite o nome de uma música, álbum ou artista.");
+    const kinds = type ? [type] : DOWNLOAD_KINDS;
+    const lists = await Promise.all(kinds.map(async (kind) => parseSearch(kind, await this.searchApi(kind, q))));
+    return lists.flat();
+  }
+
+  enqueue(target: DownloadTarget, bitrate = this.config.bitrate): DownloadJob {
     if (!this.enabled) {
       throw new Error("Configure email e senha do Deezer ou um ARL no servidor para habilitar downloads.");
     }
-    this.validateUrl(url);
+    if (!DOWNLOAD_KINDS.includes(target.type)) throw new Error("Tipo de item inválido.");
+    if (!/^\d{1,20}$/.test(target.id)) throw new Error("Item do Deezer inválido.");
     if (!(bitrate in FORMATS)) throw new Error("Qualidade inválida.");
 
     const job: DownloadJob = {
       id: `${Date.now().toString(36)}-${(++this.sequence).toString(36)}`,
-      url,
+      type: target.type,
+      deezerId: target.id,
+      title: target.title.trim().slice(0, 300) || `${target.type} ${target.id}`,
       bitrate,
       status: "queued",
       createdAt: Date.now(),
@@ -105,20 +197,6 @@ export class Downloader {
 
   get(id: string) {
     return this.jobs.get(id);
-  }
-
-  private validateUrl(input: string) {
-    let url: URL;
-    try {
-      url = new URL(input);
-    } catch {
-      throw new Error("Informe um link válido do Deezer.");
-    }
-    const host = url.hostname.toLowerCase();
-    const deezerHost = host === "deezer.com" || host.endsWith(".deezer.com") || host === "deezer.page.link";
-    if (url.protocol !== "https:" || !deezerHost || url.username || url.password) {
-      throw new Error("Use um link HTTPS de faixa, álbum, playlist ou artista do Deezer.");
-    }
   }
 
   private async authenticate(deezer: Deezer) {
@@ -189,9 +267,12 @@ export class Downloader {
         },
       };
 
-      const downloadObjects = await generateDownloadObject(deezer, job.url, format, {}, listener);
+      // O servidor monta a URL a partir do tipo e do id validados; o deemix só aceita links.
+      const url = `https://www.deezer.com/${job.type}/${job.deezerId}`;
+      const downloadObjects = await generateDownloadObject(deezer, url, format, {}, listener);
       const items = Array.isArray(downloadObjects) ? downloadObjects : [downloadObjects];
-      if (items.length === 0) throw new Error("O link não contém itens para baixar.");
+      if (items.length === 0) throw new Error("Nada para baixar neste item.");
+      if (items.length === 1 && items[0]?.title) job.title = items[0].title;
 
       const settings = {
         ...DEFAULT_SETTINGS,

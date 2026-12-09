@@ -1,5 +1,9 @@
 package dev.musika.app.ui.login
 
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -17,9 +21,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.musika.app.data.MusikaRepository
 import dev.musika.app.data.SessionStore
@@ -46,7 +49,7 @@ import java.io.IOException
 fun LoginScreen(repository: MusikaRepository, sessions: SessionStore) {
     var server by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
+    val password = rememberTextFieldState()
     var loading by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -61,7 +64,7 @@ fun LoginScreen(repository: MusikaRepository, sessions: SessionStore) {
         error = null
         scope.launch {
             try {
-                repository.login(server, username, password)
+                repository.login(server, username, password.text.toString())
             } catch (e: HttpException) {
                 error = if (e.code() == 401) "Usuário ou senha incorretos." else "O servidor respondeu ${e.code()}."
             } catch (e: IOException) {
@@ -112,14 +115,11 @@ fun LoginScreen(repository: MusikaRepository, sessions: SessionStore) {
             modifier = fieldModifier,
         )
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
+        OutlinedSecureTextField(
+            state = password,
             label = { Text("Senha") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { submit() }),
+            onKeyboardAction = { submit() },
             modifier = fieldModifier,
         )
         error?.let {
@@ -129,10 +129,15 @@ fun LoginScreen(repository: MusikaRepository, sessions: SessionStore) {
         Spacer(Modifier.height(24.dp))
         Button(
             onClick = { submit() },
-            enabled = server.isNotBlank() && username.isNotBlank() && password.isNotEmpty() && !loading,
-            modifier = fieldModifier.height(52.dp),
+            enabled = server.isNotBlank() && username.isNotBlank() && password.text.isNotEmpty() && !loading,
+            shapes = ButtonDefaults.shapes(),
+            modifier = fieldModifier.heightIn(min = ButtonDefaults.MediumContainerHeight),
         ) {
-            if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text("Entrar")
+            if (loading) {
+                CircularWavyProgressIndicator(Modifier.size(24.dp))
+            } else {
+                Text("Entrar", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
+            }
         }
     }
 }

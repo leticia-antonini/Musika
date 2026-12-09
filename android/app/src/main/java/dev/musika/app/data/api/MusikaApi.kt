@@ -23,6 +23,9 @@ interface MusikaApi {
     @GET("downloads")
     suspend fun downloads(): List<DownloadJob>
 
+    @GET("downloads/search")
+    suspend fun searchDownloads(@Query("q") q: String, @Query("type") type: String? = null): List<DownloadSearchResult>
+
     @POST("downloads")
     suspend fun enqueueDownload(@Body body: DownloadRequest): DownloadJob
 
