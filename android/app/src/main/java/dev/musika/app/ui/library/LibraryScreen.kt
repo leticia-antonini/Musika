@@ -206,9 +206,14 @@ private fun TracksTab(contentPadding: PaddingValues) {
                         Modifier.animateItem().fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        // Aleatório na cor terciária, que se destaca da folha e das faixas.
                         FilledTonalButton(
                             onClick = { actions.player.play(list, shuffle = true) },
                             shapes = ButtonDefaults.shapes(),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            ),
                             modifier = Modifier.heightIn(min = ButtonDefaults.MediumContainerHeight),
                             contentPadding = ButtonDefaults.MediumContentPadding,
                         ) {
