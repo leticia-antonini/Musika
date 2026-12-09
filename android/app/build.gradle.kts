@@ -18,8 +18,25 @@ android {
         versionName = "0.6.0"
     }
 
+    // A release é assinada sempre com a mesma chave, para o Android aceitar instalar
+    // uma versão nova por cima da antiga. A chave vem de variáveis de ambiente (no
+    // release.yml, dos secrets do GitHub); sem elas, a release local usa a chave de
+    // debug só para teste. Veja "Assinatura do APK" no README.
+    val releaseKeystore = System.getenv("MUSIKA_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("MUSIKA_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("MUSIKA_KEY_ALIAS")
+                keyPassword = System.getenv("MUSIKA_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

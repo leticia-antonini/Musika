@@ -66,10 +66,43 @@ bun run start
 Todo o CI roda só quando uma release é publicada. Para lançar uma versão, crie uma release no GitHub com uma tag semver (ex.: `v0.2.0`) em **Releases → Draft a new release**. O workflow `release.yml` então:
 
 - roda lint, typecheck e testes do servidor;
-- compila o app e anexa `musika-v0.2.0.apk` à release;
+- confere se o `versionName` do app bate com a tag (ex.: `0.2.0` para `v0.2.0`);
+- compila o APK de release, assinado com a chave fixa do projeto, e anexa `musika-v0.2.0.apk` à release;
 - publica a imagem `ghcr.io/leticia-antonini/musika-server` com as tags `0.2.0`, `0.2` e `latest`.
 
 Nenhuma action roda em PRs ou em commits na `main`. Os testes do servidor rodam dentro do workflow de release, antes de publicar a imagem.
+
+### Assinatura do APK
+
+O Android só instala uma versão nova por cima da antiga se as duas forem assinadas com a mesma chave e o `versionCode` for maior. Por isso toda release é assinada com uma keystore fixa guardada nos secrets do repositório, e o `versionCode` em `android/app/build.gradle.kts` sobe a cada release junto com o `versionName`.
+
+Para criar a chave (uma vez só, com o `keytool` que vem com o JDK):
+
+```sh
+keytool -genkeypair -v -storetype PKCS12 -keystore musika-release.jks \
+  -alias musika -keyalg RSA -keysize 4096 -validity 36500 \
+  -dname "CN=Musika"
+```
+
+Guarde `musika-release.jks` e a senha num lugar seguro (gerenciador de senhas, backup). **Se a chave se perder, nenhum celular aceita atualizar por cima: será preciso desinstalar o app.** Nunca faça commit do `.jks`.
+
+Cadastre quatro secrets em **Settings → Secrets and variables → Actions** (ou com o `gh`):
+
+| Secret | Valor |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | o arquivo em base64: `base64 -w0 musika-release.jks` (Linux) ou `base64 -i musika-release.jks` (macOS) |
+| `ANDROID_KEYSTORE_PASSWORD` | a senha da keystore |
+| `ANDROID_KEY_ALIAS` | `musika` |
+| `ANDROID_KEY_PASSWORD` | a mesma senha (keystores PKCS12 usam uma só) |
+
+```sh
+base64 -w0 musika-release.jks | gh secret set ANDROID_KEYSTORE_BASE64 -R leticia-antonini/Musika
+gh secret set ANDROID_KEYSTORE_PASSWORD -R leticia-antonini/Musika   # pede a senha
+gh secret set ANDROID_KEY_ALIAS -R leticia-antonini/Musika -b musika
+gh secret set ANDROID_KEY_PASSWORD -R leticia-antonini/Musika        # a mesma senha
+```
+
+Sem esses secrets o workflow de release falha antes de compilar. Para gerar um APK de release assinado na sua máquina, exporte `MUSIKA_KEYSTORE_FILE`, `MUSIKA_KEYSTORE_PASSWORD`, `MUSIKA_KEY_ALIAS` e `MUSIKA_KEY_PASSWORD` antes de `./gradlew assembleRelease`; sem elas a release local sai assinada com a chave de debug, só para teste.
 
 ## Letras
 
