@@ -1,7 +1,7 @@
 package dev.musika.app.ui.search
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import dev.musika.app.data.api.SearchResult
 import dev.musika.app.ui.LocalAppActions
@@ -72,10 +73,11 @@ fun SearchScreen(onAlbum: (Long, CoverTransition?) -> Unit, onArtist: (Long) -> 
             placeholder = "Músicas, álbuns ou artistas",
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
         )
-        Box(Modifier.fillMaxWidth()) {
-            AnimatedVisibility(loading, enter = fadeIn(), exit = fadeOut()) {
-                LinearWavyProgressIndicator(Modifier.fillMaxWidth())
-            }
+        // Indicador de carregamento com fade. Sem AnimatedVisibility aqui: dentro de um Box num
+        // Column, o compilador escolhe a versão de ColumnScope e recusa a chamada (DSL_SCOPE_VIOLATION).
+        val loadingAlpha by animateFloatAsState(if (loading) 1f else 0f, label = "searchLoading")
+        if (loadingAlpha > 0f) {
+            LinearWavyProgressIndicator(Modifier.fillMaxWidth().graphicsLayer { alpha = loadingAlpha })
         }
         val r = result
         val view = when {
