@@ -14,8 +14,8 @@ android {
         applicationId = "dev.musika.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.6.2"
+        versionCode = 12
+        versionName = "0.6.3"
     }
 
     // A release é assinada sempre com a mesma chave, para o Android aceitar instalar
@@ -37,8 +37,11 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // Sem R8: o APK de release otimizado quebrou o app duas vezes (login na v0.6.1,
+            // barra de navegação na v0.6.2), e o build só é testado na release. O código
+            // sai igual ao do debug, só que assinado e sem depuração.
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
