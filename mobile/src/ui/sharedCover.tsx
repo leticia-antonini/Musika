@@ -143,7 +143,7 @@ function FlyingCover({ flight }: { flight: Flight }) {
       pointerEvents="none"
       style={[styles.cover, { left: to.x, top: to.y, width: to.width, height: to.height }, style]}
     >
-      {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
+      {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" fadeDuration={0} /> : null}
     </Animated.View>
   );
 }

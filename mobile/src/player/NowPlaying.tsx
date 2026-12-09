@@ -246,7 +246,11 @@ function lerp(a: number, b: number, t: number) {
  * até o mini player. Arrastar a capa ou o topo para baixo leva a capa junto com o dedo; soltar
  * além de um trecho (ou rápido) fecha, senão volta.
  */
-function NowPlayingScreen({ track, closing, origin }: { track: Track; closing: boolean; origin: Rect | null }) {
+type Phase = "closed" | "open" | "closing";
+
+function NowPlayingScreen({ track, phase, origin }: { track: Track; phase: Phase; origin: Rect | null }) {
+  const closing = phase === "closing";
+  const active = phase !== "closed";
   const { width: W, height: H } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const colors = useAppColors();
@@ -275,9 +279,10 @@ function NowPlayingScreen({ track, closing, origin }: { track: Track; closing: b
   const measured = middle !== null;
 
   // Abre quando já se sabe onde a capa vai parar.
+  const opening = measured && phase === "open";
   useEffect(() => {
-    if (measured) progress.set(withSpring(1, Springs.spatialDefault));
-  }, [measured, progress]);
+    if (opening) progress.set(withSpring(1, Springs.spatialDefault));
+  }, [opening, progress]);
 
   // Fecha a partir de onde estiver (inclusive no meio de um arrasto).
   useEffect(() => {
@@ -293,12 +298,13 @@ function NowPlayingScreen({ track, closing, origin }: { track: Track; closing: b
   }, [closing, progress, releaseVelocity]);
 
   useEffect(() => {
+    if (phase !== "open") return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       closeNowPlaying();
       return true;
     });
     return () => sub.remove();
-  }, []);
+  }, [phase]);
 
   const pan = usePanGesture({
     activeOffsetY: 12,
@@ -336,7 +342,7 @@ function NowPlayingScreen({ track, closing, origin }: { track: Track; closing: b
 
   // Capa voando da origem até o lugar dela (sem mudar o tamanho do layout: só translate + scale).
   const coverStyle = useAnimatedStyle(() => {
-    if (!target || target.width === 0) return { opacity: 0 };
+    if (!active || !target || target.width === 0) return { opacity: 0 };
     const t = progress.value;
     const s = lerp(from.width / target.width, 1, t);
     const dx = lerp(from.x + from.width / 2, target.x + target.width / 2, t) - (target.x + target.width / 2);
@@ -352,7 +358,7 @@ function NowPlayingScreen({ track, closing, origin }: { track: Track; closing: b
   const showCover = mode === "cover" || closing;
 
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents={closing ? "none" : "box-none"}>
+    <View style={StyleSheet.absoluteFill} pointerEvents={phase === "open" ? "box-none" : "none"}>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.surface }, backgroundStyle]} />
       <Animated.View style={[StyleSheet.absoluteFill, contentStyle]}>
         <GestureDetector gesture={pan}>
@@ -374,10 +380,12 @@ function NowPlayingScreen({ track, closing, origin }: { track: Track; closing: b
               }
             />
           </GestureDetector>
-        ) : (
+        ) : active ? (
           <ThemedHost style={{ flex: 1 }}>
             {mode === "lyrics" ? <LyricsView trackId={track.id} /> : <QueueView />}
           </ThemedHost>
+        ) : (
+          <View style={{ flex: 1 }} />
         )}
         <ThemedHost matchContents={{ vertical: true }} style={{ width: "100%" }}>
           <Footer track={track} bottomInset={insets.bottom} />
@@ -398,7 +406,7 @@ function NowPlayingScreen({ track, closing, origin }: { track: Track; closing: b
             coverStyle,
           ]}
         >
-          {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
+          {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" fadeDuration={0} /> : null}
         </Animated.View>
       ) : null}
     </View>
@@ -409,15 +417,17 @@ const styles = StyleSheet.create({
   cover: { position: "absolute", overflow: "hidden" },
 });
 
-/** Monta "Tocando agora" por cima das abas enquanto estiver aberto (ou fechando). */
+/**
+ * "Tocando agora" fica montado (invisível e sem tocar em nada) enquanto houver música: abrir vira
+ * só animação, sem criar as telas do Compose no meio dela, que era o que engasgava.
+ */
 export function NowPlayingOverlay() {
   const state = useStore(nowPlayingStore);
   const track = useCurrentTrack();
-  const visible = state.phase !== "closed" && !!track;
   // A fila acabou com a tela aberta: some sem animação.
   useEffect(() => {
     if (state.phase !== "closed" && !track) finishCloseNowPlaying();
   }, [state.phase, track]);
-  if (!visible || !track) return null;
-  return <NowPlayingScreen track={track} closing={state.phase === "closing"} origin={state.origin} />;
+  if (!track) return null;
+  return <NowPlayingScreen track={track} phase={state.phase} origin={state.origin} />;
 }

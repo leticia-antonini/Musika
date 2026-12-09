@@ -1,7 +1,7 @@
-import { Stack } from "expo-router/js-stack";
+import { Stack } from "expo-router";
 
 import { useAppColors } from "@/ui/theme";
-import { fadeOptions, isSharedRoute, sharedAxisOptions } from "@/ui/transitions";
+import { isSharedRoute } from "@/ui/transitions";
 
 /** Cada aba começa numa tela diferente; álbum, artista etc. existem em todas. */
 export const unstable_settings = {
@@ -12,22 +12,19 @@ export const unstable_settings = {
 };
 
 /**
- * Pilha em JS (não a nativa) para usar as transições do Material 3: fade quando a tela foi aberta
- * por um card (a capa voa à parte) e "shared axis X" no resto.
+ * Pilha nativa (react-native-screens): as trocas de tela usam a animação do próprio Android (a
+ * mesma dos apps do sistema, eixo X com fade, rodando fora do JS) e o voltar preditivo. Quando a
+ * tela foi aberta por um card de álbum, a capa voa à parte (`sharedCover`) e a página só faz fade.
  */
 export default function TabStack() {
   const colors = useAppColors();
   return (
     <Stack
-      screenOptions={({ route }) => {
-        const shared = isSharedRoute(route.key ?? route.name);
-        return {
-          headerShown: false,
-          cardStyle: { backgroundColor: colors.surface },
-          cardOverlayEnabled: false,
-          ...(shared ? fadeOptions : sharedAxisOptions),
-        };
-      }}
+      screenOptions={({ route }) => ({
+        headerShown: false,
+        contentStyle: { backgroundColor: colors.surface },
+        animation: isSharedRoute(route.key ?? route.name) ? "fade" : "default",
+      })}
     />
   );
 }
