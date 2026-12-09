@@ -1,0 +1,28 @@
+name: Aquecer cache do Gradle
+
+# Só roda quando acionado à mão (Actions > Aquecer cache do Gradle > Run workflow), na main.
+# O release.yml roda numa tag, e o GitHub não deixa uma tag usar o cache salvo por outra,
+# só o da main. Este workflow salva na main o cache do Gradle (distribuição, dependências e
+# saídas de tarefas) que as próximas releases restauram. Rode de novo depois de atualizar o
+# Gradle, o AGP ou as dependências em libs.versions.toml. Um cache sem uso por 7 dias expira.
+on:
+  workflow_dispatch:
+
+jobs:
+  gradle:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Substitui o cache antigo da main em vez de manter o primeiro que foi salvo.
+          cache-overwrite-existing: true
+      # Mesmas tarefas da release; sem os secrets, o APK sai assinado com a chave de debug e é descartado.
+      - run: ./gradlew testReleaseUnitTest assembleRelease

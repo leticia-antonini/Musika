@@ -35,6 +35,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      # O cache do Gradle de uma release (tag) não é visto pelas próximas: o GitHub só deixa
+      # restaurar cache da própria tag ou da main. O cache vem do workflow manual
+      # gradle-cache.yml, que roda na main.
       - uses: gradle/actions/setup-gradle@v4
       - name: Conferir versão do app
         env:
@@ -63,7 +66,9 @@ jobs:
           fi
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/musika-release.jks"
           echo "MUSIKA_KEYSTORE_FILE=$RUNNER_TEMP/musika-release.jks" >> "$GITHUB_ENV"
-      - run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
+      # Os testes rodam na variante release (sem R8; o código ofuscado só entra no APK) para
+      # reaproveitar a compilação do assembleRelease em vez de compilar também a variante debug.
+      - run: ./gradlew testReleaseUnitTest assembleRelease
         env:
           MUSIKA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           MUSIKA_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
