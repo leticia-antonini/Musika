@@ -114,7 +114,7 @@ fun HomeScreen(
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            items(home.recentAlbums, key = { it.id }) { album ->
+                            items(home.recentAlbums, key = { it.id }, contentType = { "album" }) { album ->
                                 val cover = CoverTransition("album-${album.id}@home", album.coverId)
                                 CoverCard(
                                     album.title,

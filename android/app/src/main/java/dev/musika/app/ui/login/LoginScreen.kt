@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -25,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -87,56 +90,72 @@ fun LoginScreen(repository: MusikaRepository, sessions: SessionStore) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(Icons.Default.GraphicEq, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
-        Text("Musika", style = MaterialTheme.typography.displaySmall)
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.tertiaryContainer) {
+            Icon(
+                Icons.Default.GraphicEq,
+                null,
+                Modifier.padding(18.dp).size(48.dp),
+                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("Musika", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
         Text(
             "Conecte-se ao seu servidor",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(32.dp))
-        val fieldModifier = Modifier.fillMaxWidth().widthIn(max = 480.dp)
-        OutlinedTextField(
-            value = server,
-            onValueChange = { server = it },
-            label = { Text("Endereço do servidor") },
-            placeholder = { Text("192.168.0.10:4533") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-            modifier = fieldModifier,
-        )
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = username,
-            onValueChange = { username = it },
-            label = { Text("Usuário") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            modifier = fieldModifier,
-        )
-        Spacer(Modifier.height(12.dp))
-        OutlinedSecureTextField(
-            state = password,
-            label = { Text("Senha") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-            onKeyboardAction = { submit() },
-            modifier = fieldModifier,
-        )
-        error?.let {
-            Spacer(Modifier.height(12.dp))
-            Text(it, color = MaterialTheme.colorScheme.error)
-        }
         Spacer(Modifier.height(24.dp))
-        Button(
-            onClick = { submit() },
-            enabled = server.isNotBlank() && username.isNotBlank() && password.text.isNotEmpty() && !loading,
-            shapes = ButtonDefaults.shapes(),
-            modifier = fieldModifier.heightIn(min = ButtonDefaults.MediumContainerHeight),
+        Surface(
+            shape = RoundedCornerShape(32.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth().widthIn(max = 480.dp),
         ) {
-            if (loading) {
-                CircularWavyProgressIndicator(Modifier.size(24.dp))
-            } else {
-                Text("Entrar", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
+            Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                val fieldModifier = Modifier.fillMaxWidth()
+                OutlinedTextField(
+                    value = server,
+                    onValueChange = { server = it },
+                    label = { Text("Endereço do servidor") },
+                    placeholder = { Text("192.168.0.10:4533") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                    modifier = fieldModifier,
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    label = { Text("Usuário") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    modifier = fieldModifier,
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedSecureTextField(
+                    state = password,
+                    label = { Text("Senha") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    onKeyboardAction = { submit() },
+                    modifier = fieldModifier,
+                )
+                error?.let {
+                    Spacer(Modifier.height(12.dp))
+                    Text(it, color = MaterialTheme.colorScheme.error)
+                }
+                Spacer(Modifier.height(24.dp))
+                Button(
+                    onClick = { submit() },
+                    enabled = server.isNotBlank() && username.isNotBlank() && password.text.isNotEmpty() && !loading,
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = fieldModifier.heightIn(min = ButtonDefaults.MediumContainerHeight),
+                ) {
+                    if (loading) {
+                        CircularWavyProgressIndicator(Modifier.size(24.dp))
+                    } else {
+                        Text("Entrar", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
+                    }
+                }
             }
         }
     }

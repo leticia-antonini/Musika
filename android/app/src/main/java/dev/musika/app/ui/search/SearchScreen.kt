@@ -43,10 +43,15 @@ import dev.musika.app.ui.components.ScreenHeader
 import dev.musika.app.ui.components.SectionTitle
 import dev.musika.app.ui.components.TrackRow
 import dev.musika.app.ui.components.rememberTrackListState
+import dev.musika.app.ui.components.sharedCover
 import kotlinx.coroutines.delay
 
 @Composable
-fun SearchScreen(onAlbum: (Long, CoverTransition?) -> Unit, onArtist: (Long) -> Unit, contentPadding: PaddingValues) {
+fun SearchScreen(
+    onAlbum: (Long, CoverTransition?) -> Unit,
+    onArtist: (Long, CoverTransition?) -> Unit,
+    contentPadding: PaddingValues,
+) {
     val actions = LocalAppActions.current
     val trackList = rememberTrackListState()
     var query by rememberSaveable { mutableStateOf("") }
@@ -117,18 +122,21 @@ private fun SearchResults(
     r: SearchResult,
     trackList: TrackListState,
     onAlbum: (Long, CoverTransition?) -> Unit,
-    onArtist: (Long) -> Unit,
+    onArtist: (Long, CoverTransition?) -> Unit,
     contentPadding: PaddingValues,
 ) {
     val actions = LocalAppActions.current
     LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
         if (r.artists.isNotEmpty()) {
             item(key = "h:artists") { SectionTitle("Artistas", Modifier.animateItem()) }
-            items(r.artists, key = { "ar" + it.id }) { artist ->
+            items(r.artists, key = { "ar" + it.id }, contentType = { "artist" }) { artist ->
+                val cover = CoverTransition("artist-${artist.id}@search", artist.coverId)
                 ListItem(
                     supportingContent = { Text("${artist.trackCount} músicas") },
-                    leadingContent = { CoverImage(artist.coverId, 48.dp, corner = 24.dp) },
-                    modifier = Modifier.animateItem().clickable { onArtist(artist.id) },
+                    leadingContent = {
+                        CoverImage(artist.coverId, 48.dp, Modifier.sharedCover(cover.key), corner = 24.dp)
+                    },
+                    modifier = Modifier.animateItem().clickable { onArtist(artist.id, cover) },
                 ) { Text(artist.name) }
             }
         }
@@ -140,7 +148,7 @@ private fun SearchResults(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.animateItem(),
                 ) {
-                    items(r.albums, key = { it.id }) { album ->
+                    items(r.albums, key = { it.id }, contentType = { "album" }) { album ->
                         val cover = CoverTransition("album-${album.id}@search", album.coverId)
                         CoverCard(
                             album.title,

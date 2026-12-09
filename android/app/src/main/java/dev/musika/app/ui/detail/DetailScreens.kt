@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -50,6 +51,7 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -110,25 +112,37 @@ fun CollectionHeader(
     sharedKey: String? = null,
     animateIn: Boolean = false,
 ) {
-    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        CoverImage(coverId, 240.dp, Modifier.sharedCover(sharedKey), corner = 28.dp)
-        val details = remember { MutableTransitionState(!animateIn).apply { targetState = true } }
-        AnimatedVisibility(
-            visibleState = details,
-            enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(tween(300, delayMillis = 60)),
-        ) {
-            CollectionDetails(title, subtitle, tracks)
+    Surface(
+        shape = RoundedCornerShape(36.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            CoverImage(coverId, 240.dp, Modifier.sharedCover(sharedKey), corner = 28.dp)
+            val details = remember { MutableTransitionState(!animateIn).apply { targetState = true } }
+            AnimatedVisibility(
+                visibleState = details,
+                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(tween(300, delayMillis = 60)),
+            ) {
+                CollectionDetails(title, subtitle, tracks)
+            }
         }
     }
 }
 
 /** Mesmo lugar e tamanho da capa do [CollectionHeader], para a capa não pular quando os dados chegam. */
 @Composable
-private fun CollectionHeaderPlaceholder(cover: CoverTransition) {
-    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        CoverImage(cover.coverId, 240.dp, Modifier.sharedCover(cover.key), corner = 28.dp)
-        Spacer(Modifier.height(32.dp))
-        CircularWavyProgressIndicator()
+internal fun CollectionHeaderPlaceholder(cover: CoverTransition) {
+    Surface(
+        shape = RoundedCornerShape(36.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            CoverImage(cover.coverId, 240.dp, Modifier.sharedCover(cover.key), corner = 28.dp)
+            Spacer(Modifier.height(32.dp))
+            CircularWavyProgressIndicator()
+        }
     }
 }
 
@@ -259,25 +273,41 @@ private fun TextButtonRow(text: String, modifier: Modifier = Modifier, onClick: 
 }
 
 @Composable
-fun ArtistScreen(id: Long, onBack: () -> Unit, onAlbum: (Long, CoverTransition?) -> Unit, contentPadding: PaddingValues) {
+fun ArtistScreen(
+    id: Long,
+    cover: CoverTransition?,
+    onBack: () -> Unit,
+    onAlbum: (Long, CoverTransition?) -> Unit,
+    contentPadding: PaddingValues,
+) {
     val actions = LocalAppActions.current
     val artist = rememberLoadable(id) { actions.repository.artist(id) }
     val trackList = rememberTrackListState()
     Column(Modifier.fillMaxSize()) {
         BackTopBar("", onBack)
+        if (cover != null && artist.state is Loadable.Loading) {
+            CollectionHeaderPlaceholder(cover)
+            return@Column
+        }
         LoadableContent(artist) { a ->
             LazyColumn(contentPadding = contentPadding) {
-                item {
-                    CollectionHeader(a.name, "${a.albumCount} álbuns · ${a.trackCount} músicas", a.coverId, a.tracks)
+                item(key = "header") {
+                    CollectionHeader(
+                        a.name,
+                        "${a.albumCount} álbuns · ${a.trackCount} músicas",
+                        a.coverId ?: cover?.coverId,
+                        a.tracks,
+                        sharedKey = cover?.key,
+                    )
                 }
                 if (a.albums.isNotEmpty()) {
-                    item { SectionTitle("Álbuns") }
-                    item {
+                    item(key = "albums-title") { SectionTitle("Álbuns") }
+                    item(key = "albums-row") {
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            items(a.albums, key = { it.id }) { album ->
+                            items(a.albums, key = { it.id }, contentType = { "album" }) { album ->
                                 val cover = CoverTransition("album-${album.id}@artist", album.coverId)
                                 CoverCard(
                                     album.title,
@@ -290,7 +320,7 @@ fun ArtistScreen(id: Long, onBack: () -> Unit, onAlbum: (Long, CoverTransition?)
                         }
                     }
                 }
-                item { SectionTitle("Músicas") }
+                item(key = "tracks-title") { SectionTitle("Músicas") }
                 itemsIndexed(a.tracks, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { i, track ->
                     TrackRow(track, trackList, onClick = { actions.player.play(a.tracks, i) })
                 }

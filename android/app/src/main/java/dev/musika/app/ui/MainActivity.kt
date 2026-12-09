@@ -100,9 +100,9 @@ import kotlinx.serialization.Serializable
 @Serializable data object FavoritesRoute : NavKey
 @Serializable data object SettingsRoute : NavKey
 @Serializable data class AlbumRoute(val id: Long, val cover: CoverTransition? = null) : NavKey
-@Serializable data class ArtistRoute(val id: Long) : NavKey
+@Serializable data class ArtistRoute(val id: Long, val cover: CoverTransition? = null) : NavKey
 @Serializable data class FolderRoute(val path: String) : NavKey
-@Serializable data class PlaylistRoute(val id: Long) : NavKey
+@Serializable data class PlaylistRoute(val id: Long, val cover: CoverTransition? = null) : NavKey
 
 private data class Tab(val route: NavKey, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
@@ -208,7 +208,7 @@ class MainActivity : ComponentActivity() {
                         entry<LibraryRoute> {
                             LibraryScreen(
                                 onAlbum = { id, cover -> nav.navigate(AlbumRoute(id, cover)) },
-                                onArtist = { nav.navigate(ArtistRoute(it)) },
+                                onArtist = { id, cover -> nav.navigate(ArtistRoute(id, cover)) },
                                 onFolder = { nav.navigate(FolderRoute(it)) },
                                 contentPadding = content,
                             )
@@ -216,12 +216,15 @@ class MainActivity : ComponentActivity() {
                         entry<SearchRoute> {
                             SearchScreen(
                                 onAlbum = { id, cover -> nav.navigate(AlbumRoute(id, cover)) },
-                                onArtist = { nav.navigate(ArtistRoute(it)) },
+                                onArtist = { id, cover -> nav.navigate(ArtistRoute(id, cover)) },
                                 contentPadding = content,
                             )
                         }
                         entry<PlaylistsRoute> {
-                            PlaylistsScreen(onPlaylist = { nav.navigate(PlaylistRoute(it)) }, contentPadding = content)
+                            PlaylistsScreen(
+                                onPlaylist = { id, cover -> nav.navigate(PlaylistRoute(id, cover)) },
+                                contentPadding = content,
+                            )
                         }
                         entry<DownloadsRoute> {
                             DownloadsScreen(contentPadding = content)
@@ -244,6 +247,7 @@ class MainActivity : ComponentActivity() {
                         entry<ArtistRoute> { key ->
                             ArtistScreen(
                                 id = key.id,
+                                cover = key.cover,
                                 onBack = nav::goBack,
                                 onAlbum = { id, cover -> nav.navigate(AlbumRoute(id, cover)) },
                                 contentPadding = content,
@@ -258,7 +262,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         entry<PlaylistRoute> { key ->
-                            PlaylistScreen(id = key.id, onBack = nav::goBack, contentPadding = content)
+                            PlaylistScreen(id = key.id, cover = key.cover, onBack = nav::goBack, contentPadding = content)
                         }
                     }
                     // SharedTransitionLayout: a capa do álbum "voa" da lista para o cabeçalho.

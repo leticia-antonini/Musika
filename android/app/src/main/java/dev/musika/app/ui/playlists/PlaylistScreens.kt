@@ -35,24 +35,28 @@ import androidx.compose.ui.unit.dp
 import dev.musika.app.data.api.PlaylistDetail
 import dev.musika.app.ui.LocalAppActions
 import dev.musika.app.ui.components.CoverImage
+import dev.musika.app.ui.components.CoverTransition
 import dev.musika.app.ui.components.EmptyState
 import dev.musika.app.ui.components.FastScrollbar
 import dev.musika.app.ui.components.HeaderAction
 import dev.musika.app.ui.components.ScreenHeader
 import dev.musika.app.ui.components.LoadableContent
+import dev.musika.app.ui.components.Loadable
 import dev.musika.app.ui.components.MenuItem
 import dev.musika.app.ui.components.TrackRow
 import dev.musika.app.ui.components.stableKeys
 import dev.musika.app.ui.components.rememberTrackListState
 import dev.musika.app.ui.components.formatDuration
 import dev.musika.app.ui.components.rememberLoadable
+import dev.musika.app.ui.components.sharedCover
 import dev.musika.app.ui.detail.BackTopBar
+import dev.musika.app.ui.detail.CollectionHeaderPlaceholder
 import dev.musika.app.ui.detail.CollectionHeader
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlaylistsScreen(onPlaylist: (Long) -> Unit, contentPadding: PaddingValues) {
+fun PlaylistsScreen(onPlaylist: (Long, CoverTransition?) -> Unit, contentPadding: PaddingValues) {
     val actions = LocalAppActions.current
     val scope = rememberCoroutineScope()
     val playlists = rememberLoadable { actions.repository.playlists() }
@@ -65,11 +69,14 @@ fun PlaylistsScreen(onPlaylist: (Long) -> Unit, contentPadding: PaddingValues) {
         LoadableContent(playlists) { list ->
             if (list.isEmpty()) return@LoadableContent EmptyState("Nenhuma playlist. Toque em + para criar.")
             LazyColumn(contentPadding = contentPadding) {
-                items(list, key = { it.id }) { p ->
+                items(list, key = { it.id }, contentType = { "playlist" }) { p ->
+                    val cover = CoverTransition("playlist-${p.id}@playlists", p.coverId)
                     ListItem(
                         supportingContent = { Text("${p.trackCount} músicas · ${formatDuration(p.duration)}") },
-                        leadingContent = { CoverImage(p.coverId, 64.dp, corner = 18.dp) },
-                        modifier = Modifier.animateItem().clickable { onPlaylist(p.id) },
+                        leadingContent = {
+                            CoverImage(p.coverId, 64.dp, Modifier.sharedCover(cover.key), corner = 18.dp)
+                        },
+                        modifier = Modifier.animateItem().clickable { onPlaylist(p.id, cover) },
                     ) { Text(p.name) }
                 }
             }
@@ -85,7 +92,7 @@ fun PlaylistsScreen(onPlaylist: (Long) -> Unit, contentPadding: PaddingValues) {
                 creating = false
                 scope.launch {
                     runCatching { actions.repository.createPlaylist(name) }
-                        .onSuccess { onPlaylist(it.id) }
+                        .onSuccess { onPlaylist(it.id, null) }
                         .onFailure { actions.showMessage("Não foi possível criar a playlist.") }
                 }
             },
@@ -94,7 +101,7 @@ fun PlaylistsScreen(onPlaylist: (Long) -> Unit, contentPadding: PaddingValues) {
 }
 
 @Composable
-fun PlaylistScreen(id: Long, onBack: () -> Unit, contentPadding: PaddingValues) {
+fun PlaylistScreen(id: Long, cover: CoverTransition?, onBack: () -> Unit, contentPadding: PaddingValues) {
     val actions = LocalAppActions.current
     val scope = rememberCoroutineScope()
     val loaded = rememberLoadable(id) { actions.repository.playlist(id) }
@@ -117,6 +124,10 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit, contentPadding: PaddingValues) 
             IconButton(onClick = { renaming = true }) { Icon(Icons.Default.Edit, contentDescription = "Renomear") }
             IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, contentDescription = "Apagar") }
         }
+        if (cover != null && loaded.state is Loadable.Loading) {
+            CollectionHeaderPlaceholder(cover)
+            return@Column
+        }
         LoadableContent(loaded) { initial ->
             val p = edited ?: initial
             val ids = remember(p) { p.tracks.map { it.id } }
@@ -126,7 +137,13 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit, contentPadding: PaddingValues) 
             Box(Modifier.fillMaxSize()) {
                 LazyColumn(state = listState, contentPadding = contentPadding) {
                     item(key = "header") {
-                        CollectionHeader(p.name, "${p.trackCount} músicas · ${formatDuration(p.duration)}", p.coverId, p.tracks)
+                        CollectionHeader(
+                            p.name,
+                            "${p.trackCount} músicas · ${formatDuration(p.duration)}",
+                            p.coverId ?: cover?.coverId,
+                            p.tracks,
+                            sharedKey = cover?.key,
+                        )
                     }
                     if (p.tracks.isEmpty()) {
                         item(key = "empty") { EmptyState("Adicione músicas pelo menu ⋮ de qualquer faixa.") }
@@ -244,7 +261,7 @@ fun AddToPlaylistDialog(trackIds: List<Long>, onDismiss: () -> Unit) {
                             modifier = Modifier.clickable { creating = true },
                         ) { Text("Nova playlist…") }
                     }
-                    items(list, key = { it.id }) { p ->
+                    items(list, key = { it.id }, contentType = { "playlist" }) { p ->
                         ListItem(
                             supportingContent = { Text("${p.trackCount} músicas") },
                             modifier = Modifier.clickable {

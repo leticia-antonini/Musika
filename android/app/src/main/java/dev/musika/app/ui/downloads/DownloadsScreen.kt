@@ -31,6 +31,7 @@ import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -60,6 +61,8 @@ import dev.musika.app.data.json
 import dev.musika.app.ui.LocalAppActions
 import dev.musika.app.ui.components.Loadable
 import dev.musika.app.ui.components.rememberLoadable
+import dev.musika.app.ui.components.ScreenHeader
+import dev.musika.app.ui.components.SectionTitle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -136,9 +139,9 @@ fun DownloadsScreen(contentPadding: PaddingValues) {
     }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
-        item(key = "header") {
+        item(key = "header", contentType = "header") {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Text("Baixar músicas", style = MaterialTheme.typography.headlineSmall)
+                ScreenHeader("Baixar músicas", subtitle = "Busca e downloads")
                 Text(
                     "Busque no Deezer e escolha o que baixar. O servidor faz o download e adiciona à biblioteca. " +
                         "Um artista traz a discografia inteira.",
@@ -181,37 +184,41 @@ fun DownloadsScreen(contentPadding: PaddingValues) {
 
         when (val state = results) {
             null -> Unit
-            Loadable.Loading -> item(key = "results-loading") {
+            Loadable.Loading ->             item(key = "results-loading", contentType = "status") {
                 Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { CircularWavyProgressIndicator() }
             }
 
-            is Loadable.Error -> item(key = "results-error") {
+            is Loadable.Error -> item(key = "results-error", contentType = "status") {
                 Message(state.message, error = true)
             }
 
             is Loadable.Ready -> {
-                item(key = "results-title") { SectionHeader("Resultados") }
+                item(key = "results-title", contentType = "section") { SectionHeader("Resultados") }
                 if (state.value.isEmpty()) {
-                    item(key = "results-empty") { Message("Nada encontrado.") }
+                    item(key = "results-empty", contentType = "status") { Message("Nada encontrado.") }
                 } else {
-                    items(state.value, key = { "r-${it.type}-${it.id}" }) { item ->
+                    items(
+                        state.value,
+                        key = { "r-${it.type}-${it.id}" },
+                        contentType = { "search-result" },
+                    ) { item ->
                         SearchResultRow(item, onDownload = { download(item) })
                     }
                 }
             }
         }
 
-        item(key = "queue-title") { SectionHeader("Fila de downloads") }
+        item(key = "queue-title", contentType = "section") { SectionHeader("Fila de downloads") }
         when (val state = downloads.state) {
-            Loadable.Loading -> item(key = "queue-loading") {
+            Loadable.Loading -> item(key = "queue-loading", contentType = "status") {
                 Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { CircularWavyProgressIndicator() }
             }
 
-            is Loadable.Error -> item(key = "queue-error") { Message(state.message, error = true) }
+            is Loadable.Error -> item(key = "queue-error", contentType = "status") { Message(state.message, error = true) }
             is Loadable.Ready -> if (state.value.isEmpty()) {
-                item(key = "queue-empty") { Message("Nenhum download ainda.") }
+                item(key = "queue-empty", contentType = "status") { Message("Nenhum download ainda.") }
             } else {
-                items(state.value, key = { "j-${it.id}" }) { DownloadRow(it) }
+                items(state.value, key = { "j-${it.id}" }, contentType = { "download-job" }) { DownloadRow(it) }
             }
         }
     }
@@ -244,11 +251,7 @@ private fun <T> ConnectedToggleGroup(options: List<Pair<T, String>>, selected: T
 
 @Composable
 private fun SectionHeader(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleLarge,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
-    )
+    SectionTitle(text)
 }
 
 @Composable
@@ -303,12 +306,24 @@ private fun SearchResultRow(item: DownloadSearchResult, onDownload: () -> Unit) 
 
 @Composable
 private fun DownloadRow(job: DownloadJob) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text(job.currentTrack ?: job.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 5.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(16.dp),
+    ) {
+        Text(job.currentTrack ?: job.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
             "${kindLabel(job.type)} · ${job.status} · ${job.bitrate} · ${job.progress}% · " +
                 "${job.completedTracks} concluídas · ${job.failedTracks} com erro",
             style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        LinearWavyProgressIndicator(
+            progress = { (job.progress / 100f).coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
         )
         job.error?.let {
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)

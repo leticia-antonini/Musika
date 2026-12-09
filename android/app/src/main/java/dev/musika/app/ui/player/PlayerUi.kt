@@ -538,7 +538,11 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                 // Chave estável por faixa (com contagem para repetidas): remover ou pular anima
                 // os itens para o lugar novo, em vez de redesenhar a lista toda.
                 val keys = stableKeys(state.queue) { it.trackId }
-                itemsIndexed(state.queue, key = { i, _ -> keys[i] }) { i, entry ->
+                itemsIndexed(
+                    state.queue,
+                    key = { i, _ -> keys[i] },
+                    contentType = { _, _ -> "queue-track" },
+                ) { i, entry ->
                     val current = i == state.queueIndex
                     ListItem(
                         supportingContent = { Text(entry.artist, maxLines = 1) },

@@ -53,6 +53,7 @@ import dev.musika.app.ui.LocalAppActions
 import dev.musika.app.ui.components.CoverCard
 import dev.musika.app.ui.components.CoverTransition
 import dev.musika.app.ui.components.CoverImage
+import dev.musika.app.ui.components.sharedCover
 import dev.musika.app.ui.components.EmptyState
 import dev.musika.app.ui.components.FastScrollbar
 import dev.musika.app.ui.components.LoadableContent
@@ -73,7 +74,7 @@ private val TABS = listOf("Álbuns", "Artistas", "Músicas", "Pastas")
 @Composable
 fun LibraryScreen(
     onAlbum: (Long, CoverTransition?) -> Unit,
-    onArtist: (Long) -> Unit,
+    onArtist: (Long, CoverTransition?) -> Unit,
     onFolder: (String) -> Unit,
     contentPadding: PaddingValues,
 ) {
@@ -140,7 +141,7 @@ private fun AlbumsTab(onAlbum: (Long, CoverTransition?) -> Unit, contentPadding:
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(list, key = { it.id }) { album ->
+                items(list, key = { it.id }, contentType = { "album" }) { album ->
                     val cover = CoverTransition("album-${album.id}@library", album.coverId)
                     CoverCard(
                         title = album.title,
@@ -159,7 +160,7 @@ private fun AlbumsTab(onAlbum: (Long, CoverTransition?) -> Unit, contentPadding:
 }
 
 @Composable
-private fun ArtistsTab(onArtist: (Long) -> Unit, contentPadding: PaddingValues) {
+private fun ArtistsTab(onArtist: (Long, CoverTransition?) -> Unit, contentPadding: PaddingValues) {
     val repo = LocalAppActions.current.repository
     val artists = rememberLoadable { repo.artists() }
     LoadableContent(artists) { all ->
@@ -167,7 +168,8 @@ private fun ArtistsTab(onArtist: (Long) -> Unit, contentPadding: PaddingValues) 
         SearchableList(all, "Buscar artista", { listOf(it.name) }) { list ->
             val listState = rememberLazyListState()
             LazyColumn(state = listState, contentPadding = contentPadding) {
-                items(list, key = { it.id }) { artist ->
+                items(list, key = { it.id }, contentType = { "artist" }) { artist ->
+                    val cover = CoverTransition("artist-${artist.id}@library", artist.coverId)
                     ListItem(
                         colors = TransparentListItem,
                         supportingContent = {
@@ -177,8 +179,10 @@ private fun ArtistsTab(onArtist: (Long) -> Unit, contentPadding: PaddingValues) 
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },
-                        leadingContent = { CoverImage(artist.coverId, 48.dp, corner = 24.dp) },
-                        modifier = Modifier.animateItem().clickable { onArtist(artist.id) },
+                        leadingContent = {
+                            CoverImage(artist.coverId, 48.dp, Modifier.sharedCover(cover.key), corner = 24.dp)
+                        },
+                        modifier = Modifier.animateItem().clickable { onArtist(artist.id, cover) },
                     ) { Text(artist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
