@@ -1,10 +1,10 @@
 import { defaultTabsSlotRender, type TabSlotProps } from "expo-router/ui";
 import type { StackCardStyleInterpolator, StackNavigationOptions } from "expo-router/js-stack";
 import { type ReactNode, useEffect } from "react";
-import { Animated as RNAnimated, Easing as RNEasing } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { Animated as RNAnimated } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
-import { M3 } from "@/ui/motion";
+import { type Spring, Springs } from "@/ui/motion";
 
 /*
  * Padrões de transição do Material 3 (m3.material.io/styles/motion/transitions/transition-patterns):
@@ -56,23 +56,22 @@ export const fadeOnly: StackCardStyleInterpolator = ({ current, next }) => {
   return { cardStyle: { opacity: RNAnimated.multiply(enter, exit) } };
 };
 
-const spec = (duration: number, easing: (t: number) => number) =>
-  ({ animation: "timing", config: { duration, easing } }) as const;
+/** Mola expressiva do M3 no formato da pilha JS (Animated.spring do React Native). */
+const springSpec = (spring: Spring) =>
+  ({
+    animation: "spring",
+    config: { ...spring, overshootClamping: false, restDisplacementThreshold: 0.001, restSpeedThreshold: 0.001 },
+  }) as const;
 
-const emphasized = RNEasing.bezier(0.2, 0, 0, 1);
-
-/** Tempos do M3: abrir com a curva "emphasized" (500ms no container, 300ms no eixo), voltar mais rápido. */
 export const sharedAxisOptions: StackNavigationOptions = {
   cardStyleInterpolator: sharedAxisX,
-  transitionSpec: {
-    open: spec(M3.medium2, emphasized),
-    close: spec(M3.medium2, emphasized),
-  },
+  transitionSpec: { open: springSpec(Springs.spatialDefault), close: springSpec(Springs.spatialDefault) },
 };
 
 export const fadeOptions: StackNavigationOptions = {
   cardStyleInterpolator: fadeOnly,
-  transitionSpec: { open: spec(M3.medium4, emphasized), close: spec(M3.medium2, emphasized) },
+  // Só opacidade: mola "effects" (sem passar do ponto); a capa voa com a "spatial".
+  transitionSpec: { open: springSpec(Springs.effectsSlow), close: springSpec(Springs.effectsDefault) },
 };
 
 // A próxima tela aberta por `useNav` teve a capa voando (abre com fade); ligada à rota quando ela aparece.
@@ -92,14 +91,14 @@ export function isSharedRoute(key: string): boolean {
   return sharedRoutes.get(key) ?? false;
 }
 
-/** Entrada de uma aba (fade through): aparece crescendo de 92% a 100%. */
+/** Entrada de uma aba (fade through): aparece crescendo de 92% a 100%, com a mola expressiva. */
 function FadeThrough({ focused, children }: { focused: boolean; children: ReactNode }) {
   const progress = useSharedValue(0);
   useEffect(() => {
-    progress.set(focused ? withTiming(1, { duration: M3.medium2, easing: M3.emphasizedDecelerate }) : 0);
+    progress.set(focused ? withSpring(1, Springs.spatialDefault) : 0);
   }, [focused, progress]);
   const style = useAnimatedStyle(() => ({
-    opacity: progress.value,
+    opacity: Math.min(1, progress.value),
     transform: [{ scale: 0.92 + 0.08 * progress.value }],
   }));
   return <Animated.View style={[{ flex: 1 }, style]}>{children}</Animated.View>;

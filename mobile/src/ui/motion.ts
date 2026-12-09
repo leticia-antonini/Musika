@@ -1,23 +1,26 @@
-import { Easing } from "react-native-reanimated";
-
 import { createStore } from "@/lib/store";
 
 /**
- * Tokens de movimento do Material 3 (m3.material.io/styles/motion): curvas "emphasized" para
- * transições que mudam o contexto e "standard" para o resto.
+ * Molas do esquema de movimento expressivo do Material 3 (m3.material.io/styles/motion/overview,
+ * os mesmos valores do `MotionScheme.expressive()` do Compose, que o Expo UI já usa nos
+ * componentes). "Spatial" move, escala e gira (pode passar um pouco do ponto e voltar);
+ * "effects" muda cor e opacidade (sem passar do ponto). Fast para coisas pequenas, slow para a
+ * tela inteira.
  */
-export const M3 = {
-  emphasizedDecelerate: Easing.bezier(0.05, 0.7, 0.1, 1),
-  emphasizedAccelerate: Easing.bezier(0.3, 0, 0.8, 0.15),
-  standard: Easing.bezier(0.2, 0, 0, 1),
-  /** "Emphasized" do M3 é uma curva composta; esta cúbica é a aproximação usada pelo Android. */
-  emphasized: Easing.bezier(0.2, 0, 0, 1),
-  long2: 500,
-  medium4: 400,
-  medium2: 300,
-  short4: 200,
-  short3: 150,
-  short2: 100,
+export type Spring = { mass: number; stiffness: number; damping: number };
+
+/** Converte (razão de amortecimento, rigidez) do M3 para a física das libs (massa 1). */
+function spring(dampingRatio: number, stiffness: number): Spring {
+  return { mass: 1, stiffness, damping: 2 * dampingRatio * Math.sqrt(stiffness) };
+}
+
+export const Springs = {
+  spatialFast: spring(0.6, 800),
+  spatialDefault: spring(0.8, 380),
+  spatialSlow: spring(0.8, 200),
+  effectsFast: spring(1, 3800),
+  effectsDefault: spring(1, 1600),
+  effectsSlow: spring(1, 800),
 } as const;
 
 /** Retângulo na tela, em dp (as mesmas coordenadas do React Native e do `onGloballyPositioned`). */

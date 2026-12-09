@@ -14,7 +14,7 @@ import { clickable, fillMaxWidth, height, padding, size, weight } from "@expo/ui
 import { useEffect, useRef, useState } from "react";
 import { BackHandler, Image, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
-import Animated, { interpolate, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
@@ -39,7 +39,7 @@ import { QueueView } from "@/player/Queue";
 import { toggleFavorite, useIsFavorite } from "@/state/favorites";
 import { closeNowPlaying, finishCloseNowPlaying, nowPlayingStore } from "@/ui/chrome";
 import { Icons } from "@/ui/icons";
-import { M3, type Rect } from "@/ui/motion";
+import { type Rect, Springs } from "@/ui/motion";
 import { useNav } from "@/ui/nav";
 import { ThemedHost, useAppColors } from "@/ui/theme";
 
@@ -246,6 +246,7 @@ function NowPlayingScreen({ track, closing, origin }: { track: Track; closing: b
   // Área entre o topo e os controles; a capa fica centrada nela.
   const [middle, setMiddle] = useState<{ y: number; height: number } | null>(null);
   const progress = useSharedValue(0);
+  const releaseVelocity = useSharedValue(0);
 
   const from: Rect = origin ?? {
     x: W / 2 - 28,
@@ -266,25 +267,21 @@ function NowPlayingScreen({ track, closing, origin }: { track: Track; closing: b
 
   // Abre quando já se sabe onde a capa vai parar.
   useEffect(() => {
-    if (measured)
-      progress.set(
-        withTiming(1, {
-          duration: M3.long2,
-          easing: M3.emphasizedDecelerate,
-        }),
-      );
+    if (measured) progress.set(withSpring(1, Springs.spatialDefault));
   }, [measured, progress]);
 
   // Fecha a partir de onde estiver (inclusive no meio de um arrasto).
   useEffect(() => {
     if (!closing) return;
-    const duration = Math.max(M3.short4, M3.medium2 * progress.get());
+    // Sai com a velocidade do dedo, se veio de um arrasto.
+    const velocity = releaseVelocity.get();
+    releaseVelocity.set(0);
     progress.set(
-      withTiming(0, { duration, easing: M3.emphasizedAccelerate }, (done) => {
+      withSpring(0, { ...Springs.spatialDefault, velocity }, (done) => {
         if (done) scheduleOnRN(finishCloseNowPlaying);
       }),
     );
-  }, [closing, progress]);
+  }, [closing, progress, releaseVelocity]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -303,14 +300,14 @@ function NowPlayingScreen({ track, closing, origin }: { track: Track; closing: b
     },
     onDeactivate: (e) => {
       "worklet";
-      if (e.translationY > H * 0.15 || e.velocityY > 900) scheduleOnRN(closeNowPlaying);
-      else
-        progress.set(
-          withTiming(1, {
-            duration: M3.medium2,
-            easing: M3.emphasizedDecelerate,
-          }),
-        );
+      // Velocidade do dedo convertida para a escala do progresso (0 a 1).
+      const velocity = -e.velocityY / (H * 0.6);
+      if (e.translationY > H * 0.15 || e.velocityY > 900) {
+        releaseVelocity.set(velocity);
+        scheduleOnRN(closeNowPlaying);
+      } else {
+        progress.set(withSpring(1, { ...Springs.spatialFast, velocity }));
+      }
     },
   });
 

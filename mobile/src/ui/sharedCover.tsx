@@ -1,12 +1,12 @@
 import { useEffect } from "react";
 import { Dimensions, Image, StyleSheet } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { initialWindowMetrics } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { useCover } from "@/lib/covers";
 import { createStore, useStore } from "@/lib/store";
-import { M3, type Rect } from "@/ui/motion";
+import { type Rect, Springs } from "@/ui/motion";
 
 /*
  * Elemento compartilhado (o "container transform" do Material 3 aplicado só à capa): ao abrir um
@@ -122,7 +122,7 @@ function FlyingCover({ flight }: { flight: Flight }) {
 
   useEffect(() => {
     progress.set(
-      withTiming(1, { duration: M3.long2, easing: M3.emphasizedDecelerate }, (done) => {
+      withSpring(1, Springs.spatialDefault, (done) => {
         if (done) scheduleOnRN(onLanded, id);
       }),
     );

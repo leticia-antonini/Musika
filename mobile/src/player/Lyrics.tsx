@@ -33,7 +33,8 @@ function SyncedLyrics({ lyrics }: { lyrics: Lyrics }) {
     [lines, start, current],
   );
   return (
-    <Column modifiers={[fillMaxWidth(), animateContentSize(), padding(24, 8, 24, 8)]} verticalArrangement={{ spacedBy: 14 }}>
+    // Mola "spatial default" do esquema expressivo do M3 (ui/motion.ts).
+    <Column modifiers={[fillMaxWidth(), animateContentSize(0.8, 380), padding(24, 8, 24, 8)]} verticalArrangement={{ spacedBy: 14 }}>
       {visible.map((line, i) => {
         const index = start + i;
         const active = index === current;
