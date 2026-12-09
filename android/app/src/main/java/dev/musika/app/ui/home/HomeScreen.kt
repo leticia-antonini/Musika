@@ -15,8 +15,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Shuffle
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -95,7 +100,7 @@ fun HomeScreen(
     }
     // As capas da colagem vêm dos álbuns recentes; até chegarem, ficam formas coloridas.
     val loaded = data.state
-    val collage = if (loaded is Loadable.Ready) loaded.value.recentAlbums.take(3).map { it.coverId } else emptyList()
+    val collage = if (loaded is Loadable.Ready) loaded.value.recentAlbums.take(5).map { it.coverId } else emptyList()
 
     LazyColumn(contentPadding = contentPadding) {
         item {
@@ -176,9 +181,13 @@ private fun MixHero(coverIds: List<String?>, onPlay: () -> Unit) {
             FilledIconButton(
                 onClick = onPlay,
                 shapes = IconButtonDefaults.shapes(),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                ),
                 modifier = Modifier.size(104.dp),
             ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = "Tocar mix aleatório", modifier = Modifier.size(48.dp))
+                Icon(Icons.Default.Shuffle, contentDescription = "Tocar mix aleatório", modifier = Modifier.size(44.dp))
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -189,30 +198,64 @@ private fun MixHero(coverIds: List<String?>, onPlay: () -> Unit) {
 @Composable
 private fun CoverCollage(coverIds: List<String?>) {
     val colors = MaterialTheme.colorScheme
-    BoxWithConstraints(Modifier.fillMaxWidth().height(240.dp)) {
-        val bigWidth = maxWidth * 0.62f
-        // Pílula inclinada no centro.
+    // Capas em formas diferentes espalhadas pelo espaço: pílula inclinada no centro, dois
+    // círculos, um quadrado arredondado inclinado e uma forma ondulada.
+    BoxWithConstraints(Modifier.fillMaxWidth().height(340.dp)) {
+        val bigWidth = maxWidth * 0.6f
         CollageCover(
             coverIds.getOrNull(0),
             colors.primaryContainer,
             Modifier
-                .align(Alignment.Center)
-                .size(width = bigWidth, height = 150.dp)
+                .align(Alignment.TopCenter)
+                .padding(top = 40.dp)
+                .size(width = bigWidth, height = 140.dp)
                 .graphicsLayer { rotationZ = -35f }
                 .clip(CircleShape),
         )
-        // Dois círculos menores nos cantos opostos.
         CollageCover(
             coverIds.getOrNull(1),
             colors.tertiaryContainer,
-            Modifier.align(Alignment.TopStart).padding(start = 4.dp, top = 8.dp).size(88.dp).clip(CircleShape),
+            Modifier.align(Alignment.TopStart).padding(start = 4.dp, top = 8.dp).size(84.dp).clip(CircleShape),
         )
         CollageCover(
             coverIds.getOrNull(2),
             colors.secondaryContainer,
-            Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 4.dp).size(100.dp).clip(CircleShape),
+            Modifier.align(Alignment.TopEnd).padding(end = 4.dp, top = 128.dp).size(80.dp).clip(CircleShape),
+        )
+        CollageCover(
+            coverIds.getOrNull(3),
+            colors.secondaryContainer,
+            Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 16.dp, bottom = 8.dp)
+                .size(110.dp)
+                .graphicsLayer { rotationZ = -14f }
+                .clip(RoundedCornerShape(30.dp)),
+        )
+        CollageCover(
+            coverIds.getOrNull(4),
+            colors.primaryContainer,
+            Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 4.dp).size(120.dp).clip(WavyCircleShape),
         )
     }
+}
+
+/** Círculo de borda ondulada (oito ondas), para variar as formas da colagem. */
+private val WavyCircleShape = GenericShape { size, _ ->
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val radius = minOf(cx, cy)
+    val waves = 8
+    val depth = radius * 0.08f
+    val steps = 160
+    for (i in 0..steps) {
+        val angle = (i.toFloat() / steps) * 2f * PI.toFloat()
+        val r = radius - depth + depth * cos(waves * angle)
+        val x = cx + r * cos(angle)
+        val y = cy + r * sin(angle)
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
 }
 
 @Composable

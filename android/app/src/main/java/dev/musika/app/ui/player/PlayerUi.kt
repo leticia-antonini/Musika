@@ -90,12 +90,16 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import coil3.compose.AsyncImage
+import dev.musika.app.playback.EXTRA_BITRATE
+import dev.musika.app.playback.EXTRA_MIME
 import dev.musika.app.playback.PlayerConnection
 import dev.musika.app.playback.PlayerUiState
 import dev.musika.app.ui.LocalAppActions
 import dev.musika.app.ui.components.stableKeys
+import dev.musika.app.ui.theme.ArtworkTheme
 import kotlinx.coroutines.launch
 
 /**
@@ -112,7 +116,8 @@ fun MiniPlayer(sheet: PlayerSheetState, modifier: Modifier = Modifier) {
         exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
         modifier = modifier,
     ) {
-        MiniPlayerContent(state, player, sheet)
+        // Cores da capa da música atual, como no "Tocando agora".
+        ArtworkTheme(state.current?.artworkUri) { MiniPlayerContent(state, player, sheet) }
     }
 }
 
@@ -161,6 +166,19 @@ private fun MiniPlayerContent(state: PlayerUiState, player: PlayerConnection, sh
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
+            // Anterior · tocar/pausar · próxima: o de tocar se destaca na cor primária.
+            val skipColors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = colors.onPrimaryContainer.copy(alpha = 0.1f),
+                contentColor = colors.onPrimaryContainer,
+            )
+            FilledTonalIconButton(
+                onClick = { player.previous() },
+                shapes = IconButtonDefaults.shapes(),
+                colors = skipColors,
+            ) {
+                Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior")
+            }
+            Spacer(Modifier.width(4.dp))
             FilledIconButton(
                 onClick = player::togglePlay,
                 shapes = IconButtonDefaults.shapes(),
@@ -172,11 +190,7 @@ private fun MiniPlayerContent(state: PlayerUiState, player: PlayerConnection, sh
             FilledTonalIconButton(
                 onClick = { player.next() },
                 shapes = IconButtonDefaults.shapes(),
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = colors.onPrimaryContainer.copy(alpha = 0.1f),
-                    contentColor = colors.onPrimaryContainer,
-                ),
-                modifier = Modifier.size(IconButtonDefaults.mediumContainerSize()),
+                colors = skipColors,
             ) {
                 Icon(Icons.Default.SkipNext, contentDescription = "Próxima")
             }
@@ -256,6 +270,25 @@ private fun Artwork(state: PlayerUiState, modifier: Modifier, shape: Shape) {
     }
 }
 
+/** "FLAC · 941 kbps", a partir dos extras da faixa; nulo sem informação. */
+private fun audioInfo(metadata: MediaMetadata?): String? {
+    val extras = metadata?.extras ?: return null
+    val format = extras.getString(EXTRA_MIME)?.let(::formatLabel)
+    val kbps = extras.getInt(EXTRA_BITRATE, 0).takeIf { it > 0 }?.let { "$it kbps" }
+    return listOfNotNull(format, kbps).joinToString(" · ").ifEmpty { null }
+}
+
+private fun formatLabel(mime: String): String = when (mime.substringAfter('/').lowercase()) {
+    "flac", "x-flac" -> "FLAC"
+    "mpeg", "mp3" -> "MP3"
+    "mp4", "m4a", "x-m4a", "aac" -> "AAC"
+    "ogg", "vorbis" -> "OGG"
+    "opus" -> "Opus"
+    "wav", "x-wav", "wave" -> "WAV"
+    "aiff", "x-aiff" -> "AIFF"
+    else -> mime.substringAfter('/').uppercase()
+}
+
 /** Altura dos botões anterior / tocar / próxima. */
 private val PlayerControlHeight = 80.dp
 
@@ -269,7 +302,7 @@ private fun formatMs(ms: Long): String {
  * posição; o resto da tela só muda com eventos do player.
  */
 @Composable
-private fun SeekBar(player: PlayerConnection, durationMs: Long) {
+private fun SeekBar(player: PlayerConnection, durationMs: Long, info: String?) {
     val positionMs by player.position.collectAsStateWithLifecycle()
     // Enquanto o usuário arrasta o slider, mostramos a posição do dedo, não a do player.
     var dragging by remember { mutableStateOf(false) }
@@ -288,16 +321,38 @@ private fun SeekBar(player: PlayerConnection, durationMs: Long) {
         },
         modifier = Modifier.fillMaxWidth(),
     )
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         val shown = if (dragging) (slider.value * duration).toLong() else positionMs
         Text(formatMs(shown), style = MaterialTheme.typography.labelMedium)
+        // Formato e bitrate do arquivo numa pílula entre os tempos.
+        if (info != null) {
+            Surface(shape = CircleShape, color = LocalContentColor.current.copy(alpha = 0.1f)) {
+                Text(
+                    info,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
+        }
         Text(formatMs(durationMs), style = MaterialTheme.typography.labelMedium)
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NowPlayingScreen(onClose: () -> Unit) {
+    val state by LocalAppActions.current.player.state.collectAsStateWithLifecycle()
+    // A tela toda usa as cores da capa da música atual.
+    ArtworkTheme(state.current?.artworkUri) { NowPlayingContent(onClose) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NowPlayingContent(onClose: () -> Unit) {
     val actions = LocalAppActions.current
     val player = actions.player
     val state by player.state.collectAsStateWithLifecycle()
@@ -345,14 +400,6 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f).padding(start = 4.dp),
                 )
-                FilledTonalIconToggleButton(
-                    checked = showLyrics,
-                    onCheckedChange = { showLyrics = it },
-                    shapes = IconButtonDefaults.toggleableShapes(),
-                    modifier = Modifier.size(IconButtonDefaults.mediumContainerSize()),
-                ) {
-                    Icon(Icons.Default.Lyrics, contentDescription = if (showLyrics) "Mostrar capa" else "Mostrar letra")
-                }
                 FilledTonalIconButton(
                     onClick = { showQueue = true },
                     shapes = IconButtonDefaults.shapes(),
@@ -392,21 +439,37 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                 }
             }
 
-            TrackTitle(
-                title = state.current?.title?.toString().orEmpty(),
-                subtitle = listOfNotNull(state.current?.artist, state.current?.albumTitle).joinToString(" · "),
-                titleStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                subtitleStyle = MaterialTheme.typography.titleMedium,
-                centered = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            // Título alinhado à esquerda, com o botão da letra ao lado.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TrackTitle(
+                    title = state.current?.title?.toString().orEmpty(),
+                    subtitle = listOfNotNull(state.current?.artist, state.current?.albumTitle).joinToString(" · "),
+                    titleStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                    subtitleStyle = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(12.dp))
+                FilledTonalIconToggleButton(
+                    checked = showLyrics,
+                    onCheckedChange = { showLyrics = it },
+                    shapes = IconButtonDefaults.toggleableShapes(),
+                    modifier = Modifier.size(IconButtonDefaults.mediumContainerSize()),
+                ) {
+                    Icon(Icons.Default.Lyrics, contentDescription = if (showLyrics) "Mostrar capa" else "Mostrar letra")
+                }
+            }
             Spacer(Modifier.height(16.dp))
 
-            SeekBar(player, state.durationMs)
+            SeekBar(player, state.durationMs, audioInfo(state.current))
             Spacer(Modifier.height(16.dp))
 
             // Anterior · tocar/pausar · próxima: botões grandes num grupo expressivo, em que o
-            // pressionado cresce e empurra os vizinhos.
+            // pressionado cresce e empurra os vizinhos. Pular na cor primária; tocar na terciária,
+            // que contrasta com as duas.
+            val bigSkipColors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
+            )
             ButtonGroup(
                 overflowIndicator = {},
                 horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween * 4),
@@ -418,7 +481,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                         FilledTonalIconButton(
                             onClick = { player.previous() },
                             shapes = IconButtonDefaults.shapes(),
-                            colors = chipColors,
+                            colors = bigSkipColors,
                             interactionSource = source,
                             modifier = Modifier
                                 .weight(1f)
@@ -440,6 +503,10 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                         FilledIconButton(
                             onClick = player::togglePlay,
                             shapes = IconButtonDefaults.shapes(),
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = colors.tertiary,
+                                contentColor = colors.onTertiary,
+                            ),
                             interactionSource = source,
                             modifier = Modifier
                                 .weight(1.2f)
@@ -457,7 +524,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                         FilledTonalIconButton(
                             onClick = { player.next() },
                             shapes = IconButtonDefaults.shapes(),
-                            colors = chipColors,
+                            colors = bigSkipColors,
                             interactionSource = source,
                             modifier = Modifier
                                 .weight(1f)

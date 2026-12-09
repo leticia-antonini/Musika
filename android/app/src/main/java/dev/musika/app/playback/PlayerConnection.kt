@@ -3,6 +3,7 @@ package dev.musika.app.playback
 import android.content.ComponentName
 import android.content.Context
 import androidx.core.net.toUri
+import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -20,6 +21,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+
+/** Extras da faixa no `MediaMetadata`: formato e bitrate, mostrados em "Tocando agora". */
+const val EXTRA_MIME = "dev.musika.mime"
+const val EXTRA_BITRATE = "dev.musika.bitrate"
 
 data class QueueEntry(val index: Int, val trackId: Long, val title: String, val artist: String)
 
@@ -145,6 +150,13 @@ class PlayerConnection(private val context: Context, private val repository: Mus
                     .setArtworkUri(repository.coverUrl(coverId)?.toUri())
                     .setIsPlayable(true)
                     .setIsBrowsable(false)
+                    // Formato e bitrate para a pílula de "Tocando agora".
+                    .setExtras(
+                        Bundle().apply {
+                            putString(EXTRA_MIME, mime)
+                            bitrate?.let { putInt(EXTRA_BITRATE, it) }
+                        },
+                    )
                     .build(),
             )
             .build()

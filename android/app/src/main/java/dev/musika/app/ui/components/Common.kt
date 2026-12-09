@@ -234,18 +234,19 @@ fun TrackRow(
     var menu by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val background by animateColorAsState(
-        if (isCurrent) colors.secondaryContainer else Color.Transparent,
+        if (isCurrent) colors.secondaryContainer else colors.surfaceContainer,
         label = "trackRowBackground",
     )
 
+    // Lista "segmentada": cada faixa é um cartão próprio, separado dos vizinhos por um respiro.
     Row(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .padding(horizontal = 12.dp, vertical = 3.dp)
             .clip(TrackRowShape)
             .drawBehind { drawRect(background) }
             .clickable(onClick = onClick)
-            .padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 10.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) {
@@ -331,7 +332,7 @@ fun TrackRow(
     }
 }
 
-private val TrackRowShape = RoundedCornerShape(20.dp)
+private val TrackRowShape = RoundedCornerShape(24.dp)
 
 @Composable
 fun MenuItem(text: String, icon: ImageVector, onClick: () -> Unit) {
