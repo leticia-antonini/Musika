@@ -7,6 +7,7 @@ import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import dev.musika.app.data.ApiProvider
+import dev.musika.app.data.AppUpdater
 import dev.musika.app.data.MusikaRepository
 import dev.musika.app.data.SessionStore
 import dev.musika.app.data.SettingsStore
@@ -23,6 +24,7 @@ class AppContainer(app: Application) {
     val settings = SettingsStore(app, scope)
     val httpClient: OkHttpClient = buildHttpClient(sessions, scope)
     val repository = MusikaRepository(sessions, ApiProvider(httpClient))
+    val updater = AppUpdater(app, httpClient, scope)
 }
 
 class MusikaApplication : Application(), SingletonImageLoader.Factory {

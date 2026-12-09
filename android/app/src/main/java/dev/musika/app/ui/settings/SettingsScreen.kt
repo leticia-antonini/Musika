@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -14,6 +15,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -34,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.musika.app.data.ThemeMode
+import dev.musika.app.data.UpdateState
 import dev.musika.app.musika
 import dev.musika.app.ui.LocalAppActions
 import dev.musika.app.ui.components.SectionTitle
@@ -96,6 +100,8 @@ fun SettingsScreen(username: String, onBack: () -> Unit, contentPadding: Padding
                     }
                 }
             }
+            item(key = "update-title") { SectionTitle("Atualizações") }
+            item(key = "update-settings") { UpdateCard() }
             item(key = "account-title") { SectionTitle("Conta") }
             item(key = "account-settings") {
                 Surface(
@@ -124,5 +130,57 @@ fun SettingsScreen(username: String, onBack: () -> Unit, contentPadding: Padding
                 }
             }
         }
+    }
+}
+
+/**
+ * "Buscar atualizações": consulta a última release do GitHub e, se for mais nova, baixa o APK
+ * e abre o instalador do Android (que sempre pede uma confirmação ao usuário).
+ */
+@Composable
+private fun UpdateCard() {
+    val updater = LocalContext.current.musika.updater
+    val state by updater.state.collectAsStateWithLifecycle()
+    val busy = state is UpdateState.Checking || state is UpdateState.Downloading
+    val (title, detail) = when (val s = state) {
+        UpdateState.Idle -> "Buscar atualizações" to "Versão instalada: ${updater.currentVersion}"
+        UpdateState.Checking -> "Buscando atualizações…" to "Versão instalada: ${updater.currentVersion}"
+        UpdateState.UpToDate -> "O app está atualizado" to "Versão ${updater.currentVersion}. Toque para buscar de novo."
+        is UpdateState.Downloading ->
+            "Baixando ${s.version}…" to (s.progress?.let { "${(it * 100).toInt()}%" } ?: "Baixando o APK")
+        is UpdateState.ReadyToInstall ->
+            "Instalar ${s.version}" to "Toque para abrir o instalador e confirmar a atualização."
+        is UpdateState.Failed -> "Não foi possível atualizar" to "${s.message} Toque para tentar de novo."
+    }
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+    ) {
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            leadingContent = { Icon(Icons.Filled.SystemUpdate, contentDescription = null) },
+            supportingContent = { Text(detail) },
+            trailingContent = {
+                when (val s = state) {
+                    UpdateState.Checking -> CircularWavyProgressIndicator(Modifier.size(28.dp))
+                    is UpdateState.Downloading -> {
+                        val progress = s.progress
+                        if (progress != null) {
+                            CircularWavyProgressIndicator(progress = { progress }, modifier = Modifier.size(28.dp))
+                        } else {
+                            CircularWavyProgressIndicator(Modifier.size(28.dp))
+                        }
+                    }
+                    else -> {}
+                }
+            },
+            modifier = Modifier.clickable(enabled = !busy) {
+                when (val s = state) {
+                    is UpdateState.ReadyToInstall -> updater.install(s)
+                    else -> updater.checkAndUpdate()
+                }
+            },
+        ) { Text(title) }
     }
 }
