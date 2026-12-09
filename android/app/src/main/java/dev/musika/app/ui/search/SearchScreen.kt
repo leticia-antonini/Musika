@@ -14,21 +14,28 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import dev.musika.app.data.api.SearchResult
@@ -44,7 +51,10 @@ import dev.musika.app.ui.components.SectionTitle
 import dev.musika.app.ui.components.TrackRow
 import dev.musika.app.ui.components.rememberTrackListState
 import dev.musika.app.ui.components.sharedCover
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import retrofit2.HttpException
+import java.io.IOException
 
 @Composable
 fun SearchScreen(
@@ -55,23 +65,34 @@ fun SearchScreen(
     val actions = LocalAppActions.current
     val trackList = rememberTrackListState()
     var query by rememberSaveable { mutableStateOf("") }
-    var result by remember { mutableStateOf<SearchResult?>(null) }
-    var loading by remember { mutableStateOf(false) }
+    var retryAttempt by remember { mutableIntStateOf(0) }
+    var view by remember { mutableStateOf<SearchView>(SearchView.Idle) }
 
     // Busca enquanto digita, com debounce de 300 ms.
-    LaunchedEffect(query) {
-        if (query.isBlank()) {
-            result = null
+    LaunchedEffect(query, retryAttempt) {
+        val searchQuery = query.trim()
+        if (searchQuery.isEmpty()) {
+            view = SearchView.Idle
             return@LaunchedEffect
         }
+        view = SearchView.Pending
         delay(300)
-        loading = true
-        result = runCatching { actions.repository.search(query) }.getOrNull()
-        loading = false
+        view = try {
+            val result = actions.repository.search(searchQuery)
+            if (result.tracks.isEmpty() && result.albums.isEmpty() && result.artists.isEmpty()) {
+                SearchView.NoResults(searchQuery)
+            } else {
+                SearchView.Results(result)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SearchView.Error(searchErrorMessage(e))
+        }
     }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Buscar")
+        ScreenHeader("Buscar", subtitle = "Na sua biblioteca")
         PillSearchField(
             query = query,
             onQueryChange = { query = it },
@@ -80,16 +101,9 @@ fun SearchScreen(
         )
         // Indicador de carregamento com fade. Sem AnimatedVisibility aqui: dentro de um Box num
         // Column, o compilador escolhe a versão de ColumnScope e recusa a chamada (DSL_SCOPE_VIOLATION).
-        val loadingAlpha by animateFloatAsState(if (loading) 1f else 0f, label = "searchLoading")
+        val loadingAlpha by animateFloatAsState(if (view is SearchView.Pending) 1f else 0f, label = "searchLoading")
         if (loadingAlpha > 0f) {
             LinearWavyProgressIndicator(Modifier.fillMaxWidth().graphicsLayer { alpha = loadingAlpha })
-        }
-        val r = result
-        val view = when {
-            query.isBlank() -> SearchView.Idle
-            r == null -> SearchView.Pending
-            r.tracks.isEmpty() && r.albums.isEmpty() && r.artists.isEmpty() -> SearchView.NoResults(query)
-            else -> SearchView.Results(r)
         }
         // Troca entre "busque", "nada encontrado" e resultados com fade; dentro dos resultados,
         // cada item anima ao entrar, sair ou mudar de posição enquanto se digita.
@@ -105,6 +119,7 @@ fun SearchScreen(
                 SearchView.Pending -> Box(Modifier.fillMaxSize())
                 is SearchView.NoResults -> EmptyState("Nada encontrado para \"${v.query}\".")
                 is SearchView.Results -> SearchResults(v.result, trackList, onAlbum, onArtist, contentPadding)
+                is SearchView.Error -> SearchFailure(v.message) { retryAttempt++ }
             }
         }
     }
@@ -115,6 +130,35 @@ private sealed interface SearchView {
     data object Pending : SearchView
     data class NoResults(val query: String) : SearchView
     data class Results(val result: SearchResult) : SearchView
+    data class Error(val message: String) : SearchView
+}
+
+private fun searchErrorMessage(error: Exception): String = when (error) {
+    is HttpException -> "A busca falhou (HTTP ${error.code()}). Tente novamente."
+    is IOException -> "Não foi possível conectar. Verifique a conexão e tente novamente."
+    else -> error.message ?: "Não foi possível buscar. Tente novamente."
+}
+
+@Composable
+private fun SearchFailure(message: String, onRetry: () -> Unit) {
+    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Surface(
+            shape = RoundedCornerShape(32.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+        ) {
+            Column(
+                Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(message, style = MaterialTheme.typography.titleMedium)
+                FilledTonalButton(onClick = onRetry, shapes = androidx.compose.material3.ButtonDefaults.shapes()) {
+                    Text("Tentar novamente")
+                }
+            }
+        }
+    }
 }
 
 @Composable

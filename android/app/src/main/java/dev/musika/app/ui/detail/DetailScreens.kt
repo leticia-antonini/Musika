@@ -59,6 +59,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import dev.musika.app.data.api.Track
 import dev.musika.app.ui.LocalAppActions
 import dev.musika.app.ui.components.CoverCard
@@ -78,7 +80,7 @@ import dev.musika.app.ui.library.FolderContent
 @Composable
 fun BackTopBar(title: String, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
     TopAppBar(
-        title = { Text(title, maxLines = 1) },
+        title = { Text(title, maxLines = 1, modifier = Modifier.semantics { heading() }) },
         navigationIcon = {
             // Voltar num botão redondo preenchido, como os botões dos cabeçalhos das abas.
             FilledTonalIconButton(

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.foundation.shape.CircleShape
@@ -50,7 +51,11 @@ import androidx.compose.ui.unit.dp
 import java.text.Normalizer
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** A partir de quantos itens uma lista ganha a barra de pesquisa. */
 const val SEARCH_MIN_ITEMS = 15
@@ -83,6 +88,23 @@ fun <T> List<T>.filterByQuery(query: String, fields: (T) -> List<String?>): List
     val q = query.trim().searchKey()
     if (q.isEmpty()) return this
     return filter { item -> fields(item).any { it != null && it.searchKey().contains(q) } }
+}
+
+private suspend fun <T> List<T>.filterByQueryOnDefault(
+    query: String,
+    fields: (T) -> List<String?>,
+): List<T> {
+    val normalizedQuery = query.trim().searchKey()
+    if (normalizedQuery.isEmpty()) return this
+    return withContext(Dispatchers.Default) {
+        val context = currentCoroutineContext()
+        buildList {
+            for (item in this@filterByQueryOnDefault) {
+                context.ensureActive()
+                if (fields(item).any { it != null && it.searchKey().contains(normalizedQuery) }) add(item)
+            }
+        }
+    }
 }
 
 /** Campo de pesquisa para filtrar a lista da tela (não vai ao servidor). */
@@ -253,11 +275,21 @@ fun <T> SearchableList(
     content: @Composable BoxScope.(filtered: List<T>) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    val filtered = remember(items, query) { items.filterByQuery(query, fields) }
+    var filtered by remember(items) { mutableStateOf(items) }
+    var filteredQuery by remember(items) { mutableStateOf("") }
+    val isFiltering = query != filteredQuery
+    LaunchedEffect(items, query) {
+        filtered = items.filterByQueryOnDefault(query, fields)
+        filteredQuery = query
+    }
     Column(Modifier.fillMaxSize()) {
         if (items.size >= SEARCH_MIN_ITEMS) ListSearchField(query, { query = it }, placeholder)
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            if (filtered.isEmpty()) EmptyState("Nada encontrado para \"${query.trim()}\".") else content(filtered)
+            when {
+                isFiltering -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularWavyProgressIndicator() }
+                filtered.isEmpty() -> EmptyState("Nada encontrado para \"${query.trim()}\".")
+                else -> content(filtered)
+            }
         }
     }
 }

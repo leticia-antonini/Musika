@@ -13,9 +13,14 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.outlined.Download
@@ -23,12 +28,15 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Home
@@ -116,6 +124,10 @@ private val TABS = listOf(
 
 /** Cada aba tem a sua pilha; o Início é a aba inicial e a de saída do app. */
 private val TOP_LEVEL_ROUTES: Set<NavKey> = TABS.mapTo(LinkedHashSet()) { it.route }
+private val EXPANDED_NAVIGATION_WIDTH = 600.dp
+private val EXPANDED_NAVIGATION_HEIGHT = 480.dp
+
+private fun navigationTabs(isAdmin: Boolean) = TABS.filter { isAdmin || it.route != DownloadsRoute }
 
 class MainActivity : ComponentActivity() {
     private lateinit var player: PlayerConnection
@@ -189,102 +201,127 @@ class MainActivity : ComponentActivity() {
         NotificationPermission()
 
         CompositionLocalProvider(LocalAppActions provides actions) {
-            Box(Modifier.fillMaxSize()) {
-                Scaffold(
-                    snackbarHost = { SnackbarHost(snackbar) },
-                    bottomBar = { BottomChrome(playerSheet, navigationState, nav, isAdmin) },
-                ) { padding ->
-                    val content = PaddingValues(bottom = padding.calculateBottomPadding())
-                    val entryProvider = entryProvider {
-                        entry<HomeRoute> {
-                            HomeScreen(
-                                username = username,
-                                onAlbum = { id, cover -> nav.navigate(AlbumRoute(id, cover)) },
-                                onFavorites = { nav.navigate(FavoritesRoute) },
-                                onSettings = { nav.navigate(SettingsRoute) },
-                                contentPadding = content,
-                            )
-                        }
-                        entry<LibraryRoute> {
-                            LibraryScreen(
-                                onAlbum = { id, cover -> nav.navigate(AlbumRoute(id, cover)) },
-                                onArtist = { id, cover -> nav.navigate(ArtistRoute(id, cover)) },
-                                onFolder = { nav.navigate(FolderRoute(it)) },
-                                contentPadding = content,
-                            )
-                        }
-                        entry<SearchRoute> {
-                            SearchScreen(
-                                onAlbum = { id, cover -> nav.navigate(AlbumRoute(id, cover)) },
-                                onArtist = { id, cover -> nav.navigate(ArtistRoute(id, cover)) },
-                                contentPadding = content,
-                            )
-                        }
-                        entry<PlaylistsRoute> {
-                            PlaylistsScreen(
-                                onPlaylist = { id, cover -> nav.navigate(PlaylistRoute(id, cover)) },
-                                contentPadding = content,
-                            )
-                        }
-                        entry<DownloadsRoute> {
-                            DownloadsScreen(contentPadding = content)
-                        }
-                        entry<SettingsRoute> {
-                            SettingsScreen(username = username, onBack = nav::goBack, contentPadding = content)
-                        }
-                        entry<FavoritesRoute> {
-                            FavoritesScreen(onBack = nav::goBack, contentPadding = content)
-                        }
-                        entry<AlbumRoute> { key ->
-                            AlbumScreen(
-                                id = key.id,
-                                cover = key.cover,
-                                onBack = nav::goBack,
-                                onArtist = { nav.navigate(ArtistRoute(it)) },
-                                contentPadding = content,
-                            )
-                        }
-                        entry<ArtistRoute> { key ->
-                            ArtistScreen(
-                                id = key.id,
-                                cover = key.cover,
-                                onBack = nav::goBack,
-                                onAlbum = { id, cover -> nav.navigate(AlbumRoute(id, cover)) },
-                                contentPadding = content,
-                            )
-                        }
-                        entry<FolderRoute> { key ->
-                            FolderScreen(
-                                path = key.path,
-                                onBack = nav::goBack,
-                                onFolder = { nav.navigate(FolderRoute(it)) },
-                                contentPadding = content,
-                            )
-                        }
-                        entry<PlaylistRoute> { key ->
-                            PlaylistScreen(id = key.id, cover = key.cover, onBack = nav::goBack, contentPadding = content)
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val useNavigationRail =
+                    maxWidth >= EXPANDED_NAVIGATION_WIDTH && maxHeight >= EXPANDED_NAVIGATION_HEIGHT
+                Box(Modifier.fillMaxSize()) {
+                    Scaffold(
+                        snackbarHost = { SnackbarHost(snackbar) },
+                        bottomBar = {
+                            BottomChrome(playerSheet, navigationState, nav, isAdmin, showNavigation = !useNavigationRail)
+                        },
+                    ) { padding ->
+                        Row(Modifier.fillMaxSize()) {
+                            if (useNavigationRail) {
+                                NavigationRailChrome(navigationState, nav, isAdmin)
+                            }
+                            Box(Modifier.weight(1f).fillMaxHeight()) {
+                                val content = PaddingValues(bottom = padding.calculateBottomPadding())
+                                val entryProvider = entryProvider {
+                                    entry<HomeRoute> {
+                                        HomeScreen(
+                                            username = username,
+                                            onAlbum = { id, cover -> nav.navigate(AlbumRoute(id, cover)) },
+                                            onFavorites = { nav.navigate(FavoritesRoute) },
+                                            onSettings = { nav.navigate(SettingsRoute) },
+                                            contentPadding = content,
+                                        )
+                                    }
+                                    entry<LibraryRoute> {
+                                        LibraryScreen(
+                                            onAlbum = { id, cover -> nav.navigate(AlbumRoute(id, cover)) },
+                                            onArtist = { id, cover -> nav.navigate(ArtistRoute(id, cover)) },
+                                            onFolder = { nav.navigate(FolderRoute(it)) },
+                                            contentPadding = content,
+                                        )
+                                    }
+                                    entry<SearchRoute> {
+                                        SearchScreen(
+                                            onAlbum = { id, cover -> nav.navigate(AlbumRoute(id, cover)) },
+                                            onArtist = { id, cover -> nav.navigate(ArtistRoute(id, cover)) },
+                                            contentPadding = content,
+                                        )
+                                    }
+                                    entry<PlaylistsRoute> {
+                                        PlaylistsScreen(
+                                            onPlaylist = { id, cover -> nav.navigate(PlaylistRoute(id, cover)) },
+                                            contentPadding = content,
+                                        )
+                                    }
+                                    entry<DownloadsRoute> {
+                                        DownloadsScreen(contentPadding = content)
+                                    }
+                                    entry<SettingsRoute> {
+                                        SettingsScreen(username = username, onBack = nav::goBack, contentPadding = content)
+                                    }
+                                    entry<FavoritesRoute> {
+                                        FavoritesScreen(onBack = nav::goBack, contentPadding = content)
+                                    }
+                                    entry<AlbumRoute> { key ->
+                                        AlbumScreen(
+                                            id = key.id,
+                                            cover = key.cover,
+                                            onBack = nav::goBack,
+                                            onArtist = { nav.navigate(ArtistRoute(it)) },
+                                            contentPadding = content,
+                                        )
+                                    }
+                                    entry<ArtistRoute> { key ->
+                                        ArtistScreen(
+                                            id = key.id,
+                                            cover = key.cover,
+                                            onBack = nav::goBack,
+                                            onAlbum = { id, cover -> nav.navigate(AlbumRoute(id, cover)) },
+                                            contentPadding = content,
+                                        )
+                                    }
+                                    entry<FolderRoute> { key ->
+                                        FolderScreen(
+                                            path = key.path,
+                                            onBack = nav::goBack,
+                                            onFolder = { nav.navigate(FolderRoute(it)) },
+                                            contentPadding = content,
+                                        )
+                                    }
+                                    entry<PlaylistRoute> { key ->
+                                        PlaylistScreen(
+                                            id = key.id,
+                                            cover = key.cover,
+                                            onBack = nav::goBack,
+                                            contentPadding = content,
+                                        )
+                                    }
+                                }
+                                SharedTransitionLayout {
+                                    CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+                                        NavDisplay(
+                                            entries = navigationState.toEntries(entryProvider),
+                                            onBack = nav::goBack,
+                                            transitionSpec = {
+                                                if (navigationState.lastWasTabSwitch) {
+                                                    NavTransitions.tabSwitch()
+                                                } else {
+                                                    NavTransitions.push()
+                                                }
+                                            },
+                                            popTransitionSpec = {
+                                                if (navigationState.lastWasTabSwitch) {
+                                                    NavTransitions.tabSwitch()
+                                                } else {
+                                                    NavTransitions.pop()
+                                                }
+                                            },
+                                            predictivePopTransitionSpec = { NavTransitions.predictivePop() },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
-                    // SharedTransitionLayout: a capa do álbum "voa" da lista para o cabeçalho.
-                    SharedTransitionLayout {
-                        CompositionLocalProvider(LocalSharedTransitionScope provides this) {
-                            NavDisplay(
-                                entries = navigationState.toEntries(entryProvider),
-                                onBack = nav::goBack,
-                                transitionSpec = {
-                                    if (navigationState.lastWasTabSwitch) NavTransitions.tabSwitch() else NavTransitions.push()
-                                },
-                                popTransitionSpec = {
-                                    if (navigationState.lastWasTabSwitch) NavTransitions.tabSwitch() else NavTransitions.pop()
-                                },
-                                predictivePopTransitionSpec = { NavTransitions.predictivePop() },
-                            )
-                        }
-                    }
-                }
 
-                PlayerSheet(playerSheet) {
-                    NowPlayingScreen(onClose = { playerSheet.close() })
+                    PlayerSheet(playerSheet) {
+                        NowPlayingScreen(onClose = { playerSheet.close() })
+                    }
                 }
             }
 
@@ -297,7 +334,13 @@ class MainActivity : ComponentActivity() {
      * nas bordas, sobre um degradê que esconde o conteúdo rolando por baixo.
      */
     @Composable
-    private fun BottomChrome(sheet: PlayerSheetState, state: NavigationState, nav: Navigator, isAdmin: Boolean) {
+    private fun BottomChrome(
+        sheet: PlayerSheetState,
+        state: NavigationState,
+        nav: Navigator,
+        isAdmin: Boolean,
+        showNavigation: Boolean,
+    ) {
         val surface = MaterialTheme.colorScheme.surface
         Column(
             Modifier
@@ -306,8 +349,51 @@ class MainActivity : ComponentActivity() {
                 .navigationBarsPadding()
                 .padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 8.dp),
         ) {
-            MiniPlayer(sheet)
-            BottomBar(state, nav, isAdmin)
+            if (showNavigation) {
+                MiniPlayer(sheet)
+                BottomBar(state, nav, isAdmin)
+            } else {
+                Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    MiniPlayer(sheet, Modifier.widthIn(max = 720.dp))
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun NavigationRailChrome(
+        state: NavigationState,
+        nav: Navigator,
+        isAdmin: Boolean,
+        modifier: Modifier = Modifier,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(32.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shadowElevation = 3.dp,
+            modifier = modifier
+                .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .width(88.dp)
+                .fillMaxHeight(),
+        ) {
+            NavigationRail(
+                modifier = Modifier.fillMaxHeight(),
+                containerColor = Color.Transparent,
+                windowInsets = WindowInsets(0, 0, 0, 0),
+            ) {
+                navigationTabs(isAdmin).forEach { tab ->
+                    val selected = tab.route == state.topLevelRoute
+                    NavigationRailItem(
+                        selected = selected,
+                        onClick = { nav.navigate(tab.route) },
+                        icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
+                        label = { Text(tab.label) },
+                        alwaysShowLabel = true,
+                    )
+                }
+            }
         }
     }
 
@@ -322,7 +408,7 @@ class MainActivity : ComponentActivity() {
             // As margens do sistema já foram aplicadas por fora; a barra só desenha os itens.
             ShortNavigationBar(containerColor = Color.Transparent, windowInsets = WindowInsets(0, 0, 0, 0)) {
                 // Downloads gravam na biblioteca compartilhada; o servidor só aceita contas admin.
-                TABS.filter { isAdmin || it.route != DownloadsRoute }.forEach { tab ->
+                navigationTabs(isAdmin).forEach { tab ->
                     val selected = tab.route == state.topLevelRoute
                     ShortNavigationBarItem(
                         selected = selected,
