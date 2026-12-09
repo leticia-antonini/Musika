@@ -14,20 +14,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +37,8 @@ import dev.musika.app.ui.components.CoverTransition
 import dev.musika.app.ui.components.TrackListState
 import dev.musika.app.ui.components.CoverImage
 import dev.musika.app.ui.components.EmptyState
+import dev.musika.app.ui.components.PillSearchField
+import dev.musika.app.ui.components.ScreenHeader
 import dev.musika.app.ui.components.SectionTitle
 import dev.musika.app.ui.components.TrackRow
 import dev.musika.app.ui.components.rememberTrackListState
@@ -70,20 +64,13 @@ fun SearchScreen(onAlbum: (Long, CoverTransition?) -> Unit, onArtist: (Long) -> 
         loading = false
     }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text("Músicas, álbuns ou artistas") },
-            leadingIcon = { Icon(Icons.Default.Search, null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, contentDescription = "Limpar") }
-                }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(28.dp),
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("Buscar")
+        PillSearchField(
+            query = query,
+            onQueryChange = { query = it },
+            placeholder = "Músicas, álbuns ou artistas",
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
         )
         Box(Modifier.fillMaxWidth()) {
             AnimatedVisibility(loading, enter = fadeIn(), exit = fadeOut()) {

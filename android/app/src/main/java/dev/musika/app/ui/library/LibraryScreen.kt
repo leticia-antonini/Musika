@@ -5,7 +5,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -22,10 +33,14 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,11 +56,16 @@ import dev.musika.app.ui.components.CoverImage
 import dev.musika.app.ui.components.EmptyState
 import dev.musika.app.ui.components.FastScrollbar
 import dev.musika.app.ui.components.LoadableContent
+import dev.musika.app.ui.components.ScreenHeader
 import dev.musika.app.ui.components.SearchableList
 import dev.musika.app.ui.components.TrackRow
 import dev.musika.app.ui.components.rememberTrackListState
 import dev.musika.app.ui.components.rememberLoadable
 import kotlinx.coroutines.launch
+
+/** Itens de lista sem fundo próprio, para aparecer a cor da folha da biblioteca. */
+private val TransparentListItem
+    @Composable get() = ListItemDefaults.colors(containerColor = Color.Transparent)
 
 private val TABS = listOf("Álbuns", "Artistas", "Músicas", "Pastas")
 
@@ -59,23 +79,42 @@ fun LibraryScreen(
 ) {
     val pager = rememberPagerState { TABS.size }
     val scope = rememberCoroutineScope()
+    val chips = rememberLazyListState()
+    // Mantém a pílula da aba atual à vista quando se troca de aba deslizando o conteúdo.
+    LaunchedEffect(pager.targetPage) { chips.animateScrollToItem(pager.targetPage) }
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Biblioteca") })
-        PrimaryTabRow(selectedTabIndex = pager.currentPage) {
-            TABS.forEachIndexed { i, title ->
-                Tab(
-                    selected = pager.currentPage == i,
-                    onClick = { scope.launch { pager.animateScrollToPage(i) } },
-                    text = { Text(title) },
-                )
+        ScreenHeader("Biblioteca")
+        // Abas em pílulas grandes que rolam na horizontal, em vez de uma barra de abas.
+        LazyRow(
+            state = chips,
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            itemsIndexed(TABS) { i, title ->
+                ToggleButton(
+                    checked = pager.targetPage == i,
+                    onCheckedChange = { scope.launch { pager.animateScrollToPage(i) } },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 24.dp),
+                ) {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                }
             }
         }
-        HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
-            when (page) {
-                0 -> AlbumsTab(onAlbum, contentPadding)
-                1 -> ArtistsTab(onArtist, contentPadding)
-                2 -> TracksTab(contentPadding)
-                else -> FoldersTab(onFolder, contentPadding)
+        Spacer(Modifier.height(12.dp))
+        // O conteúdo fica numa folha de cantos arredondados, destacada do fundo da tela.
+        Surface(
+            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            HorizontalPager(pager, Modifier.fillMaxSize().padding(top = 8.dp)) { page ->
+                when (page) {
+                    0 -> AlbumsTab(onAlbum, contentPadding)
+                    1 -> ArtistsTab(onArtist, contentPadding)
+                    2 -> TracksTab(contentPadding)
+                    else -> FoldersTab(onFolder, contentPadding)
+                }
             }
         }
     }
@@ -130,6 +169,7 @@ private fun ArtistsTab(onArtist: (Long) -> Unit, contentPadding: PaddingValues) 
             LazyColumn(state = listState, contentPadding = contentPadding) {
                 items(list, key = { it.id }) { artist ->
                     ListItem(
+                        colors = TransparentListItem,
                         supportingContent = {
                             Text(
                                 "${artist.albumCount} álbuns · ${artist.trackCount} músicas",
@@ -158,10 +198,28 @@ private fun TracksTab(contentPadding: PaddingValues) {
             val listState = rememberLazyListState()
             LazyColumn(state = listState, contentPadding = contentPadding) {
                 item(key = "shuffle") {
-                    ListItem(
-                        leadingContent = { Icon(Icons.Default.Shuffle, null) },
-                        modifier = Modifier.animateItem().fillMaxWidth().clickable { actions.player.play(list, shuffle = true) },
-                    ) { Text("Tocar tudo em ordem aleatória") }
+                    Row(
+                        Modifier.animateItem().fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FilledTonalButton(
+                            onClick = { actions.player.play(list, shuffle = true) },
+                            shapes = ButtonDefaults.shapes(),
+                            modifier = Modifier.heightIn(min = ButtonDefaults.MediumContainerHeight),
+                            contentPadding = ButtonDefaults.MediumContentPadding,
+                        ) {
+                            Icon(Icons.Default.Shuffle, null, Modifier.size(ButtonDefaults.MediumIconSize))
+                            Spacer(Modifier.width(ButtonDefaults.MediumIconSpacing))
+                            Text("Aleatório", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            if (list.size == 1) "1 música" else "${list.size} músicas",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
+                    }
                 }
                 itemsIndexed(list, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { i, track ->
                     TrackRow(track, trackList, onClick = { actions.player.play(list, i) }, modifier = Modifier.animateItem())
@@ -207,6 +265,7 @@ fun FolderContent(path: String, onFolder: (String) -> Unit, contentPadding: Padd
             LazyColumn(state = listState, contentPadding = contentPadding) {
                 items(subs, key = { "d:" + it.path }, contentType = { "folder" }) { sub ->
                     ListItem(
+                        colors = TransparentListItem,
                         leadingContent = { Icon(Icons.Default.Folder, null) },
                         modifier = Modifier.animateItem().clickable { onFolder(sub.path) },
                     ) { Text(sub.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }

@@ -24,7 +24,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +37,8 @@ import dev.musika.app.ui.LocalAppActions
 import dev.musika.app.ui.components.CoverImage
 import dev.musika.app.ui.components.EmptyState
 import dev.musika.app.ui.components.FastScrollbar
+import dev.musika.app.ui.components.HeaderAction
+import dev.musika.app.ui.components.ScreenHeader
 import dev.musika.app.ui.components.LoadableContent
 import dev.musika.app.ui.components.MenuItem
 import dev.musika.app.ui.components.TrackRow
@@ -58,19 +59,16 @@ fun PlaylistsScreen(onPlaylist: (Long) -> Unit, contentPadding: PaddingValues) {
     var creating by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text("Playlists") },
-            actions = {
-                IconButton(onClick = { creating = true }) { Icon(Icons.Default.Add, contentDescription = "Nova playlist") }
-            },
-        )
+        ScreenHeader("Playlists") {
+            HeaderAction(Icons.Default.Add, "Nova playlist") { creating = true }
+        }
         LoadableContent(playlists) { list ->
             if (list.isEmpty()) return@LoadableContent EmptyState("Nenhuma playlist. Toque em + para criar.")
             LazyColumn(contentPadding = contentPadding) {
                 items(list, key = { it.id }) { p ->
                     ListItem(
                         supportingContent = { Text("${p.trackCount} músicas · ${formatDuration(p.duration)}") },
-                        leadingContent = { CoverImage(p.coverId, 56.dp) },
+                        leadingContent = { CoverImage(p.coverId, 64.dp, corner = 18.dp) },
                         modifier = Modifier.animateItem().clickable { onPlaylist(p.id) },
                     ) { Text(p.name) }
                 }
