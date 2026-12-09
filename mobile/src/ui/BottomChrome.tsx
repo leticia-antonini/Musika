@@ -14,18 +14,32 @@ import { View } from "react-native";
 
 import { useStore } from "@/lib/store";
 import { MiniPlayer } from "@/player/MiniPlayer";
-import { NowPlayingSheet } from "@/player/NowPlaying";
 import { AddToPlaylistHost } from "@/ui/AddToPlaylistDialog";
-import { chromeStore, nowPlayingStore, snackbarStore } from "@/ui/chrome";
+import { chromeStore, snackbarStore } from "@/ui/chrome";
 import { type IconName, Icons } from "@/ui/icons";
 import type { TabGroup } from "@/ui/nav";
 import { ThemedHost } from "@/ui/theme";
 
-const TAB_ITEMS: { name: TabGroup; label: string; icon: IconName; selected: IconName }[] = [
+const TAB_ITEMS: {
+  name: TabGroup;
+  label: string;
+  icon: IconName;
+  selected: IconName;
+}[] = [
   { name: "(home)", label: "Início", icon: "home", selected: "homeFill" },
-  { name: "(library)", label: "Biblioteca", icon: "libraryMusic", selected: "libraryMusicFill" },
+  {
+    name: "(library)",
+    label: "Biblioteca",
+    icon: "libraryMusic",
+    selected: "libraryMusicFill",
+  },
   { name: "(search)", label: "Buscar", icon: "search", selected: "searchFill" },
-  { name: "(playlists)", label: "Playlists", icon: "queueMusic", selected: "queueMusicFill" },
+  {
+    name: "(playlists)",
+    label: "Playlists",
+    icon: "queueMusic",
+    selected: "queueMusicFill",
+  },
 ];
 
 function TabBar() {
@@ -62,17 +76,21 @@ function Snackbars() {
   const ref = useRef<SnackbarHostRef>(null);
   const message = useStore(snackbarStore);
   useEffect(() => {
-    if (message) void ref.current?.showSnackbar({ message: message.text, duration: "short" });
+    if (message)
+      void ref.current?.showSnackbar({
+        message: message.text,
+        duration: "short",
+      });
   }, [message]);
   return <SnackbarHost ref={ref} modifiers={[fillMaxWidth()]} />;
 }
 
 /**
  * Rodapé flutuante das abas: avisos, mini player e barra de navegação, num `Host` só. Também
- * monta "Tocando agora" e o diálogo de playlist, que abrem em janelas próprias.
+ * monta o diálogo de playlist, que abre em janela própria. "Tocando agora" fica por cima, em
+ * `NowPlayingOverlay`.
  */
 export function BottomChrome() {
-  const sheetOpen = useStore(nowPlayingStore);
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
       <ThemedHost
@@ -84,7 +102,6 @@ export function BottomChrome() {
           <Snackbars />
           <MiniPlayer />
           <TabBar />
-          {sheetOpen ? <NowPlayingSheet /> : null}
           <AddToPlaylistHost />
         </Column>
       </ThemedHost>

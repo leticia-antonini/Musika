@@ -2,6 +2,10 @@ import { getRoutes } from "expo-router/build/getRoutes";
 import requireContext from "expo-router/build/testing-library/require-context-ponyfill";
 import path from "path";
 
+// As transições usam o Reanimated, que precisa do módulo nativo; aqui só importam os nomes.
+jest.mock("@/ui/motion", () => ({ touchOrigin: () => null }));
+jest.mock("@/ui/transitions", () => ({ setNextOrigin: () => {}, originForRoute: () => null }));
+// eslint-disable-next-line import/first
 import { TABS } from "@/ui/nav";
 
 type Node = { route: string; type: string; children: Node[] };

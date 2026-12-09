@@ -1,5 +1,9 @@
 import {
+  AnimatedVisibility,
+  Box,
   Card,
+  EnterTransition,
+  ExitTransition,
   Column,
   FilledIconButton,
   Icon,
@@ -9,12 +13,24 @@ import {
   Text,
   useMaterialColors,
 } from "@expo/ui/jetpack-compose";
-import { clickable, fillMaxWidth, height, padding, weight } from "@expo/ui/jetpack-compose/modifiers";
+import {
+  clickable,
+  fillMaxWidth,
+  height,
+  onGloballyPositioned,
+  padding,
+  weight,
+} from "@expo/ui/jetpack-compose/modifiers";
+
+import { useState } from "react";
+
+import type { Track } from "@/api/types";
 
 import { next, previous, togglePlay, useCurrentTrack, usePlayer, usePosition } from "@/player/player";
 import { openNowPlaying } from "@/ui/chrome";
 import { Cover } from "@/ui/components";
 import { Icons } from "@/ui/icons";
+import { miniCoverStore } from "@/ui/motion";
 
 /** Só a barrinha re-renderiza com a posição, não o mini player inteiro. */
 function MiniProgress() {
@@ -33,43 +49,67 @@ function MiniProgress() {
   );
 }
 
-/** Cartão flutuante acima da barra de navegação. Tocar abre "Tocando agora". */
+const enter = EnterTransition.fadeIn()
+  .plus(EnterTransition.expandVertically())
+  .plus(EnterTransition.scaleIn({ initialScale: 0.9 }));
+const exit = ExitTransition.fadeOut()
+  .plus(ExitTransition.shrinkVertically())
+  .plus(ExitTransition.scaleOut({ targetScale: 0.9 }));
+
+/**
+ * Cartão flutuante acima da barra de navegação. Entra e sai com "enter/exit" do Material 3, e
+ * tocar abre "Tocando agora" crescendo a partir da capa.
+ */
 export function MiniPlayer() {
-  const track = useCurrentTrack();
+  const current = useCurrentTrack();
+  // Última faixa mostrada, para o cartão continuar desenhado enquanto a animação de saída roda.
+  const [lastShown, setLastShown] = useState<Track | undefined>(current);
+  if (current && current !== lastShown) setLastShown(current);
+  const track = current ?? lastShown;
   const playing = usePlayer((s) => s.playing);
   const colors = useMaterialColors();
-  if (!track) return null;
   return (
-    <Card
-      colors={{ containerColor: colors.surfaceContainerHigh }}
-      elevation={3}
-      modifiers={[fillMaxWidth(), padding(12, 0, 12, 8), clickable(openNowPlaying)]}
-    >
-      <Row verticalAlignment="center" modifiers={[fillMaxWidth(), padding(8, 8, 4, 8)]}>
-        <Cover coverId={track.coverId} size={48} radius={12} />
-        <Column modifiers={[weight(1), padding(12, 0, 4, 0)]}>
-          <Text style={{ typography: "titleSmall" }} maxLines={1} overflow="ellipsis">
-            {track.title}
-          </Text>
-          <Text style={{ typography: "bodySmall" }} color={colors.onSurfaceVariant} maxLines={1} overflow="ellipsis">
-            {track.artistName}
-          </Text>
-        </Column>
-        <IconButton onClick={previous}>
-          <Icon source={Icons.skipPreviousFill} size={24} contentDescription="Anterior" />
-        </IconButton>
-        <FilledIconButton onClick={togglePlay}>
-          <Icon
-            source={playing ? Icons.pauseFill : Icons.playArrowFill}
-            size={24}
-            contentDescription={playing ? "Pausar" : "Tocar"}
-          />
-        </FilledIconButton>
-        <IconButton onClick={next}>
-          <Icon source={Icons.skipNextFill} size={24} contentDescription="Próxima" />
-        </IconButton>
-      </Row>
-      <MiniProgress />
-    </Card>
+    <AnimatedVisibility visible={!!current} enterTransition={enter} exitTransition={exit}>
+      {track ? (
+        <Card
+          colors={{ containerColor: colors.surfaceContainerHigh }}
+          elevation={3}
+          modifiers={[fillMaxWidth(), padding(12, 0, 12, 8), clickable(() => openNowPlaying(miniCoverStore.get()))]}
+        >
+          <Row verticalAlignment="center" modifiers={[fillMaxWidth(), padding(8, 8, 4, 8)]}>
+            <Box modifiers={[onGloballyPositioned((l) => miniCoverStore.set(l))]}>
+              <Cover coverId={track.coverId} size={48} radius={12} />
+            </Box>
+            <Column modifiers={[weight(1), padding(12, 0, 4, 0)]}>
+              <Text style={{ typography: "titleSmall" }} maxLines={1} overflow="ellipsis">
+                {track.title}
+              </Text>
+              <Text
+                style={{ typography: "bodySmall" }}
+                color={colors.onSurfaceVariant}
+                maxLines={1}
+                overflow="ellipsis"
+              >
+                {track.artistName}
+              </Text>
+            </Column>
+            <IconButton onClick={previous}>
+              <Icon source={Icons.skipPreviousFill} size={24} contentDescription="Anterior" />
+            </IconButton>
+            <FilledIconButton onClick={togglePlay}>
+              <Icon
+                source={playing ? Icons.pauseFill : Icons.playArrowFill}
+                size={24}
+                contentDescription={playing ? "Pausar" : "Tocar"}
+              />
+            </FilledIconButton>
+            <IconButton onClick={next}>
+              <Icon source={Icons.skipNextFill} size={24} contentDescription="Próxima" />
+            </IconButton>
+          </Row>
+          <MiniProgress />
+        </Card>
+      ) : null}
+    </AnimatedVisibility>
   );
 }

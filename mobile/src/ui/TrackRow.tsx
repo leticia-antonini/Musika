@@ -17,10 +17,11 @@ import { useStore } from "@/lib/store";
 import { formatDuration } from "@/lib/format";
 import { addToQueue, playerStore, playNext } from "@/player/player";
 import { favoritesStore, toggleFavorite } from "@/state/favorites";
-import { showMessage } from "@/ui/chrome";
+import { openNowPlaying, showMessage } from "@/ui/chrome";
 import { AppIcon, Cover } from "@/ui/components";
 import { askAddToPlaylist } from "@/ui/dialogs";
 import { type IconName, Icons } from "@/ui/icons";
+import { touchOrigin } from "@/ui/motion";
 
 type Props = {
   track: Track;
@@ -48,6 +49,18 @@ function MenuItem({ label, icon, onClick }: { label: string; icon: IconName; onC
  * Linha de faixa de todas as listas: capa, título, artista, coração e menu. Cada linha lê só se
  * ela é a atual e se é favorita, então tocar outra música re-renderiza duas linhas, não a lista.
  */
+/**
+ * Tocar numa faixa toca e abre "Tocando agora", que cresce a partir da capa da linha (o Compose não
+ * diz onde a linha está; a altura vem do toque e a capa fica sempre a 16dp da borda).
+ */
+function openFromRow(onPress: () => void) {
+  onPress();
+  const touch = touchOrigin(ROW_COVER);
+  openNowPlaying(touch ? { ...touch, x: 16 } : null);
+}
+
+const ROW_COVER = 52;
+
 export const TrackRow = memo(function TrackRow({ track, onPress, showTrackNo, extraMenu }: Props) {
   const colors = useMaterialColors();
   const isCurrent = useStore(playerStore, (s) => s.queue[s.index]?.id === track.id);
@@ -63,7 +76,7 @@ export const TrackRow = memo(function TrackRow({ track, onPress, showTrackNo, ex
   };
 
   return (
-    <ListItem colors={{ containerColor: "transparent" }} modifiers={[clickable(onPress)]}>
+    <ListItem colors={{ containerColor: "transparent" }} modifiers={[clickable(() => openFromRow(onPress))]}>
       <ListItem.LeadingContent>
         {showTrackNo ? (
           <Box contentAlignment="center" modifiers={[size(52, 52)]}>
