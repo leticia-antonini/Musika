@@ -24,7 +24,8 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -100,7 +101,7 @@ fun <T> rememberLoadable(vararg keys: Any?, load: suspend () -> T): LoadableHand
 @Composable
 fun <T> LoadableContent(handle: LoadableHandle<T>, content: @Composable (T) -> Unit) {
     when (val s = handle.state) {
-        Loadable.Loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+        Loadable.Loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularWavyProgressIndicator() }
         is Loadable.Error -> Column(
             Modifier.fillMaxSize().padding(24.dp),
             verticalArrangement = Arrangement.Center,
@@ -108,7 +109,7 @@ fun <T> LoadableContent(handle: LoadableHandle<T>, content: @Composable (T) -> U
         ) {
             Text(s.message, style = MaterialTheme.typography.bodyLarge)
             Spacer(Modifier.height(12.dp))
-            Button(onClick = handle.reload) { Text("Tentar de novo") }
+            Button(onClick = handle.reload, shapes = ButtonDefaults.shapes()) { Text("Tentar de novo") }
         }
         is Loadable.Ready -> content(s.value)
     }

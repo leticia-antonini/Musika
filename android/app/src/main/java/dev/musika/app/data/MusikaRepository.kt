@@ -4,6 +4,7 @@ import android.os.Build
 import dev.musika.app.data.api.ChangePasswordRequest
 import dev.musika.app.data.api.DownloadJob
 import dev.musika.app.data.api.DownloadRequest
+import dev.musika.app.data.api.DownloadSearchResult
 import dev.musika.app.data.api.CreatePlaylistRequest
 import dev.musika.app.data.api.LoginRequest
 import dev.musika.app.data.api.Lyrics
@@ -54,7 +55,9 @@ class MusikaRepository(private val sessions: SessionStore, private val apis: Api
     }
 
     suspend fun downloads(): List<DownloadJob> = api.downloads()
-    suspend fun enqueueDownload(url: String, bitrate: String) = api.enqueueDownload(DownloadRequest(url, bitrate))
+    suspend fun searchDownloads(query: String, type: String?) = api.searchDownloads(query, type)
+    suspend fun enqueueDownload(item: DownloadSearchResult, bitrate: String) =
+        api.enqueueDownload(DownloadRequest(item.type, item.id, item.title, bitrate))
 
     suspend fun recentAlbums() = api.recentAlbums()
     suspend fun recentlyPlayed() = api.recentlyPlayed()

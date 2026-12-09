@@ -68,11 +68,10 @@ fun PlaylistsScreen(onPlaylist: (Long) -> Unit, contentPadding: PaddingValues) {
             LazyColumn(contentPadding = contentPadding) {
                 items(list, key = { it.id }) { p ->
                     ListItem(
-                        headlineContent = { Text(p.name) },
                         supportingContent = { Text("${p.trackCount} músicas · ${formatDuration(p.duration)}") },
                         leadingContent = { CoverImage(p.coverId, 56.dp) },
                         modifier = Modifier.clickable { onPlaylist(p.id) },
-                    )
+                    ) { Text(p.name) }
                 }
             }
         }
@@ -239,14 +238,12 @@ fun AddToPlaylistDialog(trackIds: List<Long>, onDismiss: () -> Unit) {
                 LazyColumn {
                     item {
                         ListItem(
-                            headlineContent = { Text("Nova playlist…") },
                             leadingContent = { Icon(Icons.Default.Add, null) },
                             modifier = Modifier.clickable { creating = true },
-                        )
+                        ) { Text("Nova playlist…") }
                     }
                     items(list, key = { it.id }) { p ->
                         ListItem(
-                            headlineContent = { Text(p.name) },
                             supportingContent = { Text("${p.trackCount} músicas") },
                             modifier = Modifier.clickable {
                                 scope.launch {
@@ -255,7 +252,7 @@ fun AddToPlaylistDialog(trackIds: List<Long>, onDismiss: () -> Unit) {
                                         .onFailure { actions.showMessage("Não foi possível adicionar.") }
                                 }
                             },
-                        )
+                        ) { Text(p.name) }
                     }
                 }
             }

@@ -28,7 +28,7 @@ class AuthInterceptor(private val sessions: SessionStore, private val scope: Cor
         val request = chain.request()
         val sameServer = session != null && request.url.toString().startsWith(session.serverUrl)
         val authed = if (sameServer && request.header("Authorization") == null) {
-            request.newBuilder().header("Authorization", "Bearer ${session!!.token}").build()
+            request.newBuilder().header("Authorization", "Bearer ${session.token}").build()
         } else {
             request
         }

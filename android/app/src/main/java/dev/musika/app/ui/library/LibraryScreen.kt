@@ -126,7 +126,6 @@ private fun ArtistsTab(onArtist: (Long) -> Unit, contentPadding: PaddingValues) 
             LazyColumn(state = listState, contentPadding = contentPadding) {
                 items(list, key = { it.id }) { artist ->
                     ListItem(
-                        headlineContent = { Text(artist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = {
                             Text(
                                 "${artist.albumCount} álbuns · ${artist.trackCount} músicas",
@@ -136,7 +135,7 @@ private fun ArtistsTab(onArtist: (Long) -> Unit, contentPadding: PaddingValues) 
                         },
                         leadingContent = { CoverImage(artist.coverId, 48.dp, corner = 24.dp) },
                         modifier = Modifier.clickable { onArtist(artist.id) },
-                    )
+                    ) { Text(artist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
             FastScrollbar(listState, contentPadding)
@@ -156,10 +155,9 @@ private fun TracksTab(contentPadding: PaddingValues) {
             LazyColumn(state = listState, contentPadding = contentPadding) {
                 item {
                     ListItem(
-                        headlineContent = { Text("Tocar tudo em ordem aleatória") },
                         leadingContent = { Icon(Icons.Default.Shuffle, null) },
                         modifier = Modifier.fillMaxWidth().clickable { actions.player.play(list, shuffle = true) },
-                    )
+                    ) { Text("Tocar tudo em ordem aleatória") }
                 }
                 itemsIndexed(list, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { i, track ->
                     TrackRow(track, trackList, onClick = { actions.player.play(list, i) })
@@ -205,10 +203,9 @@ fun FolderContent(path: String, onFolder: (String) -> Unit, contentPadding: Padd
             LazyColumn(state = listState, contentPadding = contentPadding) {
                 items(subs, key = { "d:" + it.path }, contentType = { "folder" }) { sub ->
                     ListItem(
-                        headlineContent = { Text(sub.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         leadingContent = { Icon(Icons.Default.Folder, null) },
                         modifier = Modifier.clickable { onFolder(sub.path) },
-                    )
+                    ) { Text(sub.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 itemsIndexed(songs, key = { _, t -> "t:" + t.id }, contentType = { _, _ -> "track" }) { i, track ->
                     TrackRow(track, trackList, onClick = { actions.player.play(songs, i) })

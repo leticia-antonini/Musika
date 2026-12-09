@@ -1,5 +1,12 @@
 package dev.musika.app.ui.home
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -62,10 +69,11 @@ fun HomeScreen(
 
     LazyColumn(contentPadding = contentPadding) {
         item {
-            TopAppBar(
+            LargeFlexibleTopAppBar(
                 title = { Text("Olá, $username") },
+                subtitle = { Text("O que vamos ouvir hoje?") },
                 actions = {
-                    IconButton(onClick = onSettings) {
+                    IconButton(onClick = onSettings, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Default.Settings, contentDescription = "Configurações")
                     }
                 },
@@ -84,14 +92,23 @@ fun HomeScreen(
                                 .onFailure { actions.showMessage("Não foi possível montar o mix.") }
                         }
                     },
-                    modifier = Modifier.weight(1f),
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.weight(1f).heightIn(min = ButtonDefaults.MediumContainerHeight),
+                    contentPadding = ButtonDefaults.MediumContentPadding,
                 ) {
-                    Icon(Icons.Default.Shuffle, null)
-                    Text("  Mix aleatório")
+                    Icon(Icons.Default.Shuffle, null, Modifier.size(ButtonDefaults.MediumIconSize))
+                    Spacer(Modifier.width(ButtonDefaults.MediumIconSpacing))
+                    Text("Mix aleatório", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
                 }
-                FilledTonalButton(onClick = onFavorites, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.Favorite, null)
-                    Text("  Favoritas")
+                FilledTonalButton(
+                    onClick = onFavorites,
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.weight(1f).heightIn(min = ButtonDefaults.MediumContainerHeight),
+                    contentPadding = ButtonDefaults.MediumContentPadding,
+                ) {
+                    Icon(Icons.Default.Favorite, null, Modifier.size(ButtonDefaults.MediumIconSize))
+                    Spacer(Modifier.width(ButtonDefaults.MediumIconSpacing))
+                    Text("Favoritas", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
                 }
             }
         }

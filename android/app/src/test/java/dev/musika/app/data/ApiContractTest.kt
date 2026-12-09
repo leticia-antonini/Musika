@@ -1,8 +1,11 @@
 package dev.musika.app.data
 
 import dev.musika.app.data.api.AlbumDetail
+import dev.musika.app.data.api.DownloadJob
+import dev.musika.app.data.api.DownloadSearchResult
 import dev.musika.app.data.api.LoginResponse
 import dev.musika.app.data.api.Lyrics
+import kotlinx.serialization.builtins.ListSerializer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -38,6 +41,29 @@ class ApiContractTest {
         val lyrics = json.decodeFromString(Lyrics.serializer(), body)
         assertEquals(true, lyrics.synced)
         assertEquals(1000L, lyrics.lines.first().timeMs)
+    }
+
+    @Test
+    fun parsesDownloadSearchResults() {
+        val body = """
+            [{"type":"track","id":"3135556","title":"Harder, Better, Faster, Stronger",
+              "subtitle":"Daft Punk — Discovery","coverUrl":"https://cdn.example/a.jpg"},
+             {"type":"album","id":"302127","title":"Discovery","subtitle":"Daft Punk · 14 faixas"}]
+        """.trimIndent()
+        val results = json.decodeFromString(ListSerializer(DownloadSearchResult.serializer()), body)
+        assertEquals("3135556", results.first().id)
+        assertNull(results.last().coverUrl)
+    }
+
+    @Test
+    fun parsesDownloadJob() {
+        val body = """
+            {"id":"m1-1","type":"album","deezerId":"302127","title":"Discovery","bitrate":"320",
+             "status":"queued","createdAt":1,"progress":0,"completedTracks":0,"failedTracks":0}
+        """.trimIndent()
+        val job = json.decodeFromString(DownloadJob.serializer(), body)
+        assertEquals("album", job.type)
+        assertEquals("Discovery", job.title)
     }
 
     @Test

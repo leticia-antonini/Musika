@@ -55,21 +55,19 @@ fun SettingsScreen(username: String, onBack: () -> Unit, contentPadding: Padding
                     THEME_OPTIONS.forEach { (mode, label) ->
                         val selected = settings.themeMode == mode
                         ListItem(
-                            headlineContent = { Text(label) },
                             leadingContent = { RadioButton(selected = selected, onClick = null) },
                             modifier = Modifier.selectable(
                                 selected = selected,
                                 role = Role.RadioButton,
                                 onClick = { scope.launch { store.setThemeMode(mode) } },
                             ),
-                        )
+                        ) { Text(label) }
                     }
                 }
             }
             if (supportsDynamicColor) {
                 item {
                     ListItem(
-                        headlineContent = { Text("Cores do papel de parede") },
                         supportingContent = { Text("Usa as cores dinâmicas do Android (Material You).") },
                         trailingContent = { Switch(checked = settings.dynamicColor, onCheckedChange = null) },
                         modifier = Modifier.toggleable(
@@ -77,14 +75,13 @@ fun SettingsScreen(username: String, onBack: () -> Unit, contentPadding: Padding
                             role = Role.Switch,
                             onValueChange = { scope.launch { store.setDynamicColor(it) } },
                         ),
-                    )
+                    ) { Text("Cores do papel de parede") }
                 }
             }
             item { HorizontalDivider() }
             item { SectionTitle("Conta") }
             item {
                 ListItem(
-                    headlineContent = { Text(username, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = {
                         Text(
                             container.sessions.current?.serverUrl.orEmpty(),
@@ -92,14 +89,13 @@ fun SettingsScreen(username: String, onBack: () -> Unit, contentPadding: Padding
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
-                )
+                ) { Text(username, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             item {
                 ListItem(
-                    headlineContent = { Text("Sair") },
                     leadingContent = { Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null) },
                     modifier = Modifier.clickable { scope.launch { repo.logout() } },
-                )
+                ) { Text("Sair") }
             }
         }
     }

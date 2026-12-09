@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -28,10 +29,11 @@ fun CoverCard(
     Column(
         modifier
             .then(if (size != null) Modifier.width(size) else Modifier.fillMaxWidth())
+            .clip(MaterialTheme.shapes.large)
             .clickable(onClick = onClick)
             .padding(bottom = 8.dp),
     ) {
-        CoverImage(coverId, size, corner = 12.dp)
+        CoverImage(coverId, size, corner = 16.dp)
         Spacer(Modifier.height(6.dp))
         Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(

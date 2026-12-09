@@ -1,5 +1,10 @@
 package dev.musika.app.ui.detail
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.OutlinedIconButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -55,7 +60,9 @@ fun BackTopBar(title: String, onBack: () -> Unit, actions: @Composable () -> Uni
     TopAppBar(
         title = { Text(title, maxLines = 1) },
         navigationIcon = {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar") }
+            IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
+            }
         },
         actions = { actions() },
     )
@@ -66,7 +73,7 @@ fun BackTopBar(title: String, onBack: () -> Unit, actions: @Composable () -> Uni
 fun CollectionHeader(title: String, subtitle: String, coverId: String?, tracks: List<Track>) {
     val actions = LocalAppActions.current
     Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        CoverImage(coverId, 220.dp, corner = 16.dp)
+        CoverImage(coverId, 240.dp, corner = 28.dp)
         Spacer(Modifier.height(16.dp))
         Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Text(
@@ -76,18 +83,39 @@ fun CollectionHeader(title: String, subtitle: String, coverId: String?, tracks: 
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.wrapContentWidth()) {
-            Button(onClick = { actions.player.play(tracks) }, enabled = tracks.isNotEmpty()) {
-                Icon(Icons.Default.PlayArrow, null)
-                Spacer(Modifier.width(6.dp))
-                Text("Tocar")
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.wrapContentWidth(),
+        ) {
+            Button(
+                onClick = { actions.player.play(tracks) },
+                enabled = tracks.isNotEmpty(),
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.heightIn(min = ButtonDefaults.MediumContainerHeight),
+                contentPadding = ButtonDefaults.MediumContentPadding,
+            ) {
+                Icon(Icons.Default.PlayArrow, null, Modifier.size(ButtonDefaults.MediumIconSize))
+                Spacer(Modifier.width(ButtonDefaults.MediumIconSpacing))
+                Text("Tocar", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
             }
-            FilledTonalButton(onClick = { actions.player.play(tracks, shuffle = true) }, enabled = tracks.isNotEmpty()) {
-                Icon(Icons.Default.Shuffle, null)
-                Spacer(Modifier.width(6.dp))
-                Text("Aleatório")
+            FilledTonalButton(
+                onClick = { actions.player.play(tracks, shuffle = true) },
+                enabled = tracks.isNotEmpty(),
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.heightIn(min = ButtonDefaults.MediumContainerHeight),
+                contentPadding = ButtonDefaults.MediumContentPadding,
+            ) {
+                Icon(Icons.Default.Shuffle, null, Modifier.size(ButtonDefaults.MediumIconSize))
+                Spacer(Modifier.width(ButtonDefaults.MediumIconSpacing))
+                Text("Aleatório", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
             }
-            IconButton(onClick = { actions.addToPlaylist(tracks.map { it.id }) }, enabled = tracks.isNotEmpty()) {
+            OutlinedIconButton(
+                onClick = { actions.addToPlaylist(tracks.map { it.id }) },
+                enabled = tracks.isNotEmpty(),
+                shapes = IconButtonDefaults.shapes(),
+                modifier = Modifier.size(IconButtonDefaults.mediumContainerSize()),
+            ) {
                 Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Adicionar tudo a uma playlist")
             }
         }
@@ -137,7 +165,11 @@ fun AlbumScreen(id: Long, onBack: () -> Unit, onArtist: (Long) -> Unit, contentP
 
 @Composable
 private fun TextButtonRow(text: String, onClick: () -> Unit) {
-    androidx.compose.material3.TextButton(onClick = onClick, modifier = Modifier.padding(horizontal = 8.dp)) {
+    androidx.compose.material3.TextButton(
+        onClick = onClick,
+        shapes = ButtonDefaults.shapes(),
+        modifier = Modifier.padding(horizontal = 8.dp),
+    ) {
         Text(text)
     }
 }
