@@ -36,6 +36,7 @@ import dev.musika.app.data.api.FolderRef
 import dev.musika.app.data.api.Track
 import dev.musika.app.ui.LocalAppActions
 import dev.musika.app.ui.components.CoverCard
+import dev.musika.app.ui.components.CoverTransition
 import dev.musika.app.ui.components.CoverImage
 import dev.musika.app.ui.components.EmptyState
 import dev.musika.app.ui.components.FastScrollbar
@@ -51,7 +52,7 @@ private val TABS = listOf("Álbuns", "Artistas", "Músicas", "Pastas")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
-    onAlbum: (Long) -> Unit,
+    onAlbum: (Long, CoverTransition?) -> Unit,
     onArtist: (Long) -> Unit,
     onFolder: (String) -> Unit,
     contentPadding: PaddingValues,
@@ -81,7 +82,7 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun AlbumsTab(onAlbum: (Long) -> Unit, contentPadding: PaddingValues) {
+private fun AlbumsTab(onAlbum: (Long, CoverTransition?) -> Unit, contentPadding: PaddingValues) {
     val repo = LocalAppActions.current.repository
     val albums = rememberLoadable { repo.albums() }
     LoadableContent(albums) { all ->
@@ -101,12 +102,15 @@ private fun AlbumsTab(onAlbum: (Long) -> Unit, contentPadding: PaddingValues) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(list, key = { it.id }) { album ->
+                    val cover = CoverTransition("album-${album.id}@library", album.coverId)
                     CoverCard(
                         title = album.title,
                         subtitle = listOfNotNull(album.artistName, album.year?.toString()).joinToString(" · "),
                         coverId = album.coverId,
-                        onClick = { onAlbum(album.id) },
+                        onClick = { onAlbum(album.id, cover) },
                         size = null,
+                        sharedKey = cover.key,
+                        modifier = Modifier.animateItem(),
                     )
                 }
             }
@@ -134,7 +138,7 @@ private fun ArtistsTab(onArtist: (Long) -> Unit, contentPadding: PaddingValues) 
                             )
                         },
                         leadingContent = { CoverImage(artist.coverId, 48.dp, corner = 24.dp) },
-                        modifier = Modifier.clickable { onArtist(artist.id) },
+                        modifier = Modifier.animateItem().clickable { onArtist(artist.id) },
                     ) { Text(artist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
@@ -153,14 +157,14 @@ private fun TracksTab(contentPadding: PaddingValues) {
         SearchableList(all, "Buscar música, artista ou álbum", { listOf(it.title, it.artistName, it.albumTitle) }) { list ->
             val listState = rememberLazyListState()
             LazyColumn(state = listState, contentPadding = contentPadding) {
-                item {
+                item(key = "shuffle") {
                     ListItem(
                         leadingContent = { Icon(Icons.Default.Shuffle, null) },
-                        modifier = Modifier.fillMaxWidth().clickable { actions.player.play(list, shuffle = true) },
+                        modifier = Modifier.animateItem().fillMaxWidth().clickable { actions.player.play(list, shuffle = true) },
                     ) { Text("Tocar tudo em ordem aleatória") }
                 }
                 itemsIndexed(list, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { i, track ->
-                    TrackRow(track, trackList, onClick = { actions.player.play(list, i) })
+                    TrackRow(track, trackList, onClick = { actions.player.play(list, i) }, modifier = Modifier.animateItem())
                 }
             }
             FastScrollbar(listState, contentPadding)
@@ -204,11 +208,11 @@ fun FolderContent(path: String, onFolder: (String) -> Unit, contentPadding: Padd
                 items(subs, key = { "d:" + it.path }, contentType = { "folder" }) { sub ->
                     ListItem(
                         leadingContent = { Icon(Icons.Default.Folder, null) },
-                        modifier = Modifier.clickable { onFolder(sub.path) },
+                        modifier = Modifier.animateItem().clickable { onFolder(sub.path) },
                     ) { Text(sub.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 itemsIndexed(songs, key = { _, t -> "t:" + t.id }, contentType = { _, _ -> "track" }) { i, track ->
-                    TrackRow(track, trackList, onClick = { actions.player.play(songs, i) })
+                    TrackRow(track, trackList, onClick = { actions.player.play(songs, i) }, modifier = Modifier.animateItem())
                 }
             }
             FastScrollbar(listState, contentPadding)

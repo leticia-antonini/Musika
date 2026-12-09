@@ -49,6 +49,13 @@ class NavigationState(
 ) {
     var topLevelRoute: NavKey by topLevelRoute
 
+    /**
+     * Se a última navegação trocou de aba (em vez de abrir ou fechar uma tela dentro da aba).
+     * A animação do NavDisplay lê isto para usar "fade through" entre abas e deslize lateral
+     * dentro de uma aba. Não é estado observável: só é lido quando a transição começa.
+     */
+    var lastWasTabSwitch: Boolean = false
+
     /** Fora da aba inicial, a pilha dela fica embaixo: voltar da raiz de outra aba leva ao Início. */
     val stacksInUse: List<NavKey>
         get() = if (topLevelRoute == startRoute) listOf(startRoute) else listOf(startRoute, topLevelRoute)

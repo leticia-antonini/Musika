@@ -1,6 +1,23 @@
 package dev.musika.app.ui.detail
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.graphicsLayer
+import dev.musika.app.ui.components.CoverTransition
+import dev.musika.app.ui.components.Loadable
+import dev.musika.app.ui.components.rememberFadeIn
+import dev.musika.app.ui.components.sharedCover
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.ButtonDefaults
@@ -68,12 +85,47 @@ fun BackTopBar(title: String, onBack: () -> Unit, actions: @Composable () -> Uni
     )
 }
 
-/** Cabeçalho com capa grande e botões Tocar / Aleatório / Adicionar à playlist. */
+/**
+ * Cabeçalho com capa grande e botões Tocar / Aleatório / Adicionar à playlist.
+ * @param sharedKey chave do shared element da capa, quando a tela foi aberta a partir dela.
+ * @param animateIn faz o texto e os botões entrarem com animação (quando a capa já estava na
+ *   tela durante o carregamento e só o resto é novo).
+ */
 @Composable
-fun CollectionHeader(title: String, subtitle: String, coverId: String?, tracks: List<Track>) {
-    val actions = LocalAppActions.current
+fun CollectionHeader(
+    title: String,
+    subtitle: String,
+    coverId: String?,
+    tracks: List<Track>,
+    sharedKey: String? = null,
+    animateIn: Boolean = false,
+) {
     Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        CoverImage(coverId, 240.dp, corner = 28.dp)
+        CoverImage(coverId, 240.dp, Modifier.sharedCover(sharedKey), corner = 28.dp)
+        val details = remember { MutableTransitionState(!animateIn).apply { targetState = true } }
+        AnimatedVisibility(
+            visibleState = details,
+            enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(tween(300, delayMillis = 60)),
+        ) {
+            CollectionDetails(title, subtitle, tracks)
+        }
+    }
+}
+
+/** Mesmo lugar e tamanho da capa do [CollectionHeader], para a capa não pular quando os dados chegam. */
+@Composable
+private fun CollectionHeaderPlaceholder(cover: CoverTransition) {
+    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        CoverImage(cover.coverId, 240.dp, Modifier.sharedCover(cover.key), corner = 28.dp)
+        Spacer(Modifier.height(32.dp))
+        CircularWavyProgressIndicator()
+    }
+}
+
+@Composable
+private fun CollectionDetails(title: String, subtitle: String, tracks: List<Track>) {
+    val actions = LocalAppActions.current
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(16.dp))
         Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Text(
@@ -123,31 +175,53 @@ fun CollectionHeader(title: String, subtitle: String, coverId: String?, tracks: 
 }
 
 @Composable
-fun AlbumScreen(id: Long, onBack: () -> Unit, onArtist: (Long) -> Unit, contentPadding: PaddingValues) {
+fun AlbumScreen(
+    id: Long,
+    cover: CoverTransition?,
+    onBack: () -> Unit,
+    onArtist: (Long) -> Unit,
+    contentPadding: PaddingValues,
+) {
     val actions = LocalAppActions.current
     val album = rememberLoadable(id) { actions.repository.album(id) }
     val trackList = rememberTrackListState()
     Column(Modifier.fillMaxSize()) {
         BackTopBar("", onBack)
+        // Aberta a partir de uma capa, a tela já mostra a capa no lugar dela enquanto carrega:
+        // a transição compartilhada tem onde pousar e, quando os dados chegam, só o resto entra.
+        if (cover != null && album.state is Loadable.Loading) {
+            CollectionHeaderPlaceholder(cover)
+            return@Column
+        }
         LoadableContent(album) { a ->
+            // Só anima a entrada na primeira vez (não ao voltar para a tela pela pilha).
+            var revealed by rememberSaveable { mutableStateOf(false) }
+            val animateIn = cover != null && !revealed
+            LaunchedEffect(Unit) { revealed = true }
+            val rows = rememberFadeIn(enabled = animateIn)
             LazyColumn(contentPadding = contentPadding) {
-                item {
+                item(key = "header") {
                     CollectionHeader(
                         a.title,
                         listOfNotNull(a.artistName, a.year?.toString(), "${a.trackCount} músicas", formatDuration(a.duration))
                             .joinToString(" · "),
-                        a.coverId,
+                        a.coverId ?: cover?.coverId,
                         a.tracks,
+                        sharedKey = cover?.key,
+                        animateIn = animateIn,
                     )
                 }
-                item {
-                    TextButtonRow("Ver artista: ${a.artistName}") { onArtist(a.artistId) }
+                item(key = "artist") {
+                    TextButtonRow("Ver artista: ${a.artistName}", Modifier.graphicsLayer { alpha = rows.value }) {
+                        onArtist(a.artistId)
+                    }
                 }
                 itemsIndexed(a.tracks, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { i, track ->
                     TrackRow(
                         track,
                         trackList,
                         onClick = { actions.player.play(a.tracks, i) },
+                        modifier = Modifier.graphicsLayer { alpha = rows.value },
                         leading = {
                             Text(
                                 (track.trackNo ?: (i + 1)).toString(),
@@ -164,18 +238,18 @@ fun AlbumScreen(id: Long, onBack: () -> Unit, onArtist: (Long) -> Unit, contentP
 }
 
 @Composable
-private fun TextButtonRow(text: String, onClick: () -> Unit) {
+private fun TextButtonRow(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     androidx.compose.material3.TextButton(
         onClick = onClick,
         shapes = ButtonDefaults.shapes(),
-        modifier = Modifier.padding(horizontal = 8.dp),
+        modifier = modifier.padding(horizontal = 8.dp),
     ) {
         Text(text)
     }
 }
 
 @Composable
-fun ArtistScreen(id: Long, onBack: () -> Unit, onAlbum: (Long) -> Unit, contentPadding: PaddingValues) {
+fun ArtistScreen(id: Long, onBack: () -> Unit, onAlbum: (Long, CoverTransition?) -> Unit, contentPadding: PaddingValues) {
     val actions = LocalAppActions.current
     val artist = rememberLoadable(id) { actions.repository.artist(id) }
     val trackList = rememberTrackListState()
@@ -194,7 +268,14 @@ fun ArtistScreen(id: Long, onBack: () -> Unit, onAlbum: (Long) -> Unit, contentP
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             items(a.albums, key = { it.id }) { album ->
-                                CoverCard(album.title, album.year?.toString() ?: "", album.coverId, { onAlbum(album.id) })
+                                val cover = CoverTransition("album-${album.id}@artist", album.coverId)
+                                CoverCard(
+                                    album.title,
+                                    album.year?.toString() ?: "",
+                                    album.coverId,
+                                    { onAlbum(album.id, cover) },
+                                    sharedKey = cover.key,
+                                )
                             }
                         }
                     }
@@ -228,11 +309,11 @@ fun FavoritesScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
             SearchableList(all, "Buscar nas favoritas", { listOf(it.title, it.artistName, it.albumTitle) }) { tracks ->
                 val listState = rememberLazyListState()
                 LazyColumn(state = listState, contentPadding = contentPadding) {
-                    item {
+                    item(key = "header") {
                         CollectionHeader("Favoritas", "${all.size} músicas", all.firstOrNull()?.coverId, tracks)
                     }
                     itemsIndexed(tracks, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { i, track ->
-                        TrackRow(track, trackList, onClick = { actions.player.play(tracks, i) })
+                        TrackRow(track, trackList, onClick = { actions.player.play(tracks, i) }, modifier = Modifier.animateItem())
                     }
                 }
                 FastScrollbar(listState, contentPadding)

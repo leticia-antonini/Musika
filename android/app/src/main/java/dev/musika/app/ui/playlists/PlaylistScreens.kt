@@ -41,6 +41,7 @@ import dev.musika.app.ui.components.FastScrollbar
 import dev.musika.app.ui.components.LoadableContent
 import dev.musika.app.ui.components.MenuItem
 import dev.musika.app.ui.components.TrackRow
+import dev.musika.app.ui.components.stableKeys
 import dev.musika.app.ui.components.rememberTrackListState
 import dev.musika.app.ui.components.formatDuration
 import dev.musika.app.ui.components.rememberLoadable
@@ -70,7 +71,7 @@ fun PlaylistsScreen(onPlaylist: (Long) -> Unit, contentPadding: PaddingValues) {
                     ListItem(
                         supportingContent = { Text("${p.trackCount} músicas · ${formatDuration(p.duration)}") },
                         leadingContent = { CoverImage(p.coverId, 56.dp) },
-                        modifier = Modifier.clickable { onPlaylist(p.id) },
+                        modifier = Modifier.animateItem().clickable { onPlaylist(p.id) },
                     ) { Text(p.name) }
                 }
             }
@@ -121,20 +122,23 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit, contentPadding: PaddingValues) 
         LoadableContent(loaded) { initial ->
             val p = edited ?: initial
             val ids = remember(p) { p.tracks.map { it.id } }
+            // Chaves estáveis: mover ou remover uma faixa anima a lista para a ordem nova.
+            val keys = remember(p) { stableKeys(p.tracks) { it.id } }
             val listState = rememberLazyListState()
             Box(Modifier.fillMaxSize()) {
                 LazyColumn(state = listState, contentPadding = contentPadding) {
-                    item {
+                    item(key = "header") {
                         CollectionHeader(p.name, "${p.trackCount} músicas · ${formatDuration(p.duration)}", p.coverId, p.tracks)
                     }
                     if (p.tracks.isEmpty()) {
-                        item { EmptyState("Adicione músicas pelo menu ⋮ de qualquer faixa.") }
+                        item(key = "empty") { EmptyState("Adicione músicas pelo menu ⋮ de qualquer faixa.") }
                     }
-                    itemsIndexed(p.tracks, key = { i, t -> "$i-${t.id}" }, contentType = { _, _ -> "track" }) { i, track ->
+                    itemsIndexed(p.tracks, key = { i, _ -> keys[i] }, contentType = { _, _ -> "track" }) { i, track ->
                         TrackRow(
                             track,
                             trackList,
                             onClick = { actions.player.play(p.tracks, i) },
+                            modifier = Modifier.animateItem(),
                             extraMenu = { dismiss ->
                                 if (i > 0) {
                                     MenuItem("Mover para cima", Icons.Default.ArrowUpward) {

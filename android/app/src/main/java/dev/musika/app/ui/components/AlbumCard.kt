@@ -25,6 +25,8 @@ fun CoverCard(
     modifier: Modifier = Modifier,
     /** Largura fixa (carrosséis). Nulo = ocupa a largura da célula do grid, com capa quadrada. */
     size: Dp? = 148.dp,
+    /** Chave do shared element da capa (ver [CoverTransition]). */
+    sharedKey: String? = null,
 ) {
     Column(
         modifier
@@ -33,7 +35,7 @@ fun CoverCard(
             .clickable(onClick = onClick)
             .padding(bottom = 8.dp),
     ) {
-        CoverImage(coverId, size, corner = 16.dp)
+        CoverImage(coverId, size, Modifier.sharedCover(sharedKey), corner = 16.dp)
         Spacer(Modifier.height(6.dp))
         Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(

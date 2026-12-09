@@ -34,6 +34,7 @@ import dev.musika.app.data.api.Album
 import dev.musika.app.data.api.Track
 import dev.musika.app.ui.LocalAppActions
 import dev.musika.app.ui.components.CoverCard
+import dev.musika.app.ui.components.CoverTransition
 import dev.musika.app.ui.components.LoadableContent
 import dev.musika.app.ui.components.SectionTitle
 import dev.musika.app.ui.components.TrackRow
@@ -49,7 +50,7 @@ private data class HomeData(val recentAlbums: List<Album>, val recent: List<Trac
 @Composable
 fun HomeScreen(
     username: String,
-    onAlbum: (Long) -> Unit,
+    onAlbum: (Long, CoverTransition?) -> Unit,
     onFavorites: () -> Unit,
     onSettings: () -> Unit,
     contentPadding: PaddingValues,
@@ -122,7 +123,14 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             items(home.recentAlbums, key = { it.id }) { album ->
-                                CoverCard(album.title, album.artistName, album.coverId, onClick = { onAlbum(album.id) })
+                                val cover = CoverTransition("album-${album.id}@home", album.coverId)
+                                CoverCard(
+                                    album.title,
+                                    album.artistName,
+                                    album.coverId,
+                                    onClick = { onAlbum(album.id, cover) },
+                                    sharedKey = cover.key,
+                                )
                             }
                         }
                     }
