@@ -1,6 +1,16 @@
 package dev.musika.app.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -202,7 +212,10 @@ fun rememberTrackListState(): TrackListState {
     }
 }
 
-/** Linha de faixa com favorito e menu (tocar a seguir, fila, playlist). */
+/**
+ * Linha de faixa com favorito e menu (tocar a seguir, fila, playlist). Cantos arredondados e,
+ * quando é a faixa que está tocando, fundo destacado e um ícone de equalizador sobre a capa.
+ */
 @Composable
 fun TrackRow(
     track: Track,
@@ -215,42 +228,86 @@ fun TrackRow(
     val actions = list.actions
     val isCurrent = list.isCurrent(track.id)
     var menu by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val background by animateColorAsState(
+        if (isCurrent) colors.secondaryContainer else Color.Transparent,
+        label = "trackRowBackground",
+    )
 
     Row(
         modifier
             .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .clip(TrackRowShape)
+            .drawBehind { drawRect(background) }
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (leading != null) leading() else CoverImage(track.coverId, 48.dp)
-        Spacer(Modifier.width(12.dp))
+        if (leading != null) {
+            leading()
+        } else {
+            Box(contentAlignment = Alignment.Center) {
+                CoverImage(track.coverId, 52.dp, corner = 14.dp)
+                // Equalizador sobre a capa da faixa atual; aparece crescendo, e só desenha enquanto visível.
+                val overlay by animateFloatAsState(if (isCurrent) 1f else 0f, label = "nowPlayingOverlay")
+                if (overlay > 0f) {
+                    Box(
+                        Modifier
+                            .size(52.dp)
+                            .graphicsLayer {
+                                alpha = overlay
+                                scaleX = 0.6f + 0.4f * overlay
+                                scaleY = 0.6f + 0.4f * overlay
+                            }
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.Black.copy(alpha = 0.45f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Default.GraphicEq, contentDescription = "Tocando", tint = Color.White)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 track.title,
+                style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                color = if (isCurrent) colors.onSecondaryContainer else colors.onSurface,
             )
             Text(
                 "${track.artistName} · ${formatDuration(track.duration)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (isCurrent) colors.onSecondaryContainer.copy(alpha = 0.8f) else colors.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         val fav = list.isFavorite(track.id)
-        IconButton(onClick = { list.scope.launch { runCatching { actions.repository.toggleFavorite(track.id) } } }) {
+        IconButton(
+            onClick = { list.scope.launch { runCatching { actions.repository.toggleFavorite(track.id) } } },
+            shapes = IconButtonDefaults.shapes(),
+        ) {
             Icon(
                 if (fav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                 contentDescription = if (fav) "Remover dos favoritos" else "Favoritar",
-                tint = if (fav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (fav) colors.primary else colors.onSurfaceVariant,
             )
         }
         Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Mais opções") }
+            // Botão redondo com fundo, como um "chip" de ações da faixa.
+            FilledTonalIconButton(
+                onClick = { menu = true },
+                shapes = IconButtonDefaults.shapes(),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = if (isCurrent) colors.surfaceContainerLowest.copy(alpha = 0.5f) else colors.surfaceContainerHigh,
+                    contentColor = colors.onSurfaceVariant,
+                ),
+            ) { Icon(Icons.Default.MoreVert, contentDescription = "Mais opções") }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 MenuItem("Tocar a seguir", Icons.Default.SkipNext) {
                     actions.player.playNext(track)
@@ -270,6 +327,8 @@ fun TrackRow(
     }
 }
 
+private val TrackRowShape = RoundedCornerShape(20.dp)
+
 @Composable
 fun MenuItem(text: String, icon: ImageVector, onClick: () -> Unit) {
     DropdownMenuItem(text = { Text(text) }, leadingIcon = { Icon(icon, contentDescription = null) }, onClick = onClick)
@@ -288,5 +347,62 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 fun EmptyState(text: String) {
     Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
         Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * Cabeçalho grande das abas: título em destaque (display, negrito, na cor primária), subtítulo
+ * opcional e botões redondos à direita. Fica abaixo da barra de status.
+ */
+@Composable
+fun ScreenHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(start = 24.dp, end = 16.dp, top = 20.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.displaySmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
+    }
+}
+
+/** Botão redondo e preenchido do [ScreenHeader]. */
+@Composable
+fun HeaderAction(icon: ImageVector, description: String, onClick: () -> Unit) {
+    FilledTonalIconButton(
+        onClick = onClick,
+        shapes = IconButtonDefaults.shapes(),
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+        modifier = Modifier.size(IconButtonDefaults.mediumContainerSize()),
+    ) {
+        Icon(icon, contentDescription = description)
     }
 }

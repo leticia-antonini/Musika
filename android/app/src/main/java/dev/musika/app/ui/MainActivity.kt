@@ -1,7 +1,6 @@
 package dev.musika.app.ui
 
 import android.Manifest
-import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -12,7 +11,20 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
@@ -66,6 +79,7 @@ import dev.musika.app.ui.navigation.toEntries
 import dev.musika.app.ui.player.MiniPlayer
 import dev.musika.app.ui.player.NowPlayingScreen
 import dev.musika.app.ui.player.PlayerSheet
+import dev.musika.app.ui.player.PlayerSheetState
 import dev.musika.app.ui.player.rememberPlayerSheetState
 import dev.musika.app.ui.playlists.AddToPlaylistDialog
 import dev.musika.app.ui.playlists.PlaylistScreen
@@ -90,14 +104,14 @@ import kotlinx.serialization.Serializable
 @Serializable data class FolderRoute(val path: String) : NavKey
 @Serializable data class PlaylistRoute(val id: Long) : NavKey
 
-private data class Tab(val route: NavKey, val label: String, val icon: ImageVector)
+private data class Tab(val route: NavKey, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
 private val TABS = listOf(
-    Tab(HomeRoute, "Início", Icons.Default.Home),
-    Tab(LibraryRoute, "Biblioteca", Icons.Default.LibraryMusic),
-    Tab(SearchRoute, "Buscar", Icons.Default.Search),
-    Tab(PlaylistsRoute, "Playlists", Icons.AutoMirrored.Filled.QueueMusic),
-    Tab(DownloadsRoute, "Baixar", Icons.Default.Download),
+    Tab(HomeRoute, "Início", Icons.Outlined.Home, Icons.Default.Home),
+    Tab(LibraryRoute, "Biblioteca", Icons.Outlined.LibraryMusic, Icons.Default.LibraryMusic),
+    Tab(SearchRoute, "Buscar", Icons.Outlined.Search, Icons.Default.Search),
+    Tab(PlaylistsRoute, "Playlists", Icons.AutoMirrored.Outlined.QueueMusic, Icons.AutoMirrored.Filled.QueueMusic),
+    Tab(DownloadsRoute, "Baixar", Icons.Outlined.Download, Icons.Default.Download),
 )
 
 /** Cada aba tem a sua pilha; o Início é a aba inicial e a de saída do app. */
@@ -118,8 +132,8 @@ class MainActivity : ComponentActivity() {
             // Ícones da barra de status/navegação seguem o tema escolhido, não só o do sistema.
             LaunchedEffect(dark) {
                 enableEdgeToEdge(
-                    statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
-                    navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+                    statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark },
                 )
             }
             MusikaTheme(darkTheme = dark, dynamicColor = settings.dynamicColor) {
@@ -178,12 +192,7 @@ class MainActivity : ComponentActivity() {
             Box(Modifier.fillMaxSize()) {
                 Scaffold(
                     snackbarHost = { SnackbarHost(snackbar) },
-                    bottomBar = {
-                        Column {
-                            MiniPlayer(playerSheet)
-                            BottomBar(navigationState, nav, isAdmin)
-                        }
-                    },
+                    bottomBar = { BottomChrome(playerSheet, navigationState, nav, isAdmin) },
                 ) { padding ->
                     val content = PaddingValues(bottom = padding.calculateBottomPadding())
                     val entryProvider = entryProvider {
@@ -279,17 +288,45 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Mini player e barra de navegação flutuantes: dois cartões arredondados que não encostam
+     * nas bordas, sobre um degradê que esconde o conteúdo rolando por baixo.
+     */
+    @Composable
+    private fun BottomChrome(sheet: PlayerSheetState, state: NavigationState, nav: Navigator, isAdmin: Boolean) {
+        val surface = MaterialTheme.colorScheme.surface
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to surface.copy(alpha = 0.9f), 1f to surface))
+                .navigationBarsPadding()
+                .padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 8.dp),
+        ) {
+            MiniPlayer(sheet)
+            BottomBar(state, nav, isAdmin)
+        }
+    }
+
     @Composable
     private fun BottomBar(state: NavigationState, nav: Navigator, isAdmin: Boolean) {
-        ShortNavigationBar {
-            // Downloads gravam na biblioteca compartilhada; o servidor só aceita contas admin.
-            TABS.filter { isAdmin || it.route != DownloadsRoute }.forEach { tab ->
-                ShortNavigationBarItem(
-                    selected = tab.route == state.topLevelRoute,
-                    onClick = { nav.navigate(tab.route) },
-                    icon = { Icon(tab.icon, contentDescription = null) },
-                    label = { Text(tab.label) },
-                )
+        Surface(
+            shape = RoundedCornerShape(32.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shadowElevation = 3.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            // As margens do sistema já foram aplicadas por fora; a barra só desenha os itens.
+            ShortNavigationBar(containerColor = Color.Transparent, windowInsets = WindowInsets(0, 0, 0, 0)) {
+                // Downloads gravam na biblioteca compartilhada; o servidor só aceita contas admin.
+                TABS.filter { isAdmin || it.route != DownloadsRoute }.forEach { tab ->
+                    val selected = tab.route == state.topLevelRoute
+                    ShortNavigationBarItem(
+                        selected = selected,
+                        onClick = { nav.navigate(tab.route) },
+                        icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
+                        label = { Text(tab.label) },
+                    )
+                }
             }
         }
     }

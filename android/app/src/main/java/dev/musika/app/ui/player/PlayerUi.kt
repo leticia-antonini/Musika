@@ -38,6 +38,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Close
@@ -59,8 +64,6 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -117,14 +120,17 @@ fun MiniPlayer(sheet: PlayerSheetState, modifier: Modifier = Modifier) {
 private fun MiniPlayerContent(state: PlayerUiState, player: PlayerConnection, sheet: PlayerSheetState) {
     // Lida só dentro do lambda de progresso (fase de desenho): a posição não recompõe o MiniPlayer.
     val position = player.position.collectAsStateWithLifecycle()
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(28.dp)
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.extraLarge,
-        shadowElevation = 2.dp,
+        color = colors.primaryContainer,
+        contentColor = colors.onPrimaryContainer,
+        shape = shape,
+        shadowElevation = 3.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 6.dp)
-            .clip(MaterialTheme.shapes.extraLarge)
+            .padding(bottom = 8.dp)
+            .clip(shape)
             .draggable(
                 state = rememberDraggableState { delta -> sheet.dragBy(delta) },
                 orientation = Orientation.Vertical,
@@ -132,31 +138,48 @@ private fun MiniPlayerContent(state: PlayerUiState, player: PlayerConnection, sh
             )
             .clickable { sheet.open() },
     ) {
-        Column {
-            Row(Modifier.padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Artwork(state, Modifier.size(48.dp), MaterialTheme.shapes.large)
-                Spacer(Modifier.width(12.dp))
-                TrackTitle(
-                    title = state.current?.title?.toString().orEmpty(),
-                    subtitle = state.current?.artist?.toString().orEmpty(),
-                    titleStyle = MaterialTheme.typography.bodyLarge,
-                    subtitleStyle = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f),
+        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Capa redonda dentro de um anel ondulado que mostra o progresso da faixa.
+            Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+                CircularWavyProgressIndicator(
+                    progress = {
+                        val duration = state.durationMs
+                        if (duration > 0) (position.value.toFloat() / duration).coerceIn(0f, 1f) else 0f
+                    },
+                    color = colors.primary,
+                    trackColor = colors.onPrimaryContainer.copy(alpha = 0.15f),
+                    modifier = Modifier.fillMaxSize(),
                 )
-                FilledTonalIconButton(onClick = player::togglePlay, shapes = IconButtonDefaults.shapes()) {
-                    PlayPauseIcon(state.isPlaying)
-                }
-                IconButton(onClick = { player.next() }, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Default.SkipNext, contentDescription = "Próxima")
-                }
+                Artwork(state, Modifier.size(44.dp), CircleShape)
             }
-            LinearWavyProgressIndicator(
-                progress = {
-                    val duration = state.durationMs
-                    if (duration > 0) position.value.toFloat() / duration else 0f
-                },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
+            Spacer(Modifier.width(12.dp))
+            TrackTitle(
+                title = state.current?.title?.toString().orEmpty(),
+                subtitle = state.current?.artist?.toString().orEmpty(),
+                titleStyle = MaterialTheme.typography.titleMedium,
+                subtitleStyle = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
             )
+            Spacer(Modifier.width(8.dp))
+            FilledIconButton(
+                onClick = player::togglePlay,
+                shapes = IconButtonDefaults.shapes(),
+                modifier = Modifier.size(IconButtonDefaults.mediumContainerSize()),
+            ) {
+                PlayPauseIcon(state.isPlaying)
+            }
+            Spacer(Modifier.width(4.dp))
+            FilledTonalIconButton(
+                onClick = { player.next() },
+                shapes = IconButtonDefaults.shapes(),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = colors.onPrimaryContainer.copy(alpha = 0.1f),
+                    contentColor = colors.onPrimaryContainer,
+                ),
+                modifier = Modifier.size(IconButtonDefaults.mediumContainerSize()),
+            ) {
+                Icon(Icons.Default.SkipNext, contentDescription = "Próxima")
+            }
         }
     }
 }
@@ -172,6 +195,7 @@ private fun TrackTitle(
     titleStyle: TextStyle,
     subtitleStyle: TextStyle,
     modifier: Modifier = Modifier,
+    centered: Boolean = false,
 ) {
     AnimatedContent(
         targetState = title to subtitle,
@@ -180,16 +204,19 @@ private fun TrackTitle(
                 .togetherWith(slideOutVertically { -it / 2 } + fadeOut(tween(90)))
                 .using(SizeTransform(clip = false))
         },
-        contentAlignment = Alignment.CenterStart,
+        contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart,
         label = "trackTitle",
         modifier = modifier,
     ) { (t, sub) ->
-        Column {
-            Text(t, style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val align = if (centered) TextAlign.Center else TextAlign.Start
+        // O subtítulo segue a cor do conteúdo (mini player colorido, tela do player), mais suave.
+        Column(horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start) {
+            Text(t, style = titleStyle, textAlign = align, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 sub,
                 style = subtitleStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = LocalContentColor.current.copy(alpha = 0.75f),
+                textAlign = align,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -228,6 +255,9 @@ private fun Artwork(state: PlayerUiState, modifier: Modifier, shape: Shape) {
         )
     }
 }
+
+/** Altura dos botões anterior / tocar / próxima. */
+private val PlayerControlHeight = 80.dp
 
 private fun formatMs(ms: Long): String {
     val s = ms / 1000
@@ -278,7 +308,9 @@ fun NowPlayingScreen(onClose: () -> Unit) {
     var showQueue by remember { mutableStateOf(false) }
     var showLyrics by rememberSaveable { mutableStateOf(false) }
 
-    Surface(Modifier.fillMaxSize()) {
+    val colors = MaterialTheme.colorScheme
+    // A tela toda ganha a cor de destaque do tema, como um "cartão" da música que está tocando.
+    Surface(Modifier.fillMaxSize(), color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -289,25 +321,44 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                     .padding(top = 8.dp)
                     .size(width = 32.dp, height = 4.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
+                    .background(colors.onPrimaryContainer.copy(alpha = 0.4f)),
             )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose, shapes = IconButtonDefaults.shapes()) {
+            val chipColors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = colors.onPrimaryContainer.copy(alpha = 0.1f),
+                contentColor = colors.onPrimaryContainer,
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalIconButton(
+                    onClick = onClose,
+                    shapes = IconButtonDefaults.shapes(),
+                    colors = chipColors,
+                    modifier = Modifier.size(IconButtonDefaults.mediumContainerSize()),
+                ) {
                     Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Fechar")
                 }
                 Text(
                     "Tocando agora",
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).padding(start = 4.dp),
                 )
-                IconToggleButton(
+                FilledTonalIconToggleButton(
                     checked = showLyrics,
                     onCheckedChange = { showLyrics = it },
                     shapes = IconButtonDefaults.toggleableShapes(),
+                    modifier = Modifier.size(IconButtonDefaults.mediumContainerSize()),
                 ) {
                     Icon(Icons.Default.Lyrics, contentDescription = if (showLyrics) "Mostrar capa" else "Mostrar letra")
                 }
-                IconButton(onClick = { showQueue = true }, shapes = IconButtonDefaults.shapes()) {
+                FilledTonalIconButton(
+                    onClick = { showQueue = true },
+                    shapes = IconButtonDefaults.shapes(),
+                    colors = chipColors,
+                    modifier = Modifier.size(IconButtonDefaults.mediumContainerSize()),
+                ) {
                     Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Fila")
                 }
             }
@@ -331,31 +382,142 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                         modifier = Modifier.fillMaxSize().padding(vertical = 8.dp),
                     )
                 } else {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxSize().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
                         Artwork(
                             state,
                             Modifier.fillMaxWidth().widthIn(max = 420.dp).aspectRatio(1f),
-                            RoundedCornerShape(32.dp),
+                            RoundedCornerShape(36.dp),
                         )
                     }
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TrackTitle(
-                    title = state.current?.title?.toString().orEmpty(),
-                    subtitle = listOfNotNull(state.current?.artist, state.current?.albumTitle).joinToString(" · "),
-                    titleStyle = MaterialTheme.typography.headlineSmall,
-                    subtitleStyle = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.weight(1f),
+            TrackTitle(
+                title = state.current?.title?.toString().orEmpty(),
+                subtitle = listOfNotNull(state.current?.artist, state.current?.albumTitle).joinToString(" · "),
+                titleStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                subtitleStyle = MaterialTheme.typography.titleMedium,
+                centered = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(16.dp))
+
+            SeekBar(player, state.durationMs)
+            Spacer(Modifier.height(16.dp))
+
+            // Anterior · tocar/pausar · próxima: botões grandes num grupo expressivo, em que o
+            // pressionado cresce e empurra os vizinhos.
+            ButtonGroup(
+                overflowIndicator = {},
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween * 4),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                customItem(
+                    buttonGroupContent = {
+                        val source = remember { MutableInteractionSource() }
+                        FilledTonalIconButton(
+                            onClick = { player.previous() },
+                            shapes = IconButtonDefaults.shapes(),
+                            colors = chipColors,
+                            interactionSource = source,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(PlayerControlHeight)
+                                .animateWidth(source),
+                        ) {
+                            Icon(
+                                Icons.Default.SkipPrevious,
+                                contentDescription = "Anterior",
+                                modifier = Modifier.size(IconButtonDefaults.mediumIconSize),
+                            )
+                        }
+                    },
+                    menuContent = {},
                 )
-                val id = state.currentTrackId
-                if (id != null) {
-                    val fav = id in favorites
+                customItem(
+                    buttonGroupContent = {
+                        val source = remember { MutableInteractionSource() }
+                        FilledIconButton(
+                            onClick = player::togglePlay,
+                            shapes = IconButtonDefaults.shapes(),
+                            interactionSource = source,
+                            modifier = Modifier
+                                .weight(1.2f)
+                                .height(PlayerControlHeight)
+                                .animateWidth(source),
+                        ) {
+                            PlayPauseIcon(state.isPlaying, Modifier.size(IconButtonDefaults.largeIconSize))
+                        }
+                    },
+                    menuContent = {},
+                )
+                customItem(
+                    buttonGroupContent = {
+                        val source = remember { MutableInteractionSource() }
+                        FilledTonalIconButton(
+                            onClick = { player.next() },
+                            shapes = IconButtonDefaults.shapes(),
+                            colors = chipColors,
+                            interactionSource = source,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(PlayerControlHeight)
+                                .animateWidth(source),
+                        ) {
+                            Icon(
+                                Icons.Default.SkipNext,
+                                contentDescription = "Próxima",
+                                modifier = Modifier.size(IconButtonDefaults.mediumIconSize),
+                            )
+                        }
+                    },
+                    menuContent = {},
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+
+            // Barra de modos em pílula: aleatório, repetir e favoritar.
+            Surface(
+                shape = CircleShape,
+                color = colors.onPrimaryContainer.copy(alpha = 0.08f),
+                contentColor = colors.onPrimaryContainer,
+                modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(),
+            ) {
+                Row(
+                    Modifier.padding(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val modeModifier = Modifier.weight(1f).height(48.dp)
+                    FilledTonalIconToggleButton(
+                        checked = state.shuffle,
+                        onCheckedChange = { player.toggleShuffle() },
+                        shapes = IconButtonDefaults.toggleableShapes(),
+                        modifier = modeModifier,
+                    ) {
+                        Icon(Icons.Default.Shuffle, contentDescription = "Aleatório")
+                    }
+                    FilledTonalIconToggleButton(
+                        checked = state.repeatMode != Player.REPEAT_MODE_OFF,
+                        onCheckedChange = { player.cycleRepeat() },
+                        shapes = IconButtonDefaults.toggleableShapes(),
+                        modifier = modeModifier,
+                    ) {
+                        Icon(
+                            if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                            contentDescription = "Repetir",
+                        )
+                    }
+                    val id = state.currentTrackId
+                    val fav = id != null && id in favorites
                     FilledTonalIconToggleButton(
                         checked = fav,
-                        onCheckedChange = { scope.launch { runCatching { actions.repository.toggleFavorite(id) } } },
+                        enabled = id != null,
+                        onCheckedChange = {
+                            if (id != null) scope.launch { runCatching { actions.repository.toggleFavorite(id) } }
+                        },
                         shapes = IconButtonDefaults.toggleableShapes(),
+                        modifier = modeModifier,
                     ) {
                         Icon(
                             if (fav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
@@ -364,97 +526,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                     }
                 }
             }
-
-            SeekBar(player, state.durationMs)
-            Spacer(Modifier.height(16.dp))
-
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconToggleButton(
-                    checked = state.shuffle,
-                    onCheckedChange = { player.toggleShuffle() },
-                    shapes = IconButtonDefaults.toggleableShapes(),
-                ) {
-                    Icon(Icons.Default.Shuffle, contentDescription = "Aleatório")
-                }
-                // Anterior · tocar/pausar · próxima: grupo expressivo em que o botão pressionado
-                // cresce e empurra os vizinhos.
-                ButtonGroup(
-                    overflowIndicator = {},
-                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween * 4),
-                ) {
-                    customItem(
-                        buttonGroupContent = {
-                            val source = remember { MutableInteractionSource() }
-                            FilledTonalIconButton(
-                                onClick = { player.previous() },
-                                shapes = IconButtonDefaults.shapes(),
-                                interactionSource = source,
-                                modifier = Modifier
-                                    .size(IconButtonDefaults.mediumContainerSize(IconButtonDefaults.IconButtonWidthOption.Narrow))
-                                    .animateWidth(source),
-                            ) {
-                                Icon(
-                                    Icons.Default.SkipPrevious,
-                                    contentDescription = "Anterior",
-                                    modifier = Modifier.size(IconButtonDefaults.mediumIconSize),
-                                )
-                            }
-                        },
-                        menuContent = {},
-                    )
-                    customItem(
-                        buttonGroupContent = {
-                            val source = remember { MutableInteractionSource() }
-                            FilledIconButton(
-                                onClick = player::togglePlay,
-                                shapes = IconButtonDefaults.shapes(),
-                                interactionSource = source,
-                                modifier = Modifier
-                                    .size(IconButtonDefaults.largeContainerSize(IconButtonDefaults.IconButtonWidthOption.Wide))
-                                    .animateWidth(source),
-                            ) {
-                                PlayPauseIcon(state.isPlaying, Modifier.size(IconButtonDefaults.largeIconSize))
-                            }
-                        },
-                        menuContent = {},
-                    )
-                    customItem(
-                        buttonGroupContent = {
-                            val source = remember { MutableInteractionSource() }
-                            FilledTonalIconButton(
-                                onClick = { player.next() },
-                                shapes = IconButtonDefaults.shapes(),
-                                interactionSource = source,
-                                modifier = Modifier
-                                    .size(IconButtonDefaults.mediumContainerSize(IconButtonDefaults.IconButtonWidthOption.Narrow))
-                                    .animateWidth(source),
-                            ) {
-                                Icon(
-                                    Icons.Default.SkipNext,
-                                    contentDescription = "Próxima",
-                                    modifier = Modifier.size(IconButtonDefaults.mediumIconSize),
-                                )
-                            }
-                        },
-                        menuContent = {},
-                    )
-                }
-                IconToggleButton(
-                    checked = state.repeatMode != Player.REPEAT_MODE_OFF,
-                    onCheckedChange = { player.cycleRepeat() },
-                    shapes = IconButtonDefaults.toggleableShapes(),
-                ) {
-                    Icon(
-                        if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
-                        contentDescription = "Repetir",
-                    )
-                }
-            }
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(24.dp))
         }
     }
 

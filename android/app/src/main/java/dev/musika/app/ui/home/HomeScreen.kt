@@ -1,12 +1,37 @@
 package dev.musika.app.ui.home
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.contentColorFor
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import dev.musika.app.ui.components.HeaderAction
+import dev.musika.app.ui.components.Loadable
+import dev.musika.app.ui.components.ScreenHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,17 +40,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -46,7 +65,6 @@ import kotlinx.coroutines.launch
 
 private data class HomeData(val recentAlbums: List<Album>, val recent: List<Track>, val top: List<Track>)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     username: String,
@@ -68,54 +86,28 @@ fun HomeScreen(
         }
     }
 
+    val playMix: () -> Unit = {
+        scope.launch {
+            runCatching { repo.randomTracks() }
+                .onSuccess { actions.player.play(it) }
+                .onFailure { actions.showMessage("Não foi possível montar o mix.") }
+        }
+    }
+    // As capas da colagem vêm dos álbuns recentes; até chegarem, ficam formas coloridas.
+    val loaded = data.state
+    val collage = if (loaded is Loadable.Ready) loaded.value.recentAlbums.take(3).map { it.coverId } else emptyList()
+
     LazyColumn(contentPadding = contentPadding) {
         item {
-            LargeFlexibleTopAppBar(
-                title = { Text("Olá, $username") },
-                subtitle = { Text("O que vamos ouvir hoje?") },
-                actions = {
-                    IconButton(onClick = onSettings, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Default.Settings, contentDescription = "Configurações")
-                    }
-                },
-            )
-        }
-        item {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                FilledTonalButton(
-                    onClick = {
-                        scope.launch {
-                            runCatching { repo.randomTracks() }
-                                .onSuccess { actions.player.play(it) }
-                                .onFailure { actions.showMessage("Não foi possível montar o mix.") }
-                        }
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier.weight(1f).heightIn(min = ButtonDefaults.MediumContainerHeight),
-                    contentPadding = ButtonDefaults.MediumContentPadding,
-                ) {
-                    Icon(Icons.Default.Shuffle, null, Modifier.size(ButtonDefaults.MediumIconSize))
-                    Spacer(Modifier.width(ButtonDefaults.MediumIconSpacing))
-                    Text("Mix aleatório", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
-                }
-                FilledTonalButton(
-                    onClick = onFavorites,
-                    shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier.weight(1f).heightIn(min = ButtonDefaults.MediumContainerHeight),
-                    contentPadding = ButtonDefaults.MediumContentPadding,
-                ) {
-                    Icon(Icons.Default.Favorite, null, Modifier.size(ButtonDefaults.MediumIconSize))
-                    Spacer(Modifier.width(ButtonDefaults.MediumIconSpacing))
-                    Text("Favoritas", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
-                }
+            ScreenHeader("Olá, $username", subtitle = "O que vamos ouvir hoje?") {
+                HeaderAction(Icons.Default.Favorite, "Favoritas", onFavorites)
+                HeaderAction(Icons.Default.Settings, "Configurações", onSettings)
             }
         }
+        item { MixHero(collage, onPlay = playMix) }
         item {
             LoadableContent(data) { home ->
-                androidx.compose.foundation.layout.Column {
+                Column {
                     if (home.recentAlbums.isNotEmpty()) {
                         SectionTitle("Adicionados recentemente")
                         LazyRow(
@@ -154,6 +146,96 @@ fun HomeScreen(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Destaque do Início: "Seu mix" em letras grandes, um botão de tocar enorme e uma colagem de
+ * capas em formas diferentes (pílula inclinada e círculos).
+ */
+@Composable
+private fun MixHero(coverIds: List<String?>, onPlay: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Seu\nmix",
+                    style = MaterialTheme.typography.displayLarge.copy(lineHeight = 60.sp),
+                    fontWeight = FontWeight.Black,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Uma seleção aleatória da sua biblioteca",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(16.dp))
+            FilledIconButton(
+                onClick = onPlay,
+                shapes = IconButtonDefaults.shapes(),
+                modifier = Modifier.size(104.dp),
+            ) {
+                Icon(Icons.Default.PlayArrow, contentDescription = "Tocar mix aleatório", modifier = Modifier.size(48.dp))
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        CoverCollage(coverIds)
+    }
+}
+
+@Composable
+private fun CoverCollage(coverIds: List<String?>) {
+    val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(Modifier.fillMaxWidth().height(240.dp)) {
+        val bigWidth = maxWidth * 0.62f
+        // Pílula inclinada no centro.
+        CollageCover(
+            coverIds.getOrNull(0),
+            colors.primaryContainer,
+            Modifier
+                .align(Alignment.Center)
+                .size(width = bigWidth, height = 150.dp)
+                .graphicsLayer { rotationZ = -35f }
+                .clip(CircleShape),
+        )
+        // Dois círculos menores nos cantos opostos.
+        CollageCover(
+            coverIds.getOrNull(1),
+            colors.tertiaryContainer,
+            Modifier.align(Alignment.TopStart).padding(start = 4.dp, top = 8.dp).size(88.dp).clip(CircleShape),
+        )
+        CollageCover(
+            coverIds.getOrNull(2),
+            colors.secondaryContainer,
+            Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 4.dp).size(100.dp).clip(CircleShape),
+        )
+    }
+}
+
+@Composable
+private fun CollageCover(coverId: String?, placeholder: Color, modifier: Modifier) {
+    val url = LocalAppActions.current.repository.coverUrl(coverId)
+    Box(modifier.background(placeholder), contentAlignment = Alignment.Center) {
+        Icon(Icons.Default.MusicNote, contentDescription = null, tint = contentColorFor(placeholder).copy(alpha = 0.6f))
+        // Crossfade quando a capa chega, para não "estalar" sobre a forma colorida.
+        AnimatedContent(
+            targetState = url,
+            transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(200)) },
+            label = "collageCover",
+            modifier = Modifier.fillMaxSize(),
+        ) { target ->
+            if (target != null) {
+                AsyncImage(
+                    model = target,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(Modifier.fillMaxSize())
             }
         }
     }

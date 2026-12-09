@@ -26,7 +26,10 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -90,7 +93,22 @@ fun ListSearchField(
     placeholder: String,
     modifier: Modifier = Modifier,
 ) {
-    OutlinedTextField(
+    PillSearchField(query, onQueryChange, placeholder, modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+}
+
+/**
+ * Campo de busca em formato de pílula, preenchido e sem contorno, usado na aba Buscar e nos
+ * filtros das listas.
+ */
+@Composable
+fun PillSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+) {
+    val container = MaterialTheme.colorScheme.surfaceContainerHigh
+    TextField(
         value = query,
         onValueChange = onQueryChange,
         placeholder = { Text(placeholder, maxLines = 1) },
@@ -101,8 +119,14 @@ fun ListSearchField(
             }
         },
         singleLine = true,
-        shape = RoundedCornerShape(28.dp),
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = CircleShape,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = container,
+            unfocusedContainerColor = container,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+        ),
+        modifier = modifier.fillMaxWidth(),
     )
 }
 
