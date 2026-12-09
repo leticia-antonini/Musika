@@ -14,8 +14,8 @@ android {
         applicationId = "dev.musika.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 14
-        versionName = "0.7.1"
+        versionCode = 15
+        versionName = "0.8.0"
     }
 
     // A release é assinada sempre com a mesma chave, para o Android aceitar instalar
