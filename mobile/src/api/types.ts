@@ -1,5 +1,5 @@
-// Espelham os DTOs de server/src/library/catalog.ts e server/src/userdata.ts (e os do app Kotlin,
-// android/.../data/api/Models.kt). Mudou um lado, mude o outro no mesmo commit.
+// Espelham os DTOs de server/src/library/catalog.ts e server/src/userdata.ts.
+// Mudou um lado, mude o outro no mesmo commit.
 
 export type User = { id: number; username: string; role: "admin" | "user" | (string & {}); createdAt: number };
 

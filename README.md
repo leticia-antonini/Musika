@@ -4,7 +4,7 @@ Servidor de músicas self-hosted com painel admin e app Android.
 
 - **Servidor** (`server/`, Bun + TypeScript): organiza as músicas em pastas, lê e edita metadados (tags gravadas no próprio arquivo), suporta várias contas e expõe uma API REST com streaming (HTTP Range). Integra a biblioteca deemix no próprio processo para adicionar downloads à biblioteca.
 - **Painel admin** (`/admin`): estatísticas, varredura da biblioteca, download de músicas, álbuns e artistas buscados por nome no Deezer, upload, criação de pastas, mover/renomear/apagar, edição de metadados e gestão de contas.
-- **App Android** (`mobile/`, React Native + Expo, telas em Jetpack Compose pelo Expo UI): biblioteca por álbuns, artistas, músicas e pastas; busca enquanto digita; playlists e favoritos por conta; histórico e "mais tocadas"; mix aleatório; reprodução em segundo plano com controles na notificação e na tela de bloqueio; fila editável; letras sincronizadas; Material You; atualizações OTA a partir da `main`. O app antigo em Kotlin (`android/`) fica no repositório até o novo ser confirmado no celular.
+- **App Android** (`mobile/`, React Native + Expo, telas em Jetpack Compose pelo Expo UI): biblioteca por álbuns, artistas, músicas e pastas; busca enquanto digita; playlists e favoritos por conta; histórico e "mais tocadas"; mix aleatório; reprodução em segundo plano com controles na notificação e na tela de bloqueio; fila editável; letras sincronizadas; Material You; atualizações OTA a partir da `main`.
 
 ## Deploy do servidor
 
@@ -82,7 +82,7 @@ Um update OTA só chega a APKs com o mesmo `runtimeVersion`, que é o fingerprin
 
 ### Assinatura do APK
 
-O Android só instala uma versão nova por cima da antiga se as duas forem assinadas com a mesma chave e o `versionCode` for maior. Por isso toda release é assinada com uma keystore fixa guardada nos secrets do repositório, e o `android.versionCode` em `mobile/app.config.ts` sobe a cada release junto com a `version`. O app em React Native usa o mesmo `applicationId` (`dev.musika.app`) e a mesma chave do app Kotlin, então instala por cima dele.
+O Android só instala uma versão nova por cima da antiga se as duas forem assinadas com a mesma chave e o `versionCode` for maior. Por isso toda release é assinada com uma keystore fixa guardada nos secrets do repositório, e o `android.versionCode` em `mobile/app.config.ts` sobe a cada release junto com a `version`. O app usa o mesmo `applicationId` (`dev.musika.app`) e a mesma chave do antigo app em Kotlin, então instala por cima dele.
 
 Para criar a chave (uma vez só, com o `keytool` que vem com o JDK):
 

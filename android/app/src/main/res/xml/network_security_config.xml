@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!--
-  Servidores self-hosted costumam rodar em HTTP na rede local (ex.: http://192.168.0.10:4533),
-  então o app permite tráfego sem TLS. Prefira HTTPS quando o servidor for exposto à internet.
--->
-<network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
-</network-security-config>

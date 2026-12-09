@@ -8,7 +8,6 @@ Musika é um servidor de músicas self-hosted em duas partes, no mesmo repositó
 
 - `server/`: backend em **Bun + TypeScript** (Hono, `bun:sqlite`, `music-metadata`). Serve a API REST do app em `/api/v1` e o painel admin renderizado no servidor em `/admin`.
 - `mobile/`: app Android em **React Native + Expo** (SDK 58, Expo Router, telas em Jetpack Compose pelo Expo UI, `expo-audio`, OTA pelo EAS Update). Plano da reescrita em `mobile/PLANO.md`.
-- `android/`: app antigo em **Kotlin + Jetpack Compose**, substituído pelo `mobile/`. Fica no repositório até a Leticia confirmar a paridade no celular; não recebe mais features.
 
 Os textos voltados ao usuário (painel, mensagens de erro da API, app) são em português.
 
@@ -39,15 +38,9 @@ npx expo run:android                                   # build nativo, precisa d
 
 Instale dependências com `npx expo install <pacote>` (versões do SDK); no ambiente de nuvem use `EXPO_OFFLINE=1`, porque a API do Expo é bloqueada. `android/` e `ios/` dentro de `mobile/` são gerados pelo `expo prebuild` e ficam fora do git: configure o nativo em `app.config.ts` e em plugins (`plugins/`).
 
-### App antigo (`cd android`)
+### CI
 
-```sh
-./gradlew assembleDebug                 # APK de debug
-./gradlew testDebugUnitTest             # testes JVM
-./gradlew testDebugUnitTest --tests 'dev.musika.app.data.ApiContractTest'
-```
-
-Precisa de JDK 17 e Android SDK com a plataforma 37.1 (Android Studio ou `ANDROID_HOME`). O build usa AGP 9 com Kotlin embutido (sem o plugin `kotlin-android`). Não há CI em PRs. O workflow principal (`.github/workflows/release.yml`) roda ao publicar uma release no GitHub: testa o servidor, confere que a `version` de `mobile/app.config.ts` bate com a tag, testa o app, gera o APK com `expo prebuild` + Gradle (assinado com a keystore dos secrets `ANDROID_*` pelo plugin `mobile/plugins/withReleaseSigning.js`, para instalar por cima; veja "Assinatura do APK" no README), anexa à release e publica a imagem no GHCR com as tags da versão e `latest`. Na `main`, só o `ota.yml` roda (push que mexe em `mobile/`): checa o app e publica o JS no EAS Update, canal `production`. `mobile-apk.yml` só roda à mão: APK de teste como artefato e cache do Gradle na `main` para as releases. Release: suba `version` e `android.versionCode` em `mobile/app.config.ts` (e `server/package.json`). Rode os testes localmente antes de subir.
+Não há CI em PRs. O workflow principal (`.github/workflows/release.yml`) roda ao publicar uma release no GitHub: testa o servidor, confere que a `version` de `mobile/app.config.ts` bate com a tag, testa o app, gera o APK com `expo prebuild` + Gradle (assinado com a keystore dos secrets `ANDROID_*` pelo plugin `mobile/plugins/withReleaseSigning.js`, para instalar por cima; veja "Assinatura do APK" no README), anexa à release e publica a imagem no GHCR com as tags da versão e `latest`. Na `main`, só o `ota.yml` roda (push que mexe em `mobile/`): checa o app e publica o JS no EAS Update, canal `production`. `mobile-apk.yml` só roda à mão: APK de teste como artefato e cache do Gradle na `main` para as releases. Release: suba `version` e `android.versionCode` em `mobile/app.config.ts` (e `server/package.json`). Rode os testes localmente antes de subir.
 
 ## Arquitetura do servidor
 
@@ -71,16 +64,8 @@ Precisa de JDK 17 e Android SDK com a plataforma 37.1 (Android Studio ou `ANDROI
 - **Capas**: o `Image` do Compose e a notificação não mandam cabeçalho, então `lib/covers.ts` baixa cada capa com o token para `Paths.cache/covers/<coverId>` e devolve o `file://` (`useCover`).
 - **Player** (`player/player.ts`): um `AudioPlaylist` do `expo-audio` com a fila espelhada em `playerStore`; a posição fica num store à parte (`positionStore`, 4x/s) para só a barra e a letra re-renderizarem. Aleatório e mover reordenam removendo/inserindo no player nativo sem parar a faixa atual. Cada troca de faixa registra `POST /plays` e atualiza a tela de bloqueio.
 - **Atualizações** (`lib/updates.ts`): APK novo da última release do GitHub (baixa e abre o instalador) ou update OTA do EAS. `runtimeVersion` é fingerprint, ignorando a versão (`fingerprint.config.js`).
-- A aba Baixar (downloader do Deezer) do app antigo não existe no app novo.
-
-## Arquitetura do app antigo (`android/`)
-
-- `MusikaApplication` monta um `AppContainer` manual (sem framework de DI): `SessionStore` (DataStore com servidor + token), um único `OkHttpClient` com `AuthInterceptor`, e `MusikaRepository`. Acesse com `context.musika`.
-- **O mesmo `OkHttpClient` serve API, áudio e capas**: o Retrofit, o `OkHttpDataSource` do ExoPlayer e o Coil (`SingletonImageLoader.Factory`) passam pelo interceptor que injeta `Authorization: Bearer`. Um 401 do servidor limpa a sessão e o app volta para a tela de login.
-- **Reprodução**: `PlaybackService` (Media3 `MediaSessionService`) tem o ExoPlayer e cuida da notificação, da tela de bloqueio e do foco de áudio, e registra cada faixa tocada em `POST /plays`. A UI fala com ele por `PlayerConnection` (um `MediaController` exposto como `StateFlow<PlayerUiState>`), conectado em `MainActivity.onStart` e liberado em `onStop`. A posição é publicada a cada 250 ms num fluxo à parte (`PlayerConnection.position`), o que a letra sincronizada (`ui/player/LyricsView.kt`) usa para destacar a linha atual; leia-a só onde ela é mostrada (lambda de progresso, `SeekBar`, `derivedStateOf`) para não recompor telas inteiras 4 vezes por segundo.
-- **UI**: Compose + Material 3 Expressive (`MaterialExpressiveTheme` com `MotionScheme.expressive()`, em `ui/theme/Theme.kt`) com cores dinâmicas. Prefira os componentes expressivos estáveis (`ButtonGroup`/`ToggleButton` conectados, `shapes = ButtonDefaults.shapes()`/`IconButtonDefaults.shapes()`, indicadores `Wavy`) e evite APIs `@ExperimentalMaterial3ExpressiveApi` (ex.: `LoadingIndicator`); rotas `@Serializable` que implementam `NavKey` (Navigation 3) em `ui/MainActivity.kt`, com uma pilha por aba da barra inferior (`ui/navigation/NavigationState.kt` e `Navigator.kt`). Listas de faixas criam um `rememberTrackListState()` por tela e o passam a cada `TrackRow`, em vez de cada linha assinar os fluxos do player e dos favoritos. Repositório, player e ações globais (adicionar à playlist, snackbar) chegam às telas via `LocalAppActions`. As telas carregam dados com `rememberLoadable { ... }` + `LoadableContent` (`ui/components/Common.kt`). As abas abrem com `ScreenHeader` (título grande + botões redondos `HeaderAction`); o mini player e a barra de navegação são cartões flutuantes (`BottomChrome` em `MainActivity`; a barra é um `Row` próprio, `BottomBar`/`BottomBarItem`, porque o `ShortNavigationBar` mostrava só o Início em alguns aparelhos) sobre um degradê, então o conteúdo rola por baixo e as listas usam o `contentPadding` recebido. O mini player e "Tocando agora" usam `ArtworkTheme` (`ui/theme/ArtworkTheme.kt`): as cores de destaque saem da capa da faixa atual (cor dominante, em cache por URI) e animam na troca de faixa.
-- **Movimento**: as transições do `NavDisplay` ficam em `NavTransitions` (`ui/components/Motion.kt`): eixo X dentro de uma aba, "fade through" entre abas (o `Navigator` marca `lastWasTabSwitch`) e voltar preditivo em que a tela encolhe. A capa do álbum é um shared element (`Modifier.sharedCover`, `CoverTransition` na `AlbumRoute`); a chave inclui a tela de origem para capas iguais em abas diferentes não casarem. "Tocando agora" é uma folha (`ui/player/PlayerSheet.kt`) dirigida pelo dedo: arrastar para baixo fecha, puxar o mini player abre, e o voltar preditivo a encolhe. Listas que mudam usam `Modifier.animateItem()`; para itens que podem repetir (fila, playlist) use `stableKeys`.
+- A aba Baixar (downloader do Deezer) do app Kotlin antigo (removido em 2026-12-09) não existe no app.
 
 ## Contrato da API
 
-`server/src/api/routes.ts` e `mobile/src/api/` (`types.ts`, `musika.ts`) precisam andar juntos: uma mudança de endpoint ou de DTO altera os dois lados no mesmo PR, ou vira uma nova versão (`/api/v2`). Os DTOs do servidor são camelCase e planos (ex.: `artistName`, `albumTitle` dentro da faixa). `mobile/src/__tests__/contract.test.ts` (e o `ApiContractTest` do app antigo) usa exemplos do JSON real do servidor.
+`server/src/api/routes.ts` e `mobile/src/api/` (`types.ts`, `musika.ts`) precisam andar juntos: uma mudança de endpoint ou de DTO altera os dois lados no mesmo PR, ou vira uma nova versão (`/api/v2`). Os DTOs do servidor são camelCase e planos (ex.: `artistName`, `albumTitle` dentro da faixa). `mobile/src/__tests__/contract.test.ts` usa exemplos do JSON real do servidor.

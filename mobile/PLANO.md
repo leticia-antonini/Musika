@@ -5,8 +5,7 @@ Reescrita completa do app Android (`android/`, Kotlin + Compose) em React Native
 componentes reais do Jetpack Compose / Material 3) onde for possível, e o app recebe atualizações
 **OTA** com o código mais recente da `main`.
 
-O `android/` continua no repositório até a Leticia confirmar no celular que o app novo tem tudo o
-que o antigo tinha. Depois disso ele é apagado.
+O `android/` foi removido em 2026-12-09, a pedido da Leticia.
 
 ## Decisões
 
@@ -114,7 +113,8 @@ O projeto é `bec044d2-d54c-4f5f-bc28-b55dc612c419` (dono `lucassimaog6`) e o `E
 - [x] 9. Configurações, tema, atualizações (OTA + APK)
 - [x] 10. OTA na `main` (`ota.yml`) e APK do RN no `release.yml` (prebuild + assinatura)
 - [x] 11. README, CLAUDE.md, revisão final
-- [ ] 12. Leticia testa o APK (Actions → APK de teste) e confirma a paridade; depois, apagar `android/`
+- [x] 12. `android/` (app Kotlin) removido a pedido da Leticia em 2026-12-09
+- [ ] 13. Transições do Material 3 (container transform, forward/backward, top level, enter/exit)
 
 ## Limites conhecidos
 
