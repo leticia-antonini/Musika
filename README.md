@@ -1,10 +1,10 @@
 # Musika
 
-Servidor de músicas self-hosted com painel admin e app Android nativo.
+Servidor de músicas self-hosted com painel admin e app Android.
 
 - **Servidor** (`server/`, Bun + TypeScript): organiza as músicas em pastas, lê e edita metadados (tags gravadas no próprio arquivo), suporta várias contas e expõe uma API REST com streaming (HTTP Range). Integra a biblioteca deemix no próprio processo para adicionar downloads à biblioteca.
 - **Painel admin** (`/admin`): estatísticas, varredura da biblioteca, download de músicas, álbuns e artistas buscados por nome no Deezer, upload, criação de pastas, mover/renomear/apagar, edição de metadados e gestão de contas.
-- **App Android** (`android/`, Jetpack Compose): biblioteca por álbuns, artistas, músicas e pastas; busca enquanto digita; playlists e favoritos por conta; histórico e "mais tocadas"; mix aleatório; aba para solicitar e acompanhar downloads no servidor; reprodução em segundo plano com controles na notificação e na tela de bloqueio; fila editável; Material You.
+- **App Android** (`mobile/`, React Native + Expo, telas em Jetpack Compose pelo Expo UI): biblioteca por álbuns, artistas, músicas e pastas; busca enquanto digita; playlists e favoritos por conta; histórico e "mais tocadas"; mix aleatório; reprodução em segundo plano com controles na notificação e na tela de bloqueio; fila editável; letras sincronizadas; Material You; atualizações OTA a partir da `main`. O app antigo em Kotlin (`android/`) fica no repositório até o novo ser confirmado no celular.
 
 ## Deploy do servidor
 
@@ -66,17 +66,23 @@ bun run start
 Todo o CI roda só quando uma release é publicada. Para lançar uma versão, crie uma release no GitHub com uma tag semver (ex.: `v0.2.0`) em **Releases → Draft a new release**. O workflow `release.yml` então:
 
 - roda lint, typecheck e testes do servidor;
-- confere se o `versionName` do app bate com a tag (ex.: `0.2.0` para `v0.2.0`);
-- compila o APK de release, assinado com a chave fixa do projeto, e anexa `musika-v0.2.0.apk` à release;
+- confere se a `version` em `mobile/app.config.ts` bate com a tag (ex.: `0.9.0` para `v0.9.0`);
+- roda lint, typecheck e testes do app e compila o APK de release (`expo prebuild` + Gradle), assinado com a chave fixa do projeto, e anexa `musika-v0.2.0.apk` à release;
 - publica a imagem `ghcr.io/leticia-antonini/musika-server` com as tags `0.2.0`, `0.2` e `latest`.
 
-Nenhuma action roda em PRs ou em commits na `main`. Os testes do servidor rodam dentro do workflow de release, antes de publicar a imagem.
+Nenhuma action roda em PRs. Na `main`, só o `ota.yml` (veja "Atualizações OTA"), quando o commit mexe em `mobile/`. Os testes do servidor rodam dentro do workflow de release, antes de publicar a imagem.
 
-Para o APK compilar mais rápido, rode à mão **Actions → Aquecer cache do Gradle → Run workflow** (na `main`) depois de atualizar o Gradle, o AGP ou as dependências do app. O GitHub não deixa uma release usar o cache salvo por outra tag, só o da `main`, e é esse workflow que o salva lá. Ele nunca roda sozinho.
+Para testar o app antes de uma release, rode à mão **Actions → APK de teste → Run workflow**: ele compila o APK da branch escolhida, assinado com a chave das releases, e deixa como artefato do workflow por 14 dias. Rodado na `main`, também salva o cache do Gradle que as releases usam (o GitHub não deixa uma tag usar o cache de outra, só o da `main`). Rode de novo depois de atualizar o Expo ou dependências nativas.
+
+### Atualizações OTA
+
+O JavaScript do app é publicado no EAS Update (expo.dev, projeto `musika`, canal `production`) a cada push na `main` que mexa em `mobile/`. O app confere ao abrir, baixa em segundo plano e usa o código novo na próxima abertura; em **Configurações → Buscar atualizações** dá para baixar e reiniciar na hora. O workflow precisa do secret `EXPO_TOKEN` (token de acesso do expo.dev); o ID do projeto fica em `mobile/app.config.ts`.
+
+Um update OTA só chega a APKs com o mesmo `runtimeVersion`, que é o fingerprint do código nativo. Mudanças em dependências nativas, plugins ou no `app.config.ts` geram um fingerprint novo: esse código só chega pelo próximo APK (release). Subir só a versão não muda o fingerprint.
 
 ### Assinatura do APK
 
-O Android só instala uma versão nova por cima da antiga se as duas forem assinadas com a mesma chave e o `versionCode` for maior. Por isso toda release é assinada com uma keystore fixa guardada nos secrets do repositório, e o `versionCode` em `android/app/build.gradle.kts` sobe a cada release junto com o `versionName`.
+O Android só instala uma versão nova por cima da antiga se as duas forem assinadas com a mesma chave e o `versionCode` for maior. Por isso toda release é assinada com uma keystore fixa guardada nos secrets do repositório, e o `android.versionCode` em `mobile/app.config.ts` sobe a cada release junto com a `version`. O app em React Native usa o mesmo `applicationId` (`dev.musika.app`) e a mesma chave do app Kotlin, então instala por cima dele.
 
 Para criar a chave (uma vez só, com o `keytool` que vem com o JDK):
 
@@ -104,7 +110,7 @@ gh secret set ANDROID_KEY_ALIAS -R leticia-antonini/Musika -b musika
 gh secret set ANDROID_KEY_PASSWORD -R leticia-antonini/Musika        # a mesma senha
 ```
 
-Sem esses secrets o workflow de release falha antes de compilar. Para gerar um APK de release assinado na sua máquina, exporte `MUSIKA_KEYSTORE_FILE`, `MUSIKA_KEYSTORE_PASSWORD`, `MUSIKA_KEY_ALIAS` e `MUSIKA_KEY_PASSWORD` antes de `./gradlew assembleRelease`; sem elas a release local sai assinada com a chave de debug, só para teste.
+Sem esses secrets o workflow de release falha antes de compilar. Para gerar um APK de release assinado na sua máquina, exporte `MUSIKA_KEYSTORE_FILE`, `MUSIKA_KEYSTORE_PASSWORD`, `MUSIKA_KEY_ALIAS` e `MUSIKA_KEY_PASSWORD` antes de `npx expo prebuild -p android` e `./gradlew assembleRelease` (em `mobile/android`); sem elas a release local sai assinada com a chave de debug, só para teste.
 
 ## Letras
 
@@ -112,13 +118,13 @@ Coloque um arquivo `.lrc` com o mesmo nome da música na mesma pasta (ex.: `Band
 
 ## App Android
 
-Baixe o APK da [última release](https://github.com/leticia-antonini/Musika/releases/latest), ou abra `android/` no Android Studio e rode `./gradlew assembleDebug`. No primeiro acesso, informe o endereço do servidor (ex.: `192.168.0.10:4533`), usuário e senha. Contas novas são criadas pelo painel admin.
+Baixe o APK da [última release](https://github.com/leticia-antonini/Musika/releases/latest), ou rode `npm install` e `npx expo run:android` em `mobile/` (precisa do Android SDK). No primeiro acesso, informe o endereço do servidor (ex.: `192.168.0.10:4533`), usuário e senha. Contas novas são criadas pelo painel admin.
 
 ## Downloads Deezer
 
 O servidor usa a publicação ESM `@karlincoder/deemix` 3.13.3 (GPL-3.0-or-later) diretamente no processo Bun; não é necessário instalar um executável separado. Prefira configurar `MUSIKA_DEEMIX_EMAIL` e `MUSIKA_DEEMIX_PASSWORD` no ambiente do servidor; eles nunca são enviados ao app ou expostos pela API. Se a Deezer exigir reCAPTCHA, o login headless pode falhar; `MUSIKA_DEEMIX_RECAPTCHA_TOKEN` é uma opção temporária e o token expira. `MUSIKA_DEEMIX_ARL` continua como fallback. Trate todas essas credenciais como segredos. A publicação disponível é um build comunitário da biblioteca deemix, não o pacote oficial privado do workspace atual do upstream. Use o downloader somente para conteúdo que você tem autorização para obter e respeitando os termos aplicáveis.
 
-No painel (`/admin/downloads`) e na aba Baixar do app, busque pelo nome de uma música, álbum ou artista e escolha o resultado a baixar; baixar um artista traz a discografia inteira. A busca usa a API pública do Deezer (`GET /api/v1/downloads/search?q=&type=`, só para admins) e o download (`POST /api/v1/downloads` com `{ type, id, title, bitrate }`) exige as credenciais acima.
+No painel (`/admin/downloads`), busque pelo nome de uma música, álbum ou artista e escolha o resultado a baixar; baixar um artista traz a discografia inteira. A busca usa a API pública do Deezer (`GET /api/v1/downloads/search?q=&type=`, só para admins) e o download (`POST /api/v1/downloads` com `{ type, id, title, bitrate }`) exige as credenciais acima.
 
 ## API
 

@@ -91,7 +91,7 @@ da paleta. Fica para o fim (precisa de uma lib nativa de paleta) e não bloqueia
   typecheck, lint e testes do `mobile/` e depois `eas update --channel production`. É a única
   action na `main`, pedida explicitamente para o OTA.
 
-### O que precisa da Leticia (uma vez)
+### O que precisou da Leticia (feito em 2026-12-09)
 
 1. Criar uma conta em expo.dev e um projeto chamado `musika` (ou rodar `npx eas-cli init` em
    `mobile/`).
@@ -99,21 +99,22 @@ da paleta. Fica para o fim (precisa de uma lib nativa de paleta) e não bloqueia
    segredos).
 3. Criar um token de acesso no expo.dev e salvá-lo como secret `EXPO_TOKEN` no repositório.
 
-Sem esses três passos o app funciona normalmente, só não recebe OTA.
+O projeto é `bec044d2-d54c-4f5f-bc28-b55dc612c419` (dono `lucassimaog6`) e o `EXPO_TOKEN` está nos secrets.
 
 ## Etapas
 
 - [x] 1. Plano
-- [ ] 2. Projeto Expo, configuração, lint/typecheck/testes, ícones
-- [ ] 3. Camada de dados: cliente da API, tipos, contrato, sessão, preferências, cache de capas
-- [ ] 4. Login, navegação com abas, mini player e barra
-- [ ] 5. Player: fila, controles, tela de bloqueio, registro de plays
-- [ ] 6. Início, Biblioteca, Buscar
-- [ ] 7. Álbum, Artista, Pasta, Favoritas, Playlists, adicionar à playlist
-- [ ] 8. Tocando agora, fila e letra
-- [ ] 9. Configurações, tema, atualizações (OTA + APK)
-- [ ] 10. OTA na `main` (`ota.yml`) e APK do RN no `release.yml` (prebuild + assinatura)
-- [ ] 11. README, CLAUDE.md, revisão final
+- [x] 2. Projeto Expo, configuração, lint/typecheck/testes, ícones
+- [x] 3. Camada de dados: cliente da API, tipos, contrato, sessão, preferências, cache de capas
+- [x] 4. Login, navegação com abas, mini player e barra
+- [x] 5. Player: fila, controles, tela de bloqueio, registro de plays
+- [x] 6. Início, Biblioteca, Buscar
+- [x] 7. Álbum, Artista, Pasta, Favoritas, Playlists, adicionar à playlist
+- [x] 8. Tocando agora, fila e letra
+- [x] 9. Configurações, tema, atualizações (OTA + APK)
+- [x] 10. OTA na `main` (`ota.yml`) e APK do RN no `release.yml` (prebuild + assinatura)
+- [x] 11. README, CLAUDE.md, revisão final
+- [ ] 12. Leticia testa o APK (Actions → APK de teste) e confirma a paridade; depois, apagar `android/`
 
 ## Limites conhecidos
 

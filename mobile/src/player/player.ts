@@ -104,8 +104,15 @@ function onTrackChanged(currentIndex: number) {
   announce(track);
 }
 
+let lastAnnounced: { id: number; at: number } | null = null;
+
 /** Registra o play (Mais tocadas / Tocadas recentemente) e atualiza a notificação. */
 function announce(track: Track) {
+  // `play()` anuncia na hora e o player nativo ainda emite "trackChanged" ao pular para a faixa
+  // inicial: a mesma faixa em menos de 3 s conta uma vez só.
+  const now = Date.now();
+  if (lastAnnounced && lastAnnounced.id === track.id && now - lastAnnounced.at < 3000) return;
+  lastAnnounced = { id: track.id, at: now };
   currentApi()
     ?.recordPlay(track.id)
     .catch(() => {});

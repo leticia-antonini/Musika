@@ -4,8 +4,8 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
  * Projeto do EAS Update (expo.dev). Sem ele o app funciona, só não recebe atualizações OTA.
  * Não são segredos: o token de publicação fica no secret EXPO_TOKEN do GitHub.
  */
-const EAS_PROJECT_ID = process.env.EAS_PROJECT_ID ?? "";
-const EAS_OWNER = process.env.EAS_OWNER ?? "";
+const EAS_PROJECT_ID = process.env.EAS_PROJECT_ID ?? "bec044d2-d54c-4f5f-bc28-b55dc612c419";
+const EAS_OWNER = process.env.EAS_OWNER ?? "lucassimaog6";
 
 /** Canal do EAS Update que o APK de release acompanha; o ota.yml publica nele a cada push na main. */
 export const UPDATE_CHANNEL = "production";

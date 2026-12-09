@@ -1,0 +1,57 @@
+name: OTA
+
+# Publica o JavaScript do app (mobile/) como update OTA no EAS Update, canal "production", a cada
+# push na main que mexa em mobile/. O APK instalado baixa o update ao abrir e aplica na próxima
+# abertura (ou na hora, por Configurações > Buscar atualizações).
+# Um update só chega a APKs com o mesmo runtimeVersion (fingerprint do código nativo): se o push
+# mudar dependências nativas, o update espera a próxima release com APK novo.
+# Precisa do secret EXPO_TOKEN e do ID do projeto do Expo em mobile/app.config.ts; sem eles, o
+# workflow só roda as checagens. Veja "Atualizações OTA" no README.
+on:
+  push:
+    branches: [main]
+    paths: ["mobile/**", ".github/workflows/ota.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: ota
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test -- --ci
+      - name: Conferir configuração do EAS
+        id: eas
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          project=$(npx expo config --json --type public | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const c=JSON.parse(s);process.stdout.write(c.extra?.eas?.projectId??"")})')
+          if [ -z "$project" ] || [ -z "$EXPO_TOKEN" ]; then
+            echo "::warning::Update OTA não publicado: falta o ID do projeto do Expo em mobile/app.config.ts ou o secret EXPO_TOKEN."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publicar update
+        if: steps.eas.outputs.publish == 'true'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          npx --yes eas-cli@latest update --channel production --platform android \
+            --environment production --non-interactive \
+            --message "$(printf '%s' "${MESSAGE:-$GITHUB_SHA}" | head -n 1 | cut -c1-200)"
