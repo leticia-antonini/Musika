@@ -8,7 +8,7 @@ import { plural } from "@/lib/format";
 import { play } from "@/player/player";
 import { useApi } from "@/state/session";
 import { AlbumCard } from "@/ui/AlbumCard";
-import { Cover, LoadingBlock, MessageBlock, ScreenHeader, SectionTitle } from "@/ui/components";
+import { ARTIST_SHAPE, Cover, LoadingBlock, MessageBlock, ScreenHeader, SectionTitle } from "@/ui/components";
 import { Icons } from "@/ui/icons";
 import { useNav } from "@/ui/nav";
 import { Screen, useListPadding } from "@/ui/Screen";
@@ -56,7 +56,7 @@ function Results({ result }: { result: SearchResult }) {
       {result.artists.map((a) => (
         <ListItem key={`a${a.id}`} colors={{ containerColor: "transparent" }} modifiers={[clickable(() => nav.artist(a.id))]}>
           <ListItem.LeadingContent>
-            <Cover coverId={a.coverId} size={52} radius={26} placeholderIcon="person" />
+            <Cover coverId={a.coverId} size={52} shape={ARTIST_SHAPE} placeholderIcon="person" />
           </ListItem.LeadingContent>
           <ListItem.HeadlineContent>
             <Text maxLines={1} overflow="ellipsis">

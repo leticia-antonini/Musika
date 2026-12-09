@@ -8,7 +8,7 @@ import {
   FilledIconButton,
   Icon,
   IconButton,
-  LinearProgressIndicator,
+  LinearWavyProgressIndicator,
   Row,
   Text,
   useMaterialColors,
@@ -37,15 +37,18 @@ import { miniCoverStore } from "@/ui/motion";
 function MiniProgress() {
   const position = usePosition();
   const duration = usePlayer((s) => s.duration);
+  const playing = usePlayer((s) => s.playing);
   const colors = useMaterialColors();
+  // Material 3 Expressive: barra ondulada enquanto toca (conteúdo ao vivo), reta quando pausa.
   return (
-    <LinearProgressIndicator
+    <LinearWavyProgressIndicator
       progress={duration > 0 ? Math.min(position / duration, 1) : 0}
+      amplitude={playing ? 1 : 0}
+      wavelength={20}
       color={colors.primary}
       trackColor={colors.surfaceContainerHighest}
-      drawStopIndicator={{ stopSize: 0 }}
-      gapSize={0}
-      modifiers={[fillMaxWidth(), height(3)]}
+      stopSize={0}
+      modifiers={[fillMaxWidth(), height(10), padding(12, 0, 12, 4)]}
     />
   );
 }

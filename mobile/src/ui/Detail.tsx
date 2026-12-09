@@ -25,7 +25,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Track } from "@/api/types";
 import { play } from "@/player/player";
 import { useChromeHeight } from "@/ui/chrome";
-import { BackBar, Cover } from "@/ui/components";
+import { ARTIST_SHAPE, BackBar, Cover } from "@/ui/components";
 import { Icons } from "@/ui/icons";
 import { useNav } from "@/ui/nav";
 import { flyBackToCard, headerKey, headerReady, lastHeaderRect, takeOrigin, useHiddenByFlight } from "@/ui/sharedCover";
@@ -106,7 +106,8 @@ export function CollectionHeader({
         <Cover
           coverId={coverId}
           size={coverSize}
-          radius={round ? coverSize / 2 : 28}
+          radius={28}
+          shape={round ? ARTIST_SHAPE : undefined}
           placeholderIcon={round ? "person" : "album"}
           hidden={hidden}
         />

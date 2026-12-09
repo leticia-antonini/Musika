@@ -21,7 +21,7 @@ import { useLoadable } from "@/lib/useLoadable";
 import { play } from "@/player/player";
 import { useApi } from "@/state/session";
 import { AlbumCard } from "@/ui/AlbumCard";
-import { Cover, LoadState, MessageBlock, ScreenHeader } from "@/ui/components";
+import { ARTIST_SHAPE, Cover, LoadState, MessageBlock, ScreenHeader } from "@/ui/components";
 import { FilterField } from "@/ui/FilterField";
 import { FolderContent } from "@/ui/FolderContent";
 import { Icons } from "@/ui/icons";
@@ -89,7 +89,7 @@ function ArtistsList({ artists }: { artists: Artist[] }) {
         {({ item }) => (
           <ListItem colors={{ containerColor: "transparent" }} modifiers={[clickable(() => nav.artist(item.id))]}>
             <ListItem.LeadingContent>
-              <Cover coverId={item.coverId} size={52} radius={26} placeholderIcon="person" />
+              <Cover coverId={item.coverId} size={52} shape={ARTIST_SHAPE} placeholderIcon="person" />
             </ListItem.LeadingContent>
             <ListItem.HeadlineContent>
               <Text maxLines={1} overflow="ellipsis">

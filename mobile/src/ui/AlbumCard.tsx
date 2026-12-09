@@ -2,7 +2,7 @@ import { Box, Column, Text, useMaterialColors } from "@expo/ui/jetpack-compose";
 import { clickable, onGloballyPositioned, padding, width } from "@expo/ui/jetpack-compose/modifiers";
 import { memo, useState } from "react";
 
-import { Cover } from "@/ui/components";
+import { ARTIST_SHAPE, Cover } from "@/ui/components";
 import type { Rect } from "@/ui/motion";
 import { cardKey, flyToHeader, useHiddenByFlight } from "@/ui/sharedCover";
 
@@ -38,7 +38,8 @@ export const AlbumCard = memo(function AlbumCard({ title, subtitle, coverId, siz
       done = true;
       pendingClick = null;
       setMeasuringFor(null);
-      if (rect) flyToHeader(coverId, rect, !!round);
+      // A cópia que voa é um quadrado arredondado: artistas (forma "cookie") só abrem com fade.
+      if (rect && !round) flyToHeader(coverId, rect, false);
       onPress();
     };
     pendingClick = { key, go };
@@ -62,7 +63,8 @@ export const AlbumCard = memo(function AlbumCard({ title, subtitle, coverId, siz
         <Cover
           coverId={coverId}
           size={size}
-          radius={round ? size / 2 : 20}
+          radius={20}
+          shape={round ? ARTIST_SHAPE : undefined}
           placeholderIcon={round ? "person" : "album"}
           hidden={hidden}
         />

@@ -47,6 +47,12 @@ type CoverProps = {
   hidden?: boolean;
 };
 
+/**
+ * Forma dos artistas (Material 3 Expressive: cada tipo de coisa tem sempre a mesma forma da
+ * biblioteca de formas; álbuns e playlists ficam quadrados arredondados).
+ */
+export const ARTIST_SHAPE = Shapes.Material.Cookie9Sided;
+
 /** Capa baixada com o token; até chegar (ou sem capa), um quadrado com uma nota musical. */
 export function Cover({ coverId, size: s, radius = 8, shape, placeholderIcon = "musicNote", hidden }: CoverProps) {
   const uri = useCover(coverId);

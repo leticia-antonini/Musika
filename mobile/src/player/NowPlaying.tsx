@@ -4,7 +4,9 @@ import {
   FilledTonalIconButton,
   Icon,
   IconButton,
+  IconToggleButton,
   Row,
+  Shape,
   Slider,
   Spacer,
   Text,
@@ -91,6 +93,8 @@ function SeekBar({ info }: { info: string | null }) {
   );
 }
 
+const PLAYING_CORNERS = { topStart: 28, topEnd: 28, bottomStart: 28, bottomEnd: 28 };
+
 function Controls() {
   const playing = usePlayer((s) => s.playing);
   const shuffle = usePlayer((s) => s.shuffle);
@@ -104,13 +108,18 @@ function Controls() {
       horizontalArrangement="spaceEvenly"
       modifiers={[fillMaxWidth(), padding(12, 8, 12, 8)]}
     >
-      <IconButton onClick={toggleShuffle}>
+      <IconToggleButton checked={shuffle} onCheckedChange={toggleShuffle}>
         <Icon source={Icons.shuffle} size={24} tint={shuffle ? on : off} contentDescription="Aleatório" />
-      </IconButton>
+      </IconToggleButton>
       <FilledTonalIconButton onClick={previous} modifiers={[size(64, 64)]}>
         <Icon source={Icons.skipPreviousFill} size={32} contentDescription="Anterior" />
       </FilledTonalIconButton>
-      <FilledIconButton onClick={togglePlay} modifiers={[size(88, 88)]}>
+      {/* Expressive: o botão muda de forma (círculo pausado, quadrado arredondado tocando). */}
+      <FilledIconButton
+        onClick={togglePlay}
+        shape={playing ? Shape.RoundedCorner({ cornerRadii: PLAYING_CORNERS }) : Shape.Circle({})}
+        modifiers={[size(88, 88)]}
+      >
         <Icon
           source={playing ? Icons.pauseFill : Icons.playArrowFill}
           size={44}
@@ -120,14 +129,14 @@ function Controls() {
       <FilledTonalIconButton onClick={next} modifiers={[size(64, 64)]}>
         <Icon source={Icons.skipNextFill} size={32} contentDescription="Próxima" />
       </FilledTonalIconButton>
-      <IconButton onClick={cycleRepeat}>
+      <IconToggleButton checked={repeat !== "off"} onCheckedChange={cycleRepeat}>
         <Icon
           source={repeat === "one" ? Icons.repeatOne : Icons.repeat}
           size={24}
           tint={repeat === "off" ? off : on}
           contentDescription={repeat === "off" ? "Repetir" : repeat === "all" ? "Repetir a fila" : "Repetir a música"}
         />
-      </IconButton>
+      </IconToggleButton>
     </Row>
   );
 }

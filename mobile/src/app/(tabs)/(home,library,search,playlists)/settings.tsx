@@ -1,16 +1,16 @@
 import {
   Card,
   Column,
-  HorizontalDivider,
   isDynamicColorAvailable,
   ListItem,
   SegmentedButton,
   SingleChoiceSegmentedButtonRow,
+  Spacer,
   Switch,
   Text,
   useMaterialColors,
 } from "@expo/ui/jetpack-compose";
-import { clickable, fillMaxWidth, padding } from "@expo/ui/jetpack-compose/modifiers";
+import { clickable, fillMaxWidth, height, padding } from "@expo/ui/jetpack-compose/modifiers";
 import type { ReactNode } from "react";
 
 import {
@@ -155,7 +155,7 @@ export default function SettingsScreen() {
             </Text>
           </ListItem.SupportingContent>
         </ListItem>
-        <HorizontalDivider />
+        <Spacer modifiers={[height(8)]} />
         <ListItem colors={{ containerColor: "transparent" }} modifiers={[clickable(() => void logout())]}>
           <ListItem.LeadingContent>
             <AppIcon name="logout" />
