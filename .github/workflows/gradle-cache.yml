@@ -25,4 +25,4 @@ jobs:
           # Substitui o cache antigo da main em vez de manter o primeiro que foi salvo.
           cache-overwrite-existing: true
       # Mesmas tarefas da release; sem os secrets, o APK sai assinado com a chave de debug e é descartado.
-      - run: ./gradlew testReleaseUnitTest assembleRelease
+      - run: ./gradlew testDebugUnitTest assembleRelease

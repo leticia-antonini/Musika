@@ -66,9 +66,8 @@ jobs:
           fi
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/musika-release.jks"
           echo "MUSIKA_KEYSTORE_FILE=$RUNNER_TEMP/musika-release.jks" >> "$GITHUB_ENV"
-      # Os testes rodam na variante release (sem R8; o código ofuscado só entra no APK) para
-      # reaproveitar a compilação do assembleRelease em vez de compilar também a variante debug.
-      - run: ./gradlew testReleaseUnitTest assembleRelease
+      # No AGP 9 os testes JVM só existem para a variante debug (não há testReleaseUnitTest).
+      - run: ./gradlew testDebugUnitTest assembleRelease
         env:
           MUSIKA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           MUSIKA_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
