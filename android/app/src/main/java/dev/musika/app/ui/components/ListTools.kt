@@ -60,6 +60,21 @@ private val DIACRITICS = "\\p{Mn}+".toRegex()
 /** Texto em minúsculas e sem acentos, para a busca ignorar "é"/"e" e maiúsculas. */
 private fun String.searchKey(): String = Normalizer.normalize(this, Normalizer.Form.NFD).replace(DIACRITICS, "").lowercase()
 
+/**
+ * Chaves estáveis para listas que podem repetir o mesmo item (fila, playlist): o id seguido
+ * de quantas vezes ele já apareceu. Mover ou remover um item mantém a chave dos outros, o
+ * que deixa o `animateItem()` animar a mudança.
+ */
+fun <T> stableKeys(items: List<T>, id: (T) -> Any): List<String> {
+    val seen = HashMap<Any, Int>()
+    return items.map { item ->
+        val key = id(item)
+        val n = (seen[key] ?: 0) + 1
+        seen[key] = n
+        "$key#$n"
+    }
+}
+
 /** Filtra [items] pelos textos que [fields] devolve; consulta vazia devolve a lista inteira. */
 fun <T> List<T>.filterByQuery(query: String, fields: (T) -> List<String?>): List<T> {
     val q = query.trim().searchKey()

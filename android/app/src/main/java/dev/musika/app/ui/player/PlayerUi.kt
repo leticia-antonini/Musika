@@ -1,6 +1,23 @@
 package dev.musika.app.ui.player
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +83,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -74,45 +92,59 @@ import coil3.compose.AsyncImage
 import dev.musika.app.playback.PlayerConnection
 import dev.musika.app.playback.PlayerUiState
 import dev.musika.app.ui.LocalAppActions
+import dev.musika.app.ui.components.stableKeys
 import kotlinx.coroutines.launch
 
-/** Barra compacta acima da navegação inferior. Toque abre a tela "Tocando agora". */
+/**
+ * Barra compacta acima da navegação inferior. Tocar abre a tela "Tocando agora"; arrastar para
+ * cima puxa a tela junto com o dedo. Entra e sai encolhendo quando a fila começa ou acaba.
+ */
 @Composable
-fun MiniPlayer(onExpand: () -> Unit, modifier: Modifier = Modifier) {
+fun MiniPlayer(sheet: PlayerSheetState, modifier: Modifier = Modifier) {
     val player = LocalAppActions.current.player
     val state by player.state.collectAsStateWithLifecycle()
+    AnimatedVisibility(
+        visible = state.hasMedia,
+        enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+        exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+        modifier = modifier,
+    ) {
+        MiniPlayerContent(state, player, sheet)
+    }
+}
+
+@Composable
+private fun MiniPlayerContent(state: PlayerUiState, player: PlayerConnection, sheet: PlayerSheetState) {
     // Lida só dentro do lambda de progresso (fase de desenho): a posição não recompõe o MiniPlayer.
     val position = player.position.collectAsStateWithLifecycle()
-    if (!state.hasMedia) return
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = MaterialTheme.shapes.extraLarge,
         shadowElevation = 2.dp,
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 6.dp)
             .clip(MaterialTheme.shapes.extraLarge)
-            .clickable(onClick = onExpand),
+            .draggable(
+                state = rememberDraggableState { delta -> sheet.dragBy(delta) },
+                orientation = Orientation.Vertical,
+                onDragStopped = { velocity -> sheet.settle(velocity) },
+            )
+            .clickable { sheet.open() },
     ) {
         Column {
             Row(Modifier.padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Artwork(state, Modifier.size(48.dp), MaterialTheme.shapes.large)
                 Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(state.current?.title?.toString().orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        state.current?.artist?.toString().orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                TrackTitle(
+                    title = state.current?.title?.toString().orEmpty(),
+                    subtitle = state.current?.artist?.toString().orEmpty(),
+                    titleStyle = MaterialTheme.typography.bodyLarge,
+                    subtitleStyle = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f),
+                )
                 FilledTonalIconButton(onClick = player::togglePlay, shapes = IconButtonDefaults.shapes()) {
-                    Icon(
-                        if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (state.isPlaying) "Pausar" else "Tocar",
-                    )
+                    PlayPauseIcon(state.isPlaying)
                 }
                 IconButton(onClick = { player.next() }, shapes = IconButtonDefaults.shapes()) {
                     Icon(Icons.Default.SkipNext, contentDescription = "Próxima")
@@ -126,6 +158,61 @@ fun MiniPlayer(onExpand: () -> Unit, modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
             )
         }
+    }
+}
+
+/**
+ * Título e subtítulo da faixa. Ao trocar de faixa, o texto novo entra deslizando na direção
+ * da troca, em vez de só ser substituído.
+ */
+@Composable
+private fun TrackTitle(
+    title: String,
+    subtitle: String,
+    titleStyle: TextStyle,
+    subtitleStyle: TextStyle,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedContent(
+        targetState = title to subtitle,
+        transitionSpec = {
+            (slideInVertically { it / 2 } + fadeIn(tween(220, delayMillis = 60)))
+                .togetherWith(slideOutVertically { -it / 2 } + fadeOut(tween(90)))
+                .using(SizeTransform(clip = false))
+        },
+        contentAlignment = Alignment.CenterStart,
+        label = "trackTitle",
+        modifier = modifier,
+    ) { (t, sub) ->
+        Column {
+            Text(t, style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                sub,
+                style = subtitleStyle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Ícone de tocar/pausar que gira e cruza ao trocar. */
+@Composable
+private fun PlayPauseIcon(isPlaying: Boolean, modifier: Modifier = Modifier) {
+    AnimatedContent(
+        targetState = isPlaying,
+        transitionSpec = {
+            (fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.6f))
+                .togetherWith(fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.6f))
+        },
+        label = "playPause",
+    ) { playing ->
+        Icon(
+            if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+            contentDescription = if (playing) "Pausar" else "Tocar",
+            modifier = modifier,
+        )
     }
 }
 
@@ -196,6 +283,14 @@ fun NowPlayingScreen(onClose: () -> Unit) {
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // Alça: indica que a tela pode ser arrastada para baixo para fechar.
+            Box(
+                Modifier
+                    .padding(top = 8.dp)
+                    .size(width = 32.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
+            )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose, shapes = IconButtonDefaults.shapes()) {
                     Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Fechar")
@@ -217,38 +312,43 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                 }
             }
             val trackId = state.currentTrackId
-            if (showLyrics && trackId != null) {
-                LyricsView(
-                    trackId = trackId,
-                    position = { position.value },
-                    onSeek = player::seekTo,
-                    modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp),
-                )
-            } else {
-                Spacer(Modifier.weight(1f))
-                Artwork(
-                    state,
-                    Modifier.fillMaxWidth().widthIn(max = 420.dp).aspectRatio(1f),
-                    RoundedCornerShape(32.dp),
-                )
-                Spacer(Modifier.weight(1f))
+            // Capa ⇄ letra com fade e leve mudança de escala, em vez de trocar de uma vez.
+            AnimatedContent(
+                targetState = showLyrics && trackId != null,
+                transitionSpec = {
+                    (fadeIn(tween(220, delayMillis = 90)) + scaleIn(tween(220, delayMillis = 90), initialScale = 0.92f))
+                        .togetherWith(fadeOut(tween(90)))
+                },
+                contentAlignment = Alignment.Center,
+                label = "lyricsOrArtwork",
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) { lyrics ->
+                if (lyrics && trackId != null) {
+                    LyricsView(
+                        trackId = trackId,
+                        position = { position.value },
+                        onSeek = player::seekTo,
+                        modifier = Modifier.fillMaxSize().padding(vertical = 8.dp),
+                    )
+                } else {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Artwork(
+                            state,
+                            Modifier.fillMaxWidth().widthIn(max = 420.dp).aspectRatio(1f),
+                            RoundedCornerShape(32.dp),
+                        )
+                    }
+                }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        state.current?.title?.toString().orEmpty(),
-                        style = MaterialTheme.typography.headlineSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        listOfNotNull(state.current?.artist, state.current?.albumTitle).joinToString(" · "),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                TrackTitle(
+                    title = state.current?.title?.toString().orEmpty(),
+                    subtitle = listOfNotNull(state.current?.artist, state.current?.albumTitle).joinToString(" · "),
+                    titleStyle = MaterialTheme.typography.headlineSmall,
+                    subtitleStyle = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f),
+                )
                 val id = state.currentTrackId
                 if (id != null) {
                     val fav = id in favorites
@@ -317,11 +417,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                                     .size(IconButtonDefaults.largeContainerSize(IconButtonDefaults.IconButtonWidthOption.Wide))
                                     .animateWidth(source),
                             ) {
-                                Icon(
-                                    if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                    contentDescription = if (state.isPlaying) "Pausar" else "Tocar",
-                                    modifier = Modifier.size(IconButtonDefaults.largeIconSize),
-                                )
+                                PlayPauseIcon(state.isPlaying, Modifier.size(IconButtonDefaults.largeIconSize))
                             }
                         },
                         menuContent = {},
@@ -367,7 +463,10 @@ fun NowPlayingScreen(onClose: () -> Unit) {
             Text("Fila", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp))
             val listState = rememberLazyListState(initialFirstVisibleItemIndex = state.queueIndex.coerceAtLeast(0))
             LazyColumn(state = listState) {
-                itemsIndexed(state.queue, key = { i, e -> "$i-${e.trackId}" }) { i, entry ->
+                // Chave estável por faixa (com contagem para repetidas): remover ou pular anima
+                // os itens para o lugar novo, em vez de redesenhar a lista toda.
+                val keys = stableKeys(state.queue) { it.trackId }
+                itemsIndexed(state.queue, key = { i, _ -> keys[i] }) { i, entry ->
                     val current = i == state.queueIndex
                     ListItem(
                         supportingContent = { Text(entry.artist, maxLines = 1) },
@@ -383,7 +482,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                                 }
                             }
                         },
-                        modifier = Modifier.clickable { player.skipToQueueItem(i) },
+                        modifier = Modifier.animateItem().clickable { player.skipToQueueItem(i) },
                     ) { Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }

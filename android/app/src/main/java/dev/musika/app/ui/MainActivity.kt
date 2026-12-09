@@ -6,14 +6,12 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -40,7 +38,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -51,6 +48,9 @@ import androidx.navigation3.ui.NavDisplay
 import dev.musika.app.data.SessionState
 import dev.musika.app.musika
 import dev.musika.app.playback.PlayerConnection
+import dev.musika.app.ui.components.CoverTransition
+import dev.musika.app.ui.components.LocalSharedTransitionScope
+import dev.musika.app.ui.components.NavTransitions
 import dev.musika.app.ui.detail.AlbumScreen
 import dev.musika.app.ui.detail.ArtistScreen
 import dev.musika.app.ui.detail.FavoritesScreen
@@ -65,6 +65,8 @@ import dev.musika.app.ui.navigation.rememberNavigationState
 import dev.musika.app.ui.navigation.toEntries
 import dev.musika.app.ui.player.MiniPlayer
 import dev.musika.app.ui.player.NowPlayingScreen
+import dev.musika.app.ui.player.PlayerSheet
+import dev.musika.app.ui.player.rememberPlayerSheetState
 import dev.musika.app.ui.playlists.AddToPlaylistDialog
 import dev.musika.app.ui.playlists.PlaylistScreen
 import dev.musika.app.ui.playlists.PlaylistsScreen
@@ -83,7 +85,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object DownloadsRoute : NavKey
 @Serializable data object FavoritesRoute : NavKey
 @Serializable data object SettingsRoute : NavKey
-@Serializable data class AlbumRoute(val id: Long) : NavKey
+@Serializable data class AlbumRoute(val id: Long, val cover: CoverTransition? = null) : NavKey
 @Serializable data class ArtistRoute(val id: Long) : NavKey
 @Serializable data class FolderRoute(val path: String) : NavKey
 @Serializable data class PlaylistRoute(val id: Long) : NavKey
@@ -151,6 +153,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    @OptIn(ExperimentalSharedTransitionApi::class)
     @Composable
     private fun MainApp(username: String, isAdmin: Boolean) {
         val navigationState = rememberNavigationState(startRoute = HomeRoute, topLevelRoutes = TOP_LEVEL_ROUTES)
@@ -158,7 +161,7 @@ class MainActivity : ComponentActivity() {
         val snackbar = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
         var addToPlaylist by remember { mutableStateOf<List<Long>?>(null) }
-        var nowPlaying by rememberSaveable { mutableStateOf(false) }
+        val playerSheet = rememberPlayerSheetState()
 
         val actions = remember {
             AppActions(
@@ -177,7 +180,7 @@ class MainActivity : ComponentActivity() {
                     snackbarHost = { SnackbarHost(snackbar) },
                     bottomBar = {
                         Column {
-                            MiniPlayer(onExpand = { nowPlaying = true })
+                            MiniPlayer(playerSheet)
                             BottomBar(navigationState, nav, isAdmin)
                         }
                     },
@@ -187,7 +190,7 @@ class MainActivity : ComponentActivity() {
                         entry<HomeRoute> {
                             HomeScreen(
                                 username = username,
-                                onAlbum = { nav.navigate(AlbumRoute(it)) },
+                                onAlbum = { id, cover -> nav.navigate(AlbumRoute(id, cover)) },
                                 onFavorites = { nav.navigate(FavoritesRoute) },
                                 onSettings = { nav.navigate(SettingsRoute) },
                                 contentPadding = content,
@@ -195,7 +198,7 @@ class MainActivity : ComponentActivity() {
                         }
                         entry<LibraryRoute> {
                             LibraryScreen(
-                                onAlbum = { nav.navigate(AlbumRoute(it)) },
+                                onAlbum = { id, cover -> nav.navigate(AlbumRoute(id, cover)) },
                                 onArtist = { nav.navigate(ArtistRoute(it)) },
                                 onFolder = { nav.navigate(FolderRoute(it)) },
                                 contentPadding = content,
@@ -203,7 +206,7 @@ class MainActivity : ComponentActivity() {
                         }
                         entry<SearchRoute> {
                             SearchScreen(
-                                onAlbum = { nav.navigate(AlbumRoute(it)) },
+                                onAlbum = { id, cover -> nav.navigate(AlbumRoute(id, cover)) },
                                 onArtist = { nav.navigate(ArtistRoute(it)) },
                                 contentPadding = content,
                             )
@@ -223,6 +226,7 @@ class MainActivity : ComponentActivity() {
                         entry<AlbumRoute> { key ->
                             AlbumScreen(
                                 id = key.id,
+                                cover = key.cover,
                                 onBack = nav::goBack,
                                 onArtist = { nav.navigate(ArtistRoute(it)) },
                                 contentPadding = content,
@@ -232,7 +236,7 @@ class MainActivity : ComponentActivity() {
                             ArtistScreen(
                                 id = key.id,
                                 onBack = nav::goBack,
-                                onAlbum = { nav.navigate(AlbumRoute(it)) },
+                                onAlbum = { id, cover -> nav.navigate(AlbumRoute(id, cover)) },
                                 contentPadding = content,
                             )
                         }
@@ -248,19 +252,26 @@ class MainActivity : ComponentActivity() {
                             PlaylistScreen(id = key.id, onBack = nav::goBack, contentPadding = content)
                         }
                     }
-                    NavDisplay(
-                        entries = navigationState.toEntries(entryProvider),
-                        onBack = nav::goBack,
-                    )
+                    // SharedTransitionLayout: a capa do álbum "voa" da lista para o cabeçalho.
+                    SharedTransitionLayout {
+                        CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+                            NavDisplay(
+                                entries = navigationState.toEntries(entryProvider),
+                                onBack = nav::goBack,
+                                transitionSpec = {
+                                    if (navigationState.lastWasTabSwitch) NavTransitions.tabSwitch() else NavTransitions.push()
+                                },
+                                popTransitionSpec = {
+                                    if (navigationState.lastWasTabSwitch) NavTransitions.tabSwitch() else NavTransitions.pop()
+                                },
+                                predictivePopTransitionSpec = { NavTransitions.predictivePop() },
+                            )
+                        }
+                    }
                 }
 
-                AnimatedVisibility(
-                    visible = nowPlaying,
-                    enter = slideInVertically { it },
-                    exit = slideOutVertically { it },
-                ) {
-                    BackHandler { nowPlaying = false }
-                    NowPlayingScreen(onClose = { nowPlaying = false })
+                PlayerSheet(playerSheet) {
+                    NowPlayingScreen(onClose = { playerSheet.close() })
                 }
             }
 
