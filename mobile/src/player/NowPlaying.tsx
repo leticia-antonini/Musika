@@ -11,7 +11,7 @@ import {
   useMaterialColors,
 } from "@expo/ui/jetpack-compose";
 import { clickable, fillMaxWidth, height, padding, size, weight } from "@expo/ui/jetpack-compose/modifiers";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BackHandler, Image, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -51,6 +51,9 @@ function SeekBar({ info }: { info: string | null }) {
   const duration = usePlayer((s) => s.duration);
   const colors = useMaterialColors();
   const [dragging, setDragging] = useState<number | null>(null);
+  // Num toque, o Compose chama onValueChange e onValueChangeFinished seguidos, antes de o React
+  // re-renderizar: o valor vai por uma ref, não pelo estado (que ainda estaria velho).
+  const pending = useRef<number | null>(null);
   const shown = dragging ?? position;
   return (
     <Column modifiers={[fillMaxWidth(), padding(24, 0, 24, 0)]}>
@@ -58,9 +61,13 @@ function SeekBar({ info }: { info: string | null }) {
         value={duration > 0 ? Math.min(shown, duration) : 0}
         min={0}
         max={Math.max(duration, 1)}
-        onValueChange={setDragging}
+        onValueChange={(v) => {
+          pending.current = v;
+          setDragging(v);
+        }}
         onValueChangeFinished={() => {
-          if (dragging !== null) seekTo(dragging);
+          if (pending.current !== null) seekTo(pending.current);
+          pending.current = null;
           setDragging(null);
         }}
         modifiers={[fillMaxWidth()]}
