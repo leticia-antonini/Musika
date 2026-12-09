@@ -60,5 +60,4 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     "./plugins/withReleaseSigning",
   ],
-  experiments: { typedRoutes: true },
 });
