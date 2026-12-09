@@ -17,6 +17,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.runtime.serialization.NavKeySerializer
 import androidx.savedstate.compose.serialization.serializers.MutableStateSerializer
+import dev.musika.app.ui.components.rememberOpaqueScreenNavEntryDecorator
 
 /**
  * Estado da navegação: uma pilha por aba da barra inferior e a aba atual. Sobrevive a
@@ -65,7 +66,7 @@ class NavigationState(
 @Composable
 fun NavigationState.toEntries(entryProvider: (NavKey) -> NavEntry<NavKey>): SnapshotStateList<NavEntry<NavKey>> {
     val decoratedEntries = backStacks.mapValues { (_, stack) ->
-        val decorators = listOf(rememberSaveableStateHolderNavEntryDecorator<NavKey>())
+        val decorators = listOf(rememberSaveableStateHolderNavEntryDecorator<NavKey>(), rememberOpaqueScreenNavEntryDecorator())
         rememberDecoratedNavEntries(backStack = stack, entryDecorators = decorators, entryProvider = entryProvider)
     }
     return stacksInUse.flatMap { decoratedEntries[it] ?: emptyList() }.toMutableStateList()

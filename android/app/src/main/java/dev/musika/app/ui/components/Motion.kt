@@ -18,12 +18,23 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateDp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import kotlinx.serialization.Serializable
 
@@ -103,4 +114,28 @@ object NavTransitions {
     fun tabSwitch(): ContentTransform =
         (fadeIn(tween(220, delayMillis = 90)) + scaleIn(tween(220, delayMillis = 90), initialScale = 0.94f))
             .togetherWith(fadeOut(tween(90)))
+}
+
+/**
+ * Dá a cada tela do NavDisplay um fundo opaco. As telas desenham direto sobre o fundo do
+ * Scaffold, então sem isto, durante uma transição (sobretudo o voltar preditivo, em que a tela
+ * de baixo já aparece inteira), as duas se misturavam. A tela que sai ganha cantos
+ * arredondados que acompanham a animação, para encolher como um cartão.
+ */
+@Composable
+fun <T : Any> rememberOpaqueScreenNavEntryDecorator(): NavEntryDecorator<T> = remember {
+    NavEntryDecorator<T> { entry ->
+        val transition = LocalNavAnimatedContentScope.current.transition
+        val corner by transition.animateDp(label = "screenCorner") { state ->
+            if (state == EnterExitState.PostExit) 28.dp else 0.dp
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(corner))
+                .background(MaterialTheme.colorScheme.background),
+        ) {
+            entry.Content()
+        }
+    }
 }
