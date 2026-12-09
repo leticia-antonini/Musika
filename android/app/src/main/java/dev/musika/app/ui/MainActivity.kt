@@ -9,6 +9,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.background
@@ -44,8 +55,6 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ShortNavigationBar
-import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -397,6 +406,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Barra de abas desenhada à mão: uma linha com uma célula de peso igual por aba. O
+     * ShortNavigationBar do Material 3 mostrava só o Início em alguns aparelhos (v0.6.0 a
+     * v0.7.0), então a barra não depende mais do layout dele.
+     */
     @Composable
     private fun BottomBar(state: NavigationState, nav: Navigator, isAdmin: Boolean) {
         Surface(
@@ -405,16 +419,21 @@ class MainActivity : ComponentActivity() {
             shadowElevation = 3.dp,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            // As margens do sistema já foram aplicadas por fora; a barra só desenha os itens.
-            ShortNavigationBar(containerColor = Color.Transparent, windowInsets = WindowInsets(0, 0, 0, 0)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(72.dp)
+                    .padding(horizontal = 8.dp)
+                    .selectableGroup(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 // Downloads gravam na biblioteca compartilhada; o servidor só aceita contas admin.
                 navigationTabs(isAdmin).forEach { tab ->
-                    val selected = tab.route == state.topLevelRoute
-                    ShortNavigationBarItem(
-                        selected = selected,
+                    BottomBarItem(
+                        tab = tab,
+                        selected = tab.route == state.topLevelRoute,
                         onClick = { nav.navigate(tab.route) },
-                        icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
-                        label = { Text(tab.label) },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -427,5 +446,41 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
         LaunchedEffect(Unit) { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+    }
+}
+
+@Composable
+private fun BottomBarItem(tab: Tab, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val indicator by animateColorAsState(
+        if (selected) colors.secondaryContainer else Color.Transparent,
+        label = "indicador da aba",
+    )
+    val content = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant
+    Column(
+        modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(24.dp))
+            .selectable(selected = selected, onClick = onClick, role = Role.Tab),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            Modifier
+                .size(width = 56.dp, height = 32.dp)
+                .clip(CircleShape)
+                .background(indicator),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null, tint = content)
+        }
+        Text(
+            tab.label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
