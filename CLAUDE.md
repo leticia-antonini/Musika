@@ -35,7 +35,7 @@ Configuração por variáveis de ambiente, todas em `server/.env.example` (pasta
 ./gradlew testDebugUnitTest --tests 'dev.musika.app.data.ApiContractTest'
 ```
 
-Precisa de JDK 17 e Android SDK com a plataforma 37.1 (Android Studio ou `ANDROID_HOME`). O build usa AGP 9 com Kotlin embutido (sem o plugin `kotlin-android`). Não há CI em PRs nem na `main`: o único workflow (`.github/workflows/release.yml`) roda ao publicar uma release no GitHub. Ele testa o servidor, confere que o `versionName` bate com a tag, anexa o APK de release (assinado com a keystore dos secrets `ANDROID_*`, para instalar por cima; veja "Assinatura do APK" no README) à release e publica a imagem no GHCR com as tags da versão e `latest`. Rode os testes localmente antes de abrir PRs.
+Precisa de JDK 17 e Android SDK com a plataforma 37.1 (Android Studio ou `ANDROID_HOME`). O build usa AGP 9 com Kotlin embutido (sem o plugin `kotlin-android`). Não há CI em PRs nem na `main`: o workflow principal (`.github/workflows/release.yml`) roda ao publicar uma release no GitHub; `gradle-cache.yml` só roda à mão, na `main`, para salvar o cache do Gradle que as releases restauram (cache de uma tag não serve para outra). Ele testa o servidor, confere que o `versionName` bate com a tag, anexa o APK de release (assinado com a keystore dos secrets `ANDROID_*`, para instalar por cima; veja "Assinatura do APK" no README) à release e publica a imagem no GHCR com as tags da versão e `latest`. Rode os testes localmente antes de abrir PRs.
 
 ## Arquitetura do servidor
 

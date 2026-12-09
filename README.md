@@ -72,6 +72,8 @@ Todo o CI roda só quando uma release é publicada. Para lançar uma versão, cr
 
 Nenhuma action roda em PRs ou em commits na `main`. Os testes do servidor rodam dentro do workflow de release, antes de publicar a imagem.
 
+Para o APK compilar mais rápido, rode à mão **Actions → Aquecer cache do Gradle → Run workflow** (na `main`) depois de atualizar o Gradle, o AGP ou as dependências do app. O GitHub não deixa uma release usar o cache salvo por outra tag, só o da `main`, e é esse workflow que o salva lá. Ele nunca roda sozinho.
+
 ### Assinatura do APK
 
 O Android só instala uma versão nova por cima da antiga se as duas forem assinadas com a mesma chave e o `versionCode` for maior. Por isso toda release é assinada com uma keystore fixa guardada nos secrets do repositório, e o `versionCode` em `android/app/build.gradle.kts` sobe a cada release junto com o `versionName`.
