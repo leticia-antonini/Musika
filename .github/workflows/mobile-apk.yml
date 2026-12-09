@@ -41,7 +41,9 @@ jobs:
             echo "::warning::Sem ANDROID_KEYSTORE_BASE64: o APK sai com a chave de debug e não instala por cima do app."
           fi
       - run: npx expo prebuild --platform android --no-install
-      - run: ./gradlew assembleRelease
+      # Só arm64-v8a: é a arquitetura de praticamente todo celular Android atual, e compilar o
+      # código C++ das bibliotecas para as quatro ABIs quadruplica o tempo do build.
+      - run: ./gradlew assembleRelease --build-cache -PreactNativeArchitectures=arm64-v8a
         working-directory: mobile/android
         env:
           MUSIKA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
