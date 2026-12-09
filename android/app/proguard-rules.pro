@@ -1,4 +1,5 @@
-# Regras do R8 para o APK de release (isMinifyEnabled = true).
+# Regras do R8. O build de release está com isMinifyEnabled = false (veja build.gradle.kts);
+# estas regras valem se o R8 for religado.
 
 # Retrofit lê, por reflexão, a assinatura genérica de cada método da interface,
 # inclusive o tipo de retorno escondido no Continuation<T> dos métodos suspend.
