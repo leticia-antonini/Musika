@@ -225,10 +225,10 @@ function lerp(a: number, b: number, t: number) {
 }
 
 /**
- * "Tocando agora" com a transição "container transform" do Material 3: o contêiner e a capa crescem
- * a partir de `origin` (a capa do mini player ou o ponto tocado numa lista) até ocupar a tela, e ao
- * fechar encolhem de volta para o mini player. Arrastar a capa ou o topo para baixo encolhe junto
- * com o dedo; soltar além de um trecho (ou rápido) fecha, senão volta.
+ * "Tocando agora": só a capa se move. Ela voa de `origin` (a capa do mini player ou da linha
+ * tocada) até o lugar dela, enquanto o resto da tela aparece com fade; ao fechar, volta voando
+ * até o mini player. Arrastar a capa ou o topo para baixo leva a capa junto com o dedo; soltar
+ * além de um trecho (ou rápido) fecha, senão volta.
  */
 function NowPlayingScreen({ track, closing, origin }: { track: Track; closing: boolean; origin: Rect | null }) {
   const { width: W, height: H } = useWindowDimensions();
@@ -307,19 +307,12 @@ function NowPlayingScreen({ track, closing, origin }: { track: Track; closing: b
     },
   });
 
-  // Contêiner: um retângulo de cor que vai da capa de origem até a tela inteira.
-  const containerStyle = useAnimatedStyle(() => {
-    const t = progress.value;
-    return {
-      left: lerp(from.x, 0, t),
-      top: lerp(from.y, 0, t),
-      width: lerp(from.width, W, t),
-      height: lerp(from.height, H, t),
-      borderRadius: lerp(12, 28, t) * (1 - t * t),
-    };
-  });
+  // Fundo: só aparece (fade); quem se move é a capa.
+  const backgroundStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0, 0.5], [0, 1], "clamp"),
+  }));
 
-  // Conteúdo entra depois que o contêiner já cresceu um pouco ("fade through" dentro dele).
+  // Conteúdo entra depois que a capa já andou um pouco.
   const contentStyle = useAnimatedStyle(() => {
     const t = progress.value;
     return {
@@ -347,7 +340,7 @@ function NowPlayingScreen({ track, closing, origin }: { track: Track; closing: b
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents={closing ? "none" : "box-none"}>
-      <Animated.View style={[styles.container, { backgroundColor: colors.surface }, containerStyle]} />
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.surface }, backgroundStyle]} />
       <Animated.View style={[StyleSheet.absoluteFill, contentStyle]}>
         <GestureDetector gesture={pan}>
           <View>
@@ -400,7 +393,6 @@ function NowPlayingScreen({ track, closing, origin }: { track: Track; closing: b
 }
 
 const styles = StyleSheet.create({
-  container: { position: "absolute", overflow: "hidden" },
   cover: { position: "absolute", overflow: "hidden" },
 });
 

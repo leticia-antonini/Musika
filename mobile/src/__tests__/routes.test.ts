@@ -3,8 +3,8 @@ import requireContext from "expo-router/build/testing-library/require-context-po
 import path from "path";
 
 // As transições usam o Reanimated, que precisa do módulo nativo; aqui só importam os nomes.
-jest.mock("@/ui/motion", () => ({ touchOrigin: () => null }));
-jest.mock("@/ui/transitions", () => ({ setNextOrigin: () => {}, originForRoute: () => null }));
+jest.mock("@/ui/sharedCover", () => ({ flightStore: { get: () => null } }));
+jest.mock("@/ui/transitions", () => ({ markNextShared: () => {}, isSharedRoute: () => false }));
 // eslint-disable-next-line import/first
 import { TABS } from "@/ui/nav";
 

@@ -1,4 +1,5 @@
 import {
+  Box,
   Button,
   Column,
   FilledTonalButton,
@@ -8,8 +9,16 @@ import {
   Text,
   useMaterialColors,
 } from "@expo/ui/jetpack-compose";
-import { clickable, fillMaxSize, fillMaxWidth, padding, weight } from "@expo/ui/jetpack-compose/modifiers";
-import type { ReactNode } from "react";
+import {
+  clickable,
+  fillMaxSize,
+  fillMaxWidth,
+  onGloballyPositioned,
+  padding,
+  weight,
+} from "@expo/ui/jetpack-compose/modifiers";
+import { useNavigation } from "expo-router";
+import { type ReactNode, useEffect, useState } from "react";
 import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -19,6 +28,7 @@ import { useChromeHeight } from "@/ui/chrome";
 import { BackBar, Cover } from "@/ui/components";
 import { Icons } from "@/ui/icons";
 import { useNav } from "@/ui/nav";
+import { flyBackToCard, headerKey, headerReady, lastHeaderRect, takeOrigin, useHiddenByFlight } from "@/ui/sharedCover";
 import { Screen } from "@/ui/Screen";
 
 /** Tela interna: barra com voltar fixa em cima e uma lista que rola por baixo do rodapé. */
@@ -69,16 +79,38 @@ export function CollectionHeader({
   round?: boolean;
 }) {
   const colors = useMaterialColors();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const coverSize = Math.min(width * 0.62, 280);
+  const hidden = useHiddenByFlight(headerKey(coverId));
+  // Aberta por um card: guarda de onde veio, para a capa voltar voando até ele.
+  const [origin] = useState(() => takeOrigin(coverId));
+  const navigation = useNavigation();
+
+  useEffect(() => {
+    if (!origin) return;
+    return navigation.addListener(
+      "transitionStart" as never,
+      ((e: { data?: { closing?: boolean } }) => {
+        const r = lastHeaderRect(coverId);
+        // Só voa se a capa ainda está na tela (a lista pode ter rolado).
+        if (e.data?.closing && r && r.y + r.height > 0 && r.y < height) {
+          flyBackToCard(coverId, r, origin.rect, origin.round);
+        }
+      }) as never,
+    );
+  }, [navigation, origin, coverId, height]);
+
   return (
     <Column horizontalAlignment="center" modifiers={[fillMaxWidth(), padding(24, 8, 24, 8)]}>
-      <Cover
-        coverId={coverId}
-        size={coverSize}
-        radius={round ? coverSize / 2 : 28}
-        placeholderIcon={round ? "person" : "album"}
-      />
+      <Box modifiers={[onGloballyPositioned((r) => headerReady(coverId, r))]}>
+        <Cover
+          coverId={coverId}
+          size={coverSize}
+          radius={round ? coverSize / 2 : 28}
+          placeholderIcon={round ? "person" : "album"}
+          hidden={hidden}
+        />
+      </Box>
       <Text
         style={{ typography: "headlineMedium", fontWeight: "700", textAlign: "center" }}
         maxLines={2}

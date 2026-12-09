@@ -14,6 +14,7 @@ import {
   useMaterialColors,
 } from "@expo/ui/jetpack-compose";
 import {
+  alpha,
   background,
   type BuiltinShape,
   clip,
@@ -42,13 +43,15 @@ type CoverProps = {
   radius?: number;
   shape?: BuiltinShape;
   placeholderIcon?: IconName;
+  /** Invisível (mas ocupando o lugar) enquanto uma cópia voa para cá ou daqui. */
+  hidden?: boolean;
 };
 
 /** Capa baixada com o token; até chegar (ou sem capa), um quadrado com uma nota musical. */
-export function Cover({ coverId, size: s, radius = 8, shape, placeholderIcon = "musicNote" }: CoverProps) {
+export function Cover({ coverId, size: s, radius = 8, shape, placeholderIcon = "musicNote", hidden }: CoverProps) {
   const uri = useCover(coverId);
   const colors = useMaterialColors();
-  const mods = [size(s, s), clip(shape ?? Shapes.RoundedCorner(radius))];
+  const mods = [size(s, s), clip(shape ?? Shapes.RoundedCorner(radius)), alpha(hidden ? 0 : 1)];
   if (uri) return <Image source={{ uri }} contentScale="crop" contentDescription={null} modifiers={mods} />;
   return (
     <Box contentAlignment="center" modifiers={[...mods, background(colors.surfaceContainerHighest)]}>
@@ -75,7 +78,15 @@ export function HeaderAction({ icon, label, onClick }: { icon: IconName; label: 
 }
 
 /** Cabeçalho das abas: título grande, subtítulo e botões redondos à direita. */
-export function ScreenHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
+export function ScreenHeader({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  children?: ReactNode;
+}) {
   const colors = useMaterialColors();
   return (
     <Row verticalAlignment="center" modifiers={[fillMaxWidth(), padding(20, 16, 16, 8)]}>

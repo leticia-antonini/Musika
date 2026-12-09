@@ -114,7 +114,7 @@ O projeto é `bec044d2-d54c-4f5f-bc28-b55dc612c419` (dono `lucassimaog6`) e o `E
 - [x] 10. OTA na `main` (`ota.yml`) e APK do RN no `release.yml` (prebuild + assinatura)
 - [x] 11. README, CLAUDE.md, revisão final
 - [x] 12. `android/` (app Kotlin) removido a pedido da Leticia em 2026-12-09
-- [x] 13. Transições do Material 3 (`ui/transitions.tsx`, `ui/motion.ts`): "Tocando agora" em container transform a partir da capa tocada (mini player ou linha), com arrasto para fechar; álbum/artista/playlist em container transform a partir do card; shared axis X nas pilhas (pilha JS); fade through entre abas; mini player com enter/exit.
+- [x] 13. Transições do Material 3 (`ui/transitions.tsx`, `ui/sharedCover.tsx`, `ui/motion.ts`): a capa voa (elemento compartilhado) para "Tocando agora" e para o cabeçalho do álbum, com a página em fade; shared axis X nas pilhas (pilha JS); fade through entre abas; mini player com enter/exit.
 
 ## Limites conhecidos
 

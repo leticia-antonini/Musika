@@ -1,8 +1,10 @@
-import { Column, Text, useMaterialColors } from "@expo/ui/jetpack-compose";
-import { clickable, padding, width } from "@expo/ui/jetpack-compose/modifiers";
-import { memo } from "react";
+import { Box, Column, Text, useMaterialColors } from "@expo/ui/jetpack-compose";
+import { clickable, onGloballyPositioned, padding, width } from "@expo/ui/jetpack-compose/modifiers";
+import { memo, useState } from "react";
 
 import { Cover } from "@/ui/components";
+import type { Rect } from "@/ui/motion";
+import { cardKey, flyToHeader, useHiddenByFlight } from "@/ui/sharedCover";
 
 type Props = {
   title: string;
@@ -14,12 +16,57 @@ type Props = {
   round?: boolean;
 };
 
-/** Capa grande com título e subtítulo, para grades e carrosséis de álbuns e artistas. */
+// Clique à espera da posição da capa (o Compose não diz onde o card está; medimos só no clique).
+let pendingClick: { key: string; go: (rect: Rect | null) => void } | null = null;
+
+/**
+ * Capa grande com título e subtítulo, para grades e carrosséis de álbuns e artistas. Ao tocar, a
+ * capa voa até o cabeçalho da página que abre (`sharedCover`).
+ */
 export const AlbumCard = memo(function AlbumCard({ title, subtitle, coverId, size, onPress, round }: Props) {
   const colors = useMaterialColors();
+  const key = `${coverId ?? ""}|${title}`;
+  // Cards são reciclados: a medição pendente vale só para o card em que foi pedida.
+  const [measuringFor, setMeasuringFor] = useState<string | null>(null);
+  const measuring = measuringFor === key;
+  const hidden = useHiddenByFlight(cardKey(coverId));
+
+  const click = () => {
+    let done = false;
+    const go = (rect: Rect | null) => {
+      if (done) return;
+      done = true;
+      pendingClick = null;
+      setMeasuringFor(null);
+      if (rect) flyToHeader(coverId, rect, !!round);
+      onPress();
+    };
+    pendingClick = { key, go };
+    setMeasuringFor(key);
+    setTimeout(() => go(null), 150);
+  };
+
   return (
-    <Column modifiers={[width(size), clickable(onPress)]}>
-      <Cover coverId={coverId} size={size} radius={round ? size / 2 : 20} placeholderIcon={round ? "person" : "album"} />
+    <Column modifiers={[width(size), clickable(click)]}>
+      <Box
+        modifiers={
+          measuring
+            ? [
+                onGloballyPositioned((rect) => {
+                  if (pendingClick?.key === key) pendingClick.go(rect);
+                }),
+              ]
+            : []
+        }
+      >
+        <Cover
+          coverId={coverId}
+          size={size}
+          radius={round ? size / 2 : 20}
+          placeholderIcon={round ? "person" : "album"}
+          hidden={hidden}
+        />
+      </Box>
       <Text style={{ typography: "titleSmall" }} maxLines={1} overflow="ellipsis" modifiers={[padding(4, 8, 4, 0)]}>
         {title}
       </Text>

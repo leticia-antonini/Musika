@@ -1,15 +1,12 @@
 import { router, useSegments } from "expo-router";
 import { useMemo } from "react";
 
-import { touchOrigin } from "@/ui/motion";
-import { setNextOrigin } from "@/ui/transitions";
+import { flightStore } from "@/ui/sharedCover";
+import { markNextShared } from "@/ui/transitions";
 
 /** Abas da barra de navegação. Cada uma tem a própria pilha (grupos do Expo Router). */
 export const TABS = ["(home)", "(library)", "(search)", "(playlists)"] as const;
 export type TabGroup = (typeof TABS)[number];
-
-/** Tamanho aproximado dos cards de álbum/artista/playlist, de onde a tela nova sai. */
-const CARD_SIZE = 140;
 
 function currentTab(segments: string[]): TabGroup {
   const group = segments.find((s): s is TabGroup => (TABS as readonly string[]).includes(s));
@@ -26,9 +23,9 @@ export function useNav() {
   return useMemo(() => {
     const base = `/(tabs)/${tab}`;
     const push = (path: string) => router.push(`${base}/${path}` as never);
-    // Álbum, artista e playlist abrem crescendo a partir do card tocado (container transform).
+    // Aberta por um card, a capa já está voando (`AlbumCard`): a página só aparece com fade.
     const pushFromCard = (path: string) => {
-      setNextOrigin(touchOrigin(CARD_SIZE));
+      markNextShared(flightStore.get()?.hide.startsWith("header:") ?? false);
       push(path);
     };
     return {

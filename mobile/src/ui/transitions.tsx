@@ -4,12 +4,12 @@ import { type ReactNode, useEffect } from "react";
 import { Animated as RNAnimated, Easing as RNEasing } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
-import { M3, type Rect } from "@/ui/motion";
+import { M3 } from "@/ui/motion";
 
 /*
  * Padrões de transição do Material 3 (m3.material.io/styles/motion/transitions/transition-patterns):
  * - "shared axis X" para ir e voltar dentro de uma aba;
- * - "container transform" para abrir álbum/artista/playlist a partir do card tocado;
+ * - "container transform" só na capa (`sharedCover`) ao abrir um álbum pelo card, com a página em fade;
  * - "fade through" entre as abas da barra de navegação.
  */
 
@@ -46,57 +46,15 @@ export const sharedAxisX: StackCardStyleInterpolator = ({ current, next }) => {
 };
 
 /**
- * Abrir a partir de um card: a tela cresce (como um app abrindo a partir do ícone) de `origin` até
- * ocupar tudo, e ao voltar encolhe de novo até o card.
+ * Página aberta por um card: só a capa se move (ela voa à parte, em `sharedCover`), e a página
+ * aparece e some com fade, sem se deslocar.
  */
-export function containerTransform(origin: Rect): StackCardStyleInterpolator {
-  return ({ current, next, layouts: { screen } }) => {
-    const scale = Math.min(1, origin.width / Math.max(1, screen.width));
-    const dx = origin.x + origin.width / 2 - screen.width / 2;
-    const dy = origin.y + origin.height / 2 - screen.height / 2;
-    const p = current.progress;
-    const enter = {
-      overflow: "hidden" as const,
-      opacity: p.interpolate({
-        inputRange: [0, 0.25, 1],
-        outputRange: [0, 1, 1],
-      }),
-      borderRadius: p.interpolate({
-        inputRange: [0, 1],
-        outputRange: [16 / scale, 0],
-      }),
-      transform: [
-        {
-          translateX: p.interpolate({
-            inputRange: [0, 1],
-            outputRange: [dx, 0],
-          }),
-        },
-        {
-          translateY: p.interpolate({
-            inputRange: [0, 1],
-            outputRange: [dy, 0],
-          }),
-        },
-        {
-          scale: p.interpolate({ inputRange: [0, 1], outputRange: [scale, 1] }),
-        },
-      ],
-    };
-    if (!next) return { cardStyle: enter };
-    // Coberta por outra tela: some aos poucos (o shared axis da próxima cuida do resto).
-    const exitOpacity = next.progress.interpolate({
-      inputRange: [0, 0.35, 1],
-      outputRange: [1, 0, 0],
-    });
-    return {
-      cardStyle: {
-        ...enter,
-        opacity: RNAnimated.multiply(enter.opacity, exitOpacity),
-      },
-    };
-  };
-}
+export const fadeOnly: StackCardStyleInterpolator = ({ current, next }) => {
+  const enter = current.progress.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 0, 1] });
+  if (!next) return { cardStyle: { opacity: enter } };
+  const exit = next.progress.interpolate({ inputRange: [0, 0.35, 1], outputRange: [1, 0, 0] });
+  return { cardStyle: { opacity: RNAnimated.multiply(enter, exit) } };
+};
 
 const spec = (duration: number, easing: (t: number) => number) =>
   ({ animation: "timing", config: { duration, easing } }) as const;
@@ -112,31 +70,26 @@ export const sharedAxisOptions: StackNavigationOptions = {
   },
 };
 
-export function containerTransformOptions(origin: Rect): StackNavigationOptions {
-  return {
-    cardStyleInterpolator: containerTransform(origin),
-    transitionSpec: {
-      open: spec(M3.long2, RNEasing.bezier(0.05, 0.7, 0.1, 1)),
-      close: spec(M3.medium4, emphasized),
-    },
-  };
+export const fadeOptions: StackNavigationOptions = {
+  cardStyleInterpolator: fadeOnly,
+  transitionSpec: { open: spec(M3.medium4, emphasized), close: spec(M3.medium2, emphasized) },
+};
+
+// A próxima tela aberta por `useNav` teve a capa voando (abre com fade); ligada à rota quando ela aparece.
+let pending: number | null = null;
+const sharedRoutes = new Map<string, boolean>();
+
+export function markNextShared(shared: boolean) {
+  pending = shared ? Date.now() : null;
 }
 
-// Origem da próxima tela aberta por `useNav` (o card tocado), ligada à rota quando ela aparece.
-let pending: { rect: Rect; at: number } | null = null;
-const origins = new Map<string, Rect | null>();
-
-export function setNextOrigin(rect: Rect | null) {
-  pending = rect ? { rect, at: Date.now() } : null;
-}
-
-/** Origem da rota `key`: a primeira vez que a rota aparece, pega a pendente (se for recente). */
-export function originForRoute(key: string): Rect | null {
-  if (!origins.has(key)) {
-    origins.set(key, pending && Date.now() - pending.at < 2000 ? pending.rect : null);
+/** A rota `key` abriu com a capa voando? Decide na primeira vez que a rota aparece. */
+export function isSharedRoute(key: string): boolean {
+  if (!sharedRoutes.has(key)) {
+    sharedRoutes.set(key, pending !== null && Date.now() - pending < 2000);
     pending = null;
   }
-  return origins.get(key) ?? null;
+  return sharedRoutes.get(key) ?? false;
 }
 
 /** Entrada de uma aba (fade through): aparece crescendo de 92% a 100%. */

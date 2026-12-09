@@ -27,7 +27,8 @@ import { useState } from "react";
 import type { Track } from "@/api/types";
 
 import { next, previous, togglePlay, useCurrentTrack, usePlayer, usePosition } from "@/player/player";
-import { openNowPlaying } from "@/ui/chrome";
+import { useStore } from "@/lib/store";
+import { nowPlayingStore, openNowPlaying } from "@/ui/chrome";
 import { Cover } from "@/ui/components";
 import { Icons } from "@/ui/icons";
 import { miniCoverStore } from "@/ui/motion";
@@ -67,6 +68,8 @@ export function MiniPlayer() {
   if (current && current !== lastShown) setLastShown(current);
   const track = current ?? lastShown;
   const playing = usePlayer((s) => s.playing);
+  // Com "Tocando agora" aberto, a capa daqui é a que voa: esconde a original.
+  const playerOpen = useStore(nowPlayingStore, (s) => s.phase !== "closed");
   const colors = useMaterialColors();
   return (
     <AnimatedVisibility visible={!!current} enterTransition={enter} exitTransition={exit}>
@@ -78,7 +81,7 @@ export function MiniPlayer() {
         >
           <Row verticalAlignment="center" modifiers={[fillMaxWidth(), padding(8, 8, 4, 8)]}>
             <Box modifiers={[onGloballyPositioned((l) => miniCoverStore.set(l))]}>
-              <Cover coverId={track.coverId} size={48} radius={12} />
+              <Cover coverId={track.coverId} size={48} radius={12} hidden={playerOpen} />
             </Box>
             <Column modifiers={[weight(1), padding(12, 0, 4, 0)]}>
               <Text style={{ typography: "titleSmall" }} maxLines={1} overflow="ellipsis">
