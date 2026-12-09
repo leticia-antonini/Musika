@@ -60,9 +60,10 @@ describe("downloads", () => {
   test("conta comum não vê nem cria downloads", async () => {
     expect((await env.api(token, "/downloads")).status).toBe(403);
     expect((await env.api(token, "/downloads/abc")).status).toBe(403);
+    expect((await env.api(token, "/downloads/search?q=abba")).status).toBe(403);
     const post = await env.api(token, "/downloads", {
       method: "POST",
-      body: JSON.stringify({ url: "https://www.deezer.com/track/123" }),
+      body: JSON.stringify({ type: "track", id: "123", title: "Faixa" }),
     });
     expect(post.status).toBe(403);
     expect(((await post.json()) as { error: string }).error).toContain("administradores");
@@ -72,22 +73,38 @@ describe("downloads", () => {
     await env.addUser("root", "admin");
     const response = await env.api(await env.login("root"), "/downloads", {
       method: "POST",
-      body: JSON.stringify({ url: "https://www.deezer.com/track/123", bitrate: "320" }),
+      body: JSON.stringify({ type: "track", id: "123", title: "Faixa", bitrate: "320" }),
     });
     expect(response.status).toBe(503);
   });
 
-  test("aceita apenas links HTTPS de domínios Deezer", () => {
+  test("POST valida tipo e id do item", async () => {
+    await env.addUser("root", "admin");
+    const admin = await env.login("root");
+    for (const body of [
+      { type: "playlist", id: "123", title: "x" },
+      { type: "track", id: "../123", title: "x" },
+      { url: "https://www.deezer.com/track/123" },
+    ]) {
+      const response = await env.api(admin, "/downloads", { method: "POST", body: JSON.stringify(body) });
+      expect(response.status).toBe(400);
+    }
+  });
+
+  test("enqueue aceita só tipos conhecidos e ids numéricos", () => {
     const downloader = new Downloader(env.library, {
       arl: "teste",
       email: undefined,
       password: undefined,
       recaptchaToken: undefined,
       bitrate: "320",
-      maxConcurrent: 1,
+      maxConcurrent: 0,
     });
-    expect(() => downloader.enqueue("http://127.0.0.1/track/123")).toThrow();
-    expect(() => downloader.enqueue("https://example.com/track/123")).toThrow();
+    expect(() => downloader.enqueue({ type: "playlist" as "track", id: "1", title: "x" })).toThrow();
+    expect(() => downloader.enqueue({ type: "track", id: "abc", title: "x" })).toThrow();
+    expect(() => downloader.enqueue({ type: "track", id: "1/../2", title: "x" })).toThrow();
+    const job = downloader.enqueue({ type: "album", id: "302127", title: "  Discovery  " });
+    expect(job).toMatchObject({ type: "album", deezerId: "302127", title: "Discovery", status: "queued" });
   });
 
   test("email e senha habilitam login sem ARL", () => {
@@ -100,6 +117,77 @@ describe("downloads", () => {
       maxConcurrent: 1,
     });
     expect(downloader.enabled).toBe(true);
+  });
+});
+
+describe("busca de downloads", () => {
+  const deezer: Record<string, unknown> = {
+    track: {
+      data: [
+        {
+          id: 3135556,
+          title: "Harder, Better, Faster, Stronger",
+          artist: { name: "Daft Punk" },
+          album: { title: "Discovery", cover_medium: "https://cdn.example/a.jpg" },
+        },
+        { id: "sem-id", title: "ignorada" },
+      ],
+    },
+    album: { data: [{ id: 302127, title: "Discovery", artist: { name: "Daft Punk" }, nb_tracks: 14 }] },
+    artist: { data: [{ id: 27, name: "Daft Punk", nb_album: 1, picture_medium: "https://cdn.example/p.jpg" }] },
+  };
+  let searchEnv: TestEnv;
+  let admin: string;
+  const calls: string[] = [];
+
+  beforeEach(async () => {
+    calls.length = 0;
+    searchEnv = await setup({
+      searchApi: async (endpoint, query) => {
+        calls.push(`${endpoint}:${query}`);
+        if (query === "falha") throw new Error("offline");
+        return deezer[endpoint];
+      },
+    });
+    await searchEnv.addUser("root", "admin");
+    admin = await searchEnv.login("root");
+  });
+  afterEach(() => searchEnv.cleanup());
+
+  test("sem tipo busca músicas, álbuns e artistas", async () => {
+    const response = await searchEnv.api(admin, "/downloads/search?q=%20daft%20punk%20");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual([
+      {
+        type: "track",
+        id: "3135556",
+        title: "Harder, Better, Faster, Stronger",
+        subtitle: "Daft Punk — Discovery",
+        coverUrl: "https://cdn.example/a.jpg",
+      },
+      { type: "album", id: "302127", title: "Discovery", subtitle: "Daft Punk · 14 faixas" },
+      {
+        type: "artist",
+        id: "27",
+        title: "Daft Punk",
+        subtitle: "Artista · 1 álbum",
+        coverUrl: "https://cdn.example/p.jpg",
+      },
+    ]);
+    expect(calls.sort()).toEqual(["album:daft punk", "artist:daft punk", "track:daft punk"]);
+  });
+
+  test("com tipo busca só aquele tipo", async () => {
+    const response = await searchEnv.api(admin, "/downloads/search?q=discovery&type=album");
+    const results = (await response.json()) as { type: string }[];
+    expect(results.map((r) => r.type)).toEqual(["album"]);
+    expect(calls).toEqual(["album:discovery"]);
+  });
+
+  test("valida a busca e trata falha do Deezer", async () => {
+    expect((await searchEnv.api(admin, "/downloads/search?q=")).status).toBe(400);
+    expect((await searchEnv.api(admin, "/downloads/search?q=x&type=playlist")).status).toBe(400);
+    expect((await searchEnv.api(admin, "/downloads/search?q=falha")).status).toBe(502);
   });
 });
 

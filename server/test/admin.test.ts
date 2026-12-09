@@ -113,3 +113,44 @@ test("upload aceita .lrc e a página da música mostra a letra", async () => {
   const page = await env.app.request(`${ORIGIN}/admin/tracks/1`, { headers });
   expect(await page.text()).toContain("Linha cantada");
 });
+
+test("downloads buscam no Deezer por nome e enfileiram o item escolhido", async () => {
+  const searchEnv = await setup({
+    deemixArl: "teste",
+    searchApi: async (endpoint) =>
+      endpoint === "album"
+        ? { data: [{ id: 302127, title: "Discovery", artist: { name: "Daft Punk" }, nb_tracks: 14 }] }
+        : { data: [] },
+  });
+  try {
+    await searchEnv.addUser("root", "admin");
+    const login = await searchEnv.app.request(`${ORIGIN}/admin/login`, {
+      method: "POST",
+      headers: { Origin: ORIGIN },
+      body: form({ username: "root", password: "senha-segura" }),
+    });
+    const cookie = login.headers.get("set-cookie")?.split(";")[0] ?? "";
+
+    const page = await searchEnv.app.request(`${ORIGIN}/admin/downloads?q=discovery&type=album`, {
+      headers: { Cookie: cookie },
+    });
+    const html = await page.text();
+    expect(html).toContain("Discovery");
+    expect(html).toContain("Daft Punk · 14 faixas");
+    expect(html).toContain('name="id" value="302127"');
+
+    const post = await searchEnv.app.request(`${ORIGIN}/admin/downloads`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, Cookie: cookie },
+      body: form({ type: "album", id: "abc", title: "Discovery", bitrate: "320", q: "discovery", searchType: "album" }),
+    });
+    expect(post.status).toBe(303);
+    const location = new URL(post.headers.get("location") ?? "", ORIGIN);
+    expect(location.pathname).toBe("/admin/downloads");
+    expect(location.searchParams.get("q")).toBe("discovery");
+    expect(location.searchParams.get("type")).toBe("album");
+    expect(location.searchParams.get("err")).toBe("Item do Deezer inválido.");
+  } finally {
+    searchEnv.cleanup();
+  }
+});

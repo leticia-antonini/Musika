@@ -4,7 +4,18 @@ import { z } from "zod";
 import { clientIp, tooManyAttempts } from "../auth/ratelimit.ts";
 import { createSession, deleteSession, resolveSession } from "../auth/sessions.ts";
 import { setPassword, verifyPassword } from "../auth/users.ts";
-import { type AppEnv, type Deps, forbidden, idParam, notFound, optionalInt, pageParams, parseJson } from "../http.ts";
+import { DOWNLOAD_KINDS } from "../downloader.ts";
+import {
+  type AppEnv,
+  badRequest,
+  type Deps,
+  forbidden,
+  idParam,
+  notFound,
+  optionalInt,
+  pageParams,
+  parseJson,
+} from "../http.ts";
 import * as catalog from "../library/catalog.ts";
 import { listFolder } from "../library/files.ts";
 import { COVER_ID_RE } from "../library/library.ts";
@@ -74,16 +85,33 @@ export function apiRoutes({ db, library, downloader, config, loginLimiter }: Dep
     return next();
   });
   api.get("/downloads", (c) => c.json(downloader.list()));
+  // Antes de /downloads/:id, senão "search" seria lido como id de job.
+  api.get("/downloads/search", async (c) => {
+    const query = z
+      .object({ q: z.string().trim().min(1).max(200), type: z.enum(DOWNLOAD_KINDS).optional() })
+      .safeParse({ q: c.req.query("q") ?? "", type: c.req.query("type") || undefined });
+    if (!query.success) badRequest("Informe o que buscar (até 200 caracteres) e um tipo válido.");
+    try {
+      return c.json(await downloader.search(query.data.q, query.data.type));
+    } catch {
+      return c.json({ error: "Não foi possível buscar no Deezer." }, 502);
+    }
+  });
   api.post("/downloads", async (c) => {
     const body = await parseJson(
       c,
-      z.object({ url: z.string().trim().url().max(2000), bitrate: z.enum(["128", "320", "flac"]).optional() }),
+      z.object({
+        type: z.enum(DOWNLOAD_KINDS),
+        id: z.string().regex(/^\d{1,20}$/),
+        title: z.string().trim().max(300),
+        bitrate: z.enum(["128", "320", "flac"]).optional(),
+      }),
     );
     if (!downloader.enabled) {
       return c.json({ error: "Configure email/senha do Deezer ou ARL no servidor." }, 503);
     }
     try {
-      return c.json(downloader.enqueue(body.url, body.bitrate), 202);
+      return c.json(downloader.enqueue(body, body.bitrate), 202);
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : String(error) }, 400);
     }

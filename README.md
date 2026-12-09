@@ -3,7 +3,7 @@
 Servidor de músicas self-hosted com painel admin e app Android nativo.
 
 - **Servidor** (`server/`, Bun + TypeScript): organiza as músicas em pastas, lê e edita metadados (tags gravadas no próprio arquivo), suporta várias contas e expõe uma API REST com streaming (HTTP Range). Integra a biblioteca deemix no próprio processo para adicionar downloads à biblioteca.
-- **Painel admin** (`/admin`): estatísticas, varredura da biblioteca, download de links Deezer, upload, criação de pastas, mover/renomear/apagar, edição de metadados e gestão de contas.
+- **Painel admin** (`/admin`): estatísticas, varredura da biblioteca, download de músicas, álbuns e artistas buscados por nome no Deezer, upload, criação de pastas, mover/renomear/apagar, edição de metadados e gestão de contas.
 - **App Android** (`android/`, Jetpack Compose): biblioteca por álbuns, artistas, músicas e pastas; busca enquanto digita; playlists e favoritos por conta; histórico e "mais tocadas"; mix aleatório; aba para solicitar e acompanhar downloads no servidor; reprodução em segundo plano com controles na notificação e na tela de bloqueio; fila editável; Material You.
 
 ## Deploy do servidor
@@ -82,6 +82,8 @@ Baixe o APK da [última release](https://github.com/leticia-antonini/Musika/rele
 ## Downloads Deezer
 
 O servidor usa a publicação ESM `@karlincoder/deemix` 3.13.3 (GPL-3.0-or-later) diretamente no processo Bun; não é necessário instalar um executável separado. Prefira configurar `MUSIKA_DEEMIX_EMAIL` e `MUSIKA_DEEMIX_PASSWORD` no ambiente do servidor; eles nunca são enviados ao app ou expostos pela API. Se a Deezer exigir reCAPTCHA, o login headless pode falhar; `MUSIKA_DEEMIX_RECAPTCHA_TOKEN` é uma opção temporária e o token expira. `MUSIKA_DEEMIX_ARL` continua como fallback. Trate todas essas credenciais como segredos. A publicação disponível é um build comunitário da biblioteca deemix, não o pacote oficial privado do workspace atual do upstream. Use o downloader somente para conteúdo que você tem autorização para obter e respeitando os termos aplicáveis.
+
+No painel (`/admin/downloads`) e na aba Baixar do app, busque pelo nome de uma música, álbum ou artista e escolha o resultado a baixar; baixar um artista traz a discografia inteira. A busca usa a API pública do Deezer (`GET /api/v1/downloads/search?q=&type=`, só para admins) e o download (`POST /api/v1/downloads` com `{ type, id, title, bitrate }`) exige as credenciais acima.
 
 ## API
 

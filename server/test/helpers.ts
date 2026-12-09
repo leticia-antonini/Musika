@@ -7,7 +7,7 @@ import { LoginLimiter } from "../src/auth/ratelimit.ts";
 import { createUser, type Role } from "../src/auth/users.ts";
 import { loadConfig } from "../src/config.ts";
 import { openDatabase } from "../src/db/index.ts";
-import { Downloader } from "../src/downloader.ts";
+import { type DeezerSearchApi, Downloader } from "../src/downloader.ts";
 import { Library } from "../src/library/library.ts";
 
 /** WAV PCM 16-bit mono de silêncio. */
@@ -43,7 +43,7 @@ export async function makeTaggedWav(tags: { title?: string; artist?: string; alb
   });
 }
 
-export async function setup() {
+export async function setup(options: { searchApi?: DeezerSearchApi; deemixArl?: string } = {}) {
   const root = mkdtempSync(join(tmpdir(), "musika-test-"));
   const libraryDir = join(root, "music");
   const dataDir = join(root, "data");
@@ -51,14 +51,18 @@ export async function setup() {
   const config = loadConfig({ MUSIKA_LIBRARY_DIR: libraryDir, MUSIKA_DATA_DIR: dataDir });
   const db = openDatabase(":memory:");
   const library = new Library(db, libraryDir, dataDir);
-  const downloader = new Downloader(library, {
-    arl: config.deemixArl,
-    email: config.deemixEmail,
-    password: config.deemixPassword,
-    recaptchaToken: config.deemixRecaptchaToken,
-    bitrate: config.downloaderBitrate,
-    maxConcurrent: config.downloaderMaxConcurrent,
-  });
+  const downloader = new Downloader(
+    library,
+    {
+      arl: options.deemixArl ?? config.deemixArl,
+      email: config.deemixEmail,
+      password: config.deemixPassword,
+      recaptchaToken: config.deemixRecaptchaToken,
+      bitrate: config.downloaderBitrate,
+      maxConcurrent: config.downloaderMaxConcurrent,
+    },
+    options.searchApi ?? (() => Promise.reject(new Error("Sem rede nos testes."))),
+  );
   const app = createApp({ config, db, library, downloader, loginLimiter: new LoginLimiter() });
 
   const writeFile = async (rel: string, data: Uint8Array) => {
