@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
+import dev.musika.offline.OfflineManager
 import dev.musika.player.MediaCaches
 import dev.musika.player.PlayerController
 
@@ -28,6 +29,7 @@ class AppContainer(context: Context) {
     val playlists = PlaylistsRepository { api }
     val media = MediaCaches(context, client.http)
     val player = PlayerController(context, session)
+    val offline = OfflineManager(context, session, media)
 
     /** Id da faixa tocando agora (para destacar nas listas). */
     val nowPlayingId: StateFlow<Long?> = player.state

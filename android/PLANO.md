@@ -30,7 +30,7 @@ Parte da base do `~/Projetos/DeemixRemote`, que já compila nesta máquina (AGP 
 | Rede | OkHttp + Retrofit + `kotlinx.serialization`. Um interceptor põe o Bearer em toda requisição e manda de volta ao login quando o servidor responde 401 |
 | Imagens | Coil 3 com o mesmo OkHttp, então as capas já vão com o token, sem o cache manual que o RN precisava |
 | Player | Media3: `ExoPlayer` dentro de um `MediaSessionService` (notificação, tela de bloqueio, fones Bluetooth). Os dados vêm de `CacheDataSource` sobre `SimpleCache` + OkHttp |
-| Offline | Media3 `DownloadManager` + `DownloadService` (o mesmo cache serve ao streaming e aos downloads) e Room para os metadados do que foi baixado (faixas, álbuns e playlists para navegar sem rede) |
+| Offline | Media3 `DownloadManager` + `DownloadService`, num cache próprio sem despejo (o player lê downloads → cache de streaming → rede). A faixa (JSON) vai em `DownloadRequest.data`, então o índice do Media3 guarda os metadados, sem Room. Chave por servidor + id |
 | Estado | ViewModel + `StateFlow`, DataStore para preferências. O token fica cifrado com AES-GCM do Android Keystore |
 | DI | Um `AppContainer` manual (o app é pequeno; sem Hilt) |
 | Testes | JUnit + kotlinx-coroutines-test + MockWebServer; Compose UI test só nas telas críticas |
@@ -47,7 +47,7 @@ app/src/main/java/dev/musika/
   data/api/        MusikaApi (Retrofit), Dtos.kt (espelha server/src/library/catalog.ts, userdata.ts, downloader.ts)
   data/session/    SessionStore (servidor + token cifrado + usuário)
   data/repo/       Catalog, Playlists, Favorites, Plays, Downloads (admin), Lyrics
-  data/offline/    Room (OfflineTrack/Album/Playlist), OfflineManager (DownloadManager)
+  offline/         OfflineManager (DownloadManager + índice do Media3), MusikaDownloadService
   data/settings/   SettingsStore (tema, cor dinâmica, cache máx., só Wi-Fi)
   player/          PlaybackService (MediaSessionService), PlayerController (MediaController -> StateFlow), Queue
   update/          UpdateChecker (GitHub releases), instalador
@@ -113,7 +113,7 @@ app/src/test/      contrato da API (JSON real do servidor), parsers, lógica da 
 
 ### 7. Offline
 - Baixar faixa, álbum ou playlist (`DownloadRequest` com a URL de stream e o mesmo cache).
-  Grava os metadados no Room, mostra o progresso na `TrackRow` e numa tela **Baixadas**.
+  Guarda a faixa no índice de downloads do Media3, mostra o progresso na `TrackRow` e numa tela **Baixadas**.
 - Cache de streaming com tamanho máximo configurável.
 - Sem rede: Início e Biblioteca mostram só o conteúdo baixado, e o player toca do cache.
 - Remover downloads, um por um ou todos.

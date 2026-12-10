@@ -18,6 +18,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import dev.musika.ui.player.MiniPlayer
+import dev.musika.ui.offline.OfflineScreen
+import dev.musika.ui.components.LocalOfflineTracks
 import dev.musika.ui.playlists.AddToPlaylistSheet
 import dev.musika.ui.player.NowPlaying
 import androidx.activity.compose.BackHandler
@@ -122,7 +124,6 @@ fun MainScreen() {
     var adding by remember { mutableStateOf<List<Track>?>(null) }
     val actions = remember {
         object : TrackActions {
-            private fun soon(what: String) = Toast.makeText(context, "$what chega numa próxima etapa.", Toast.LENGTH_SHORT).show()
             override fun play(tracks: List<Track>, start: Int) = player.play(tracks, start)
             override fun shuffle(tracks: List<Track>) = player.shuffle(tracks)
             override fun playNext(track: Track) {
@@ -139,13 +140,22 @@ fun MainScreen() {
             override fun addToPlaylist(tracks: List<Track>) {
                 if (tracks.isNotEmpty()) adding = tracks
             }
-            override fun download(tracks: List<Track>) = soon("Baixar para ouvir offline")
+            override fun download(tracks: List<Track>) {
+                app.offline.download(tracks)
+                Toast.makeText(
+                    context,
+                    if (tracks.size == 1) "Baixando ${tracks[0].title}" else "Baixando ${tracks.size} músicas",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            override fun removeDownload(tracks: List<Track>) = app.offline.remove(tracks.map { it.id })
         }
     }
 
     BackHandler(enabled = nav.stack.size == 1 && nav.tab != Tab.Home) { nav.back() }
 
-    CompositionLocalProvider(LocalNavigator provides nav, LocalTrackActions provides actions) {
+    val offline by app.offline.tracks.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalNavigator provides nav, LocalTrackActions provides actions, LocalOfflineTracks provides offline) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 val holder = rememberSaveableStateHolder()
@@ -214,9 +224,7 @@ private fun TabContent(nav: Navigator, app: AppContainer, actions: TrackActions)
             }
             entry<PlaylistRoute> { PlaylistScreen(viewModel { PlaylistViewModel(app, it.id) }, favorites, playingId, actions) }
             entry<FavoritesRoute> { FavoritesScreen(viewModel { FavoritesViewModel(app) }, favorites, playingId, actions) }
-            entry<OfflineRoute> {
-                MessageState(Icons.Rounded.DownloadDone, "Baixadas", message = "Ouvir offline chega numa próxima etapa.")
-            }
+            entry<OfflineRoute> { OfflineScreen(LocalOfflineTracks.current, favorites, playingId, app.offline::removeAll) }
             entry<SettingsRoute> { SettingsScreen(app) }
         },
     )

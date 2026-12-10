@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
@@ -267,6 +268,11 @@ fun PlaylistScreen(vm: PlaylistViewModel, favorites: Set<Long>, playingId: Long?
                             onClick = { menu = false; renaming = true },
                         )
                         if (p.tracks.isNotEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text("Baixar playlist") },
+                                leadingIcon = { Icon(Icons.Rounded.Download, null) },
+                                onClick = { menu = false; actions.download(p.tracks) },
+                            )
                             DropdownMenuItem(
                                 text = { Text("Editar músicas") },
                                 leadingIcon = { Icon(Icons.Rounded.SwapVert, null) },

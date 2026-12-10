@@ -13,6 +13,14 @@ import okhttp3.HttpUrl
 
 private const val TRACK_KEY = "musika.track"
 
+/**
+ * Chave da faixa nos caches de áudio e id do download: o servidor entra junto, porque o mesmo id
+ * em outro servidor é outra música.
+ */
+fun trackCacheKey(server: HttpUrl, id: Long) = "${serverKey(server)}/$id"
+
+fun serverKey(server: HttpUrl) = "${server.host}:${server.port}${server.encodedPath.trimEnd('/')}"
+
 /** A faixa inteira vai nos extras, para a fila se reconstruir quando o app reconecta ao serviço. */
 fun Track.toMediaItem(server: HttpUrl): MediaItem {
     val extras = Bundle().apply { putString(TRACK_KEY, MusikaJson.encodeToString(Track.serializer(), this@toMediaItem)) }
@@ -35,8 +43,8 @@ fun Track.toMediaItem(server: HttpUrl): MediaItem {
     return MediaItem.Builder()
         .setMediaId(id.toString())
         .setUri(ServerUrl.stream(server, id))
-        // A chave do cache é o id da faixa, não a URL (que muda se o endereço do servidor mudar).
-        .setCustomCacheKey("track-$id")
+        // A chave do cache não é a URL (que traz o token de outras formas e pode mudar de esquema).
+        .setCustomCacheKey(trackCacheKey(server, id))
         .setMimeType(mime)
         .setMediaMetadata(metadata)
         .build()

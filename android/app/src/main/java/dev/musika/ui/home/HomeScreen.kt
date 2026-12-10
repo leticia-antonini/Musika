@@ -1,5 +1,13 @@
 package dev.musika.ui.home
 
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import dev.musika.offline.OfflineStatus
+import dev.musika.ui.common.Load
+import dev.musika.ui.components.PlayButtons
+import dev.musika.ui.offline.libraryOrder
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -90,6 +98,8 @@ fun HomeScreen(vm: HomeViewModel, app: AppContainer) {
     val actions = LocalTrackActions.current
     val favorites by app.favorites.ids.collectAsStateWithLifecycle()
     val playingId by app.nowPlayingId.collectAsStateWithLifecycle()
+    val offline by app.offline.tracks.collectAsStateWithLifecycle()
+    val downloaded = offline.values.filter { it.status == OfflineStatus.Done }
     PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
@@ -118,6 +128,18 @@ fun HomeScreen(vm: HomeViewModel, app: AppContainer) {
                     AssistChip(onClick = { nav.open(FavoritesRoute) }, label = { Text("Favoritas") }, leadingIcon = { Icon(Icons.Rounded.Favorite, null) })
                     AssistChip(onClick = { nav.open(OfflineRoute) }, label = { Text("Baixadas") }, leadingIcon = { Icon(Icons.Rounded.DownloadDone, null) })
                 }
+            }
+            // Sem servidor: em vez do erro, o que foi baixado.
+            val state = vm.state
+            if (state is Load.Error && downloaded.isNotEmpty()) {
+                item { OfflineBanner(state.message, vm::retry) }
+                item { SectionTitle("Baixadas") }
+                val tracks = downloaded.libraryOrder()
+                item { PlayButtons(tracks) }
+                itemsIndexed(tracks, key = { _, t -> t.id }) { i, t ->
+                    TrackRow(t, { actions.play(tracks, i) }, playing = t.id == playingId, favorite = t.id in favorites)
+                }
+                return@LazyColumn
             }
             item {
                 LoadContent(vm.state, vm::retry, Modifier.height(320.dp)) { data ->
@@ -199,6 +221,24 @@ private fun RecentAlbums(albums: List<Album>, onOpen: (Album) -> Unit) {
                 Text(album.title, color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(album.artistName, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
             }
+        }
+    }
+}
+
+@Composable
+private fun OfflineBanner(message: String, onRetry: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        shape = MaterialTheme.shapes.extraLarge,
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.CloudOff, null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
+            Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+                Text("Sem conexão com o servidor", style = MaterialTheme.typography.titleSmall)
+                Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+            }
+            TextButton(onClick = onRetry) { Text("Tentar") }
         }
     }
 }

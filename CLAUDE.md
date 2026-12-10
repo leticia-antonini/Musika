@@ -58,7 +58,7 @@ Não há CI em PRs nem na `main`. O workflow principal (`.github/workflows/relea
 
 ## Arquitetura do app (`android/`)
 
-Em construção; o plano por etapas está em `android/PLANO.md`. Pacote `dev.musika`, um módulo `:app`, `minSdk` 35. Textos do app em português, em `res/values/strings.xml`.
+Em construção; o plano por etapas está em `android/PLANO.md`. Pacote `dev.musika`, um módulo `:app`, `minSdk` 35. Textos do app em português, direto no código (o app só tem esse idioma).
 
 ## Contrato da API
 

@@ -1,6 +1,8 @@
 package dev.musika.ui.components
 
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
+import dev.musika.offline.OfflineTrack
 import dev.musika.data.api.Track
 
 /** O que uma lista de faixas pode pedir ao app (player, favoritos, playlists). */
@@ -12,6 +14,10 @@ interface TrackActions {
     fun toggleFavorite(track: Track)
     fun addToPlaylist(tracks: List<Track>)
     fun download(tracks: List<Track>)
+    fun removeDownload(tracks: List<Track>)
 }
+
+/** Estado offline das faixas (baixada, baixando...), por id. */
+val LocalOfflineTracks = compositionLocalOf<Map<Long, OfflineTrack>> { emptyMap() }
 
 val LocalTrackActions = staticCompositionLocalOf<TrackActions> { error("TrackActions fora do MainScreen") }

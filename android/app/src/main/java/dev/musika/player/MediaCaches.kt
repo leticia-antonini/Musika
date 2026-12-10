@@ -7,24 +7,36 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import okhttp3.OkHttpClient
 import java.io.File
 
 /**
- * Cache do streaming: o que já tocou fica no disco (até [maxBytes], o mais antigo sai
- * primeiro) e toca de novo sem rede. O OkHttp é o da API, que põe o token.
+ * Dois caches em disco, com a mesma chave por faixa ("track-<id>"):
+ * - [downloads]: o que a pessoa baixou para ouvir offline; só sai quando ela remove.
+ * - [stream]: o que já tocou (até [maxStreamBytes], o mais antigo sai primeiro).
+ * O player lê dos downloads, depois do cache de streaming, depois da rede (com o token da API).
  */
-class MediaCaches(context: Context, http: OkHttpClient, maxBytes: Long = 1L shl 30) {
-    private val database = StandaloneDatabaseProvider(context)
+class MediaCaches(context: Context, http: OkHttpClient, maxStreamBytes: Long = 1L shl 30) {
+    val database = StandaloneDatabaseProvider(context)
 
-    val stream = SimpleCache(File(context.cacheDir, "media"), LeastRecentlyUsedCacheEvictor(maxBytes), database)
+    val stream = SimpleCache(File(context.cacheDir, "media"), LeastRecentlyUsedCacheEvictor(maxStreamBytes), database)
+
+    val downloads = SimpleCache(File(context.filesDir, "downloads"), NoOpCacheEvictor(), database)
 
     val http: DataSource.Factory = OkHttpDataSource.Factory(http)
 
-    fun playbackDataSource(): DataSource.Factory = CacheDataSource.Factory()
-        .setCache(stream)
-        .setUpstreamDataSourceFactory(http)
-        .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+    fun playbackDataSource(): DataSource.Factory {
+        val streaming = CacheDataSource.Factory()
+            .setCache(stream)
+            .setUpstreamDataSourceFactory(http)
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        return CacheDataSource.Factory()
+            .setCache(downloads)
+            .setUpstreamDataSourceFactory(streaming)
+            // Tocar não grava nos downloads; só o DownloadManager grava ali.
+            .setCacheWriteDataSinkFactory(null)
+    }
 }
