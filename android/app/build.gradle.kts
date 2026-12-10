@@ -81,8 +81,10 @@ dependencies {
     implementation(libs.retrofit.serialization)
     implementation(libs.serialization.json)
     implementation(libs.coroutines.android)
+    implementation(libs.coroutines.guava)
     implementation(libs.coil.compose)
     implementation(libs.coil.okhttp)
+    implementation(libs.reorderable)
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)

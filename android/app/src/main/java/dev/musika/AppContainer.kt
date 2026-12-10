@@ -9,7 +9,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withContext
+import dev.musika.player.MediaCaches
+import dev.musika.player.PlayerController
 
 /** Dependências do app, criadas uma vez em [MusikaApp]. */
 class AppContainer(context: Context) {
@@ -18,11 +24,19 @@ class AppContainer(context: Context) {
     val client = ApiClient(session)
     val api get() = client.api
     val favorites = FavoritesRepository { api }
+    val media = MediaCaches(context, client.http)
+    val player = PlayerController(context, session)
 
-    /** Id da faixa tocando agora (para destacar nas listas). O player atualiza. */
-    val nowPlayingId: StateFlow<Long?> = MutableStateFlow(null)
+    /** Id da faixa tocando agora (para destacar nas listas). */
+    val nowPlayingId: StateFlow<Long?> = player.state
+        .map { it.current?.id }
+        .stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** Pedido para abrir "Tocando agora" (ex.: toque na notificação). */
+    val openPlayer = MutableStateFlow(false)
 
     suspend fun logout() {
+        withContext(Dispatchers.Main) { player.stop() }
         attempt { api.logout() }
         favorites.clear()
         session.clear()

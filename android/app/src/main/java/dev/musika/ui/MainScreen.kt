@@ -1,6 +1,24 @@
 package dev.musika.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import dev.musika.ui.player.MiniPlayer
+import dev.musika.ui.player.NowPlaying
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -70,7 +88,7 @@ import dev.musika.ui.search.SearchViewModel
 import dev.musika.ui.settings.SettingsScreen
 import kotlinx.coroutines.launch
 
-/** App logado: abas com pilhas próprias, barra de navegação e (em breve) o mini player. */
+/** App logado: abas com pilhas próprias, barra de navegação, mini player e "Tocando agora". */
 @Composable
 fun MainScreen() {
     val app = LocalContext.current.container
@@ -80,41 +98,82 @@ fun MainScreen() {
     val tabs = remember(isAdmin) { Tab.entries.filter { it != Tab.Deezer || isAdmin } }
     LaunchedEffect(Unit) { app.favorites.refresh() }
 
-    // Até o player existir (etapa 5), as ações de tocar só avisam.
+    val player = app.player
+    val playerState by player.state.collectAsStateWithLifecycle()
+    val favorites by app.favorites.ids.collectAsStateWithLifecycle()
+    val openRequest by app.openPlayer.collectAsStateWithLifecycle()
+    var showPlayer by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(openRequest) {
+        if (openRequest) {
+            showPlayer = playerState.current != null
+            app.openPlayer.value = false
+        }
+    }
+    LaunchedEffect(playerState.current == null) { if (playerState.current == null) showPlayer = false }
+
+    // A notificação do player precisa dessa permissão; pede na primeira vez que algo toca.
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(playerState.queue.isNotEmpty()) {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (playerState.queue.isNotEmpty() && !granted) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     val actions = remember {
         object : TrackActions {
-            private fun soon() = Toast.makeText(context, "O player chega na próxima etapa.", Toast.LENGTH_SHORT).show()
-            override fun play(tracks: List<Track>, start: Int) = soon()
-            override fun shuffle(tracks: List<Track>) = soon()
-            override fun playNext(track: Track) = soon()
-            override fun enqueue(tracks: List<Track>) = soon()
+            private fun soon(what: String) = Toast.makeText(context, "$what chega numa próxima etapa.", Toast.LENGTH_SHORT).show()
+            override fun play(tracks: List<Track>, start: Int) = player.play(tracks, start)
+            override fun shuffle(tracks: List<Track>) = player.shuffle(tracks)
+            override fun playNext(track: Track) {
+                player.playNext(track)
+                Toast.makeText(context, "Toca a seguir: ${track.title}", Toast.LENGTH_SHORT).show()
+            }
+            override fun enqueue(tracks: List<Track>) {
+                player.enqueue(tracks)
+                Toast.makeText(context, if (tracks.size == 1) "Na fila: ${tracks[0].title}" else "${tracks.size} músicas na fila", Toast.LENGTH_SHORT).show()
+            }
             override fun toggleFavorite(track: Track) {
                 app.scope.launch { app.favorites.toggle(track.id) }
             }
-            override fun addToPlaylist(tracks: List<Track>) = soon()
-            override fun download(tracks: List<Track>) = soon()
+            override fun addToPlaylist(tracks: List<Track>) = soon("Adicionar à playlist")
+            override fun download(tracks: List<Track>) = soon("Baixar para ouvir offline")
         }
     }
 
     BackHandler(enabled = nav.stack.size == 1 && nav.tab != Tab.Home) { nav.back() }
 
     CompositionLocalProvider(LocalNavigator provides nav, LocalTrackActions provides actions) {
-        Column(Modifier.fillMaxSize()) {
-            val holder = rememberSaveableStateHolder()
-            androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
-                holder.SaveableStateProvider(nav.tab.name) {
-                    TabContent(nav, app, actions)
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                val holder = rememberSaveableStateHolder()
+                Box(Modifier.weight(1f)) {
+                    holder.SaveableStateProvider(nav.tab.name) {
+                        TabContent(nav, app, actions)
+                    }
+                }
+                AnimatedVisibility(
+                    playerState.current != null,
+                    enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(),
+                    exit = shrinkVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeOut(),
+                ) {
+                    MiniPlayer(playerState, player, onOpen = { showPlayer = true })
+                }
+                ShortNavigationBar {
+                    tabs.forEach { tab ->
+                        ShortNavigationBarItem(
+                            selected = nav.tab == tab,
+                            onClick = { nav.select(tab) },
+                            icon = { Icon(tab.icon, null) },
+                            label = { Text(tab.label) },
+                        )
+                    }
                 }
             }
-            ShortNavigationBar {
-                tabs.forEach { tab ->
-                    ShortNavigationBarItem(
-                        selected = nav.tab == tab,
-                        onClick = { nav.select(tab) },
-                        icon = { Icon(tab.icon, null) },
-                        label = { Text(tab.label) },
-                    )
-                }
+            AnimatedVisibility(
+                showPlayer && playerState.current != null,
+                enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it / 3 } + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 3 } + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+            ) {
+                NowPlaying(playerState, player, favorite = playerState.current?.id in favorites, onClose = { showPlayer = false })
             }
         }
     }
