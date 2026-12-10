@@ -4,6 +4,7 @@ import android.content.Context
 import dev.musika.data.api.ApiClient
 import dev.musika.data.api.attempt
 import dev.musika.data.repo.FavoritesRepository
+import dev.musika.data.repo.PlaylistsRepository
 import dev.musika.data.session.SessionStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,7 @@ class AppContainer(context: Context) {
     val client = ApiClient(session)
     val api get() = client.api
     val favorites = FavoritesRepository { api }
+    val playlists = PlaylistsRepository { api }
     val media = MediaCaches(context, client.http)
     val player = PlayerController(context, session)
 

@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import dev.musika.ui.player.MiniPlayer
+import dev.musika.ui.playlists.AddToPlaylistSheet
 import dev.musika.ui.player.NowPlaying
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
@@ -118,6 +119,7 @@ fun MainScreen() {
         if (playerState.queue.isNotEmpty() && !granted) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
+    var adding by remember { mutableStateOf<List<Track>?>(null) }
     val actions = remember {
         object : TrackActions {
             private fun soon(what: String) = Toast.makeText(context, "$what chega numa próxima etapa.", Toast.LENGTH_SHORT).show()
@@ -134,7 +136,9 @@ fun MainScreen() {
             override fun toggleFavorite(track: Track) {
                 app.scope.launch { app.favorites.toggle(track.id) }
             }
-            override fun addToPlaylist(tracks: List<Track>) = soon("Adicionar à playlist")
+            override fun addToPlaylist(tracks: List<Track>) {
+                if (tracks.isNotEmpty()) adding = tracks
+            }
             override fun download(tracks: List<Track>) = soon("Baixar para ouvir offline")
         }
     }
@@ -175,6 +179,11 @@ fun MainScreen() {
             ) {
                 NowPlaying(playerState, player, favorite = playerState.current?.id in favorites, onClose = { showPlayer = false })
             }
+            adding?.let { tracks ->
+                AddToPlaylistSheet(app, tracks, onDismiss = { adding = null }) {
+                    Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+                }
+            }
         }
     }
 }
@@ -194,7 +203,7 @@ private fun TabContent(nav: Navigator, app: AppContainer, actions: TrackActions)
             entry<HomeRoute> { HomeScreen(viewModel { HomeViewModel(app) }, app) }
             entry<LibraryRoute> { LibraryScreen(viewModel { LibraryViewModel(app) }, favorites, playingId, actions) }
             entry<SearchRoute> { SearchScreen(viewModel { SearchViewModel(app) }, favorites, playingId, actions) }
-            entry<PlaylistsRoute> { PlaylistsScreen(viewModel { PlaylistsViewModel(app) }) }
+            entry<PlaylistsRoute> { PlaylistsScreen(viewModel { PlaylistsViewModel(app) }, app) }
             entry<DeezerRoute> {
                 MessageState(Icons.Rounded.CloudDownload, "Baixar do Deezer", message = "Chega numa próxima etapa.")
             }
