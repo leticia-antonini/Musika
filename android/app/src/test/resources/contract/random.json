@@ -1,0 +1,23 @@
+[
+    {
+        "id": 8,
+        "title": "Lareira",
+        "artistId": 2,
+        "artistName": "Clara Mendes",
+        "albumId": 2,
+        "albumTitle": "Jardim de Inverno",
+        "albumArtistName": "Clara Mendes",
+        "trackNo": 3,
+        "discNo": null,
+        "year": 2024,
+        "genre": "Teste",
+        "duration": 111.0465306122449,
+        "bitrate": 128,
+        "mime": "audio/mpeg",
+        "size": 1779761,
+        "coverId": "fcbb732231ab5d895a2431aa834c7964e5b145dd.jpg",
+        "path": "Clara Mendes/Jardim de Inverno/03 - Lareira.mp3",
+        "folder": "Clara Mendes/Jardim de Inverno",
+        "metadataLocked": false
+    }
+]

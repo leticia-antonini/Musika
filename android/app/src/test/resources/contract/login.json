@@ -1,0 +1,9 @@
+{
+    "token": "tok_exemplo",
+    "user": {
+        "id": 1,
+        "username": "admin",
+        "role": "admin",
+        "createdAt": 1796915821917
+    }
+}

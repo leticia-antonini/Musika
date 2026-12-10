@@ -1,0 +1,30 @@
+[
+    {
+        "id": "job-1",
+        "type": "album",
+        "deezerId": "302127",
+        "title": "Discovery",
+        "bitrate": "320",
+        "status": "downloading",
+        "createdAt": 1796915821917,
+        "startedAt": 1796915822000,
+        "progress": 42.5,
+        "currentTrack": "One More Time",
+        "completedTracks": 5,
+        "failedTracks": 0
+    },
+    {
+        "id": "job-2",
+        "type": "track",
+        "deezerId": "3135556",
+        "title": "Harder, Better, Faster, Stronger",
+        "bitrate": "flac",
+        "status": "failed",
+        "createdAt": 1796915821917,
+        "finishedAt": 1796915823000,
+        "progress": 0,
+        "completedTracks": 0,
+        "failedTracks": 1,
+        "error": "Faixa indisponível."
+    }
+]

@@ -1,0 +1,7 @@
+{
+    "synced": true,
+    "lines": [
+        { "timeMs": 0, "text": "Primeira linha" },
+        { "timeMs": 12500, "text": "Segunda linha" }
+    ]
+}

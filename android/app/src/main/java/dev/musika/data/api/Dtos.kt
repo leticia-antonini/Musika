@@ -1,0 +1,206 @@
+package dev.musika.data.api
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+// Espelham os DTOs de server/src/library/catalog.ts, server/src/userdata.ts e
+// server/src/downloader.ts. Mudou um lado, mude o outro no mesmo commit.
+
+@Serializable
+data class User(val id: Long, val username: String, val role: String, val createdAt: Long) {
+    val isAdmin: Boolean get() = role == "admin"
+}
+
+@Serializable
+data class ServerInfo(val name: String, val apiVersion: Int)
+
+@Serializable
+data class LoginRequest(val username: String, val password: String, val deviceName: String? = null)
+
+@Serializable
+data class LoginResponse(val token: String, val user: User)
+
+@Serializable
+data class Track(
+    val id: Long,
+    val title: String,
+    val artistId: Long,
+    val artistName: String,
+    val albumId: Long,
+    val albumTitle: String,
+    val albumArtistName: String,
+    val trackNo: Int? = null,
+    val discNo: Int? = null,
+    val year: Int? = null,
+    val genre: String? = null,
+    /** Segundos. */
+    val duration: Double,
+    /** kbps. */
+    val bitrate: Int? = null,
+    val mime: String,
+    val size: Long,
+    val coverId: String? = null,
+    val path: String,
+    val folder: String,
+    val metadataLocked: Boolean = false,
+)
+
+@Serializable
+data class Album(
+    val id: Long,
+    val title: String,
+    val artistId: Long,
+    val artistName: String,
+    val year: Int? = null,
+    val coverId: String? = null,
+    val trackCount: Int,
+    val duration: Double,
+)
+
+@Serializable
+data class AlbumDetail(
+    val id: Long,
+    val title: String,
+    val artistId: Long,
+    val artistName: String,
+    val year: Int? = null,
+    val coverId: String? = null,
+    val trackCount: Int,
+    val duration: Double,
+    val tracks: List<Track>,
+) {
+    val album get() = Album(id, title, artistId, artistName, year, coverId, trackCount, duration)
+}
+
+@Serializable
+data class Artist(
+    val id: Long,
+    val name: String,
+    val albumCount: Int,
+    val trackCount: Int,
+    val coverId: String? = null,
+)
+
+@Serializable
+data class ArtistDetail(
+    val id: Long,
+    val name: String,
+    val albumCount: Int,
+    val trackCount: Int,
+    val coverId: String? = null,
+    val albums: List<Album>,
+    val tracks: List<Track>,
+)
+
+@Serializable
+data class SearchResult(
+    val tracks: List<Track> = emptyList(),
+    val albums: List<Album> = emptyList(),
+    val artists: List<Artist> = emptyList(),
+)
+
+@Serializable
+data class FolderRef(val name: String, val path: String)
+
+@Serializable
+data class FolderListing(val path: String, val folders: List<FolderRef>, val tracks: List<Track>)
+
+@Serializable
+data class Playlist(
+    val id: Long,
+    val name: String,
+    val trackCount: Int,
+    val duration: Double,
+    val coverId: String? = null,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
+@Serializable
+data class PlaylistDetail(
+    val id: Long,
+    val name: String,
+    val trackCount: Int,
+    val duration: Double,
+    val coverId: String? = null,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val tracks: List<Track>,
+)
+
+@Serializable
+data class CreatePlaylistRequest(val name: String, val trackIds: List<Long>? = null)
+
+@Serializable
+data class UpdatePlaylistRequest(val name: String? = null, val trackIds: List<Long>? = null)
+
+@Serializable
+data class TrackIdsRequest(val trackIds: List<Long>)
+
+@Serializable
+data class PlayRequest(val trackId: Long)
+
+@Serializable
+data class LyricLine(val timeMs: Long, val text: String)
+
+/** Letra de um .lrc ao lado da música (server/src/library/lyrics.ts). */
+@Serializable
+data class Lyrics(val synced: Boolean, val lines: List<LyricLine>)
+
+// Aba Baixar (só admin): server/src/downloader.ts.
+
+@Serializable
+enum class DownloadKind {
+    @SerialName("track") Track,
+    @SerialName("album") Album,
+    @SerialName("artist") Artist,
+    ;
+
+    val wire: String get() = name.lowercase()
+}
+
+@Serializable
+data class DownloadSearchResult(
+    val type: DownloadKind,
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val coverUrl: String? = null,
+)
+
+@Serializable
+data class DownloadRequest(val type: DownloadKind, val id: String, val title: String, val bitrate: String? = null)
+
+@Serializable
+enum class DownloadStatus {
+    @SerialName("queued") Queued,
+    @SerialName("downloading") Downloading,
+    @SerialName("completed") Completed,
+    @SerialName("completed_with_errors") CompletedWithErrors,
+    @SerialName("failed") Failed,
+    ;
+
+    val active: Boolean get() = this == Queued || this == Downloading
+}
+
+@Serializable
+data class DownloadJob(
+    val id: String,
+    val type: DownloadKind,
+    val deezerId: String,
+    val title: String,
+    val bitrate: String,
+    val status: DownloadStatus,
+    val createdAt: Long,
+    val startedAt: Long? = null,
+    val finishedAt: Long? = null,
+    /** 0 a 100. */
+    val progress: Double,
+    val currentTrack: String? = null,
+    val completedTracks: Int,
+    val failedTracks: Int,
+    val error: String? = null,
+)
+
+@Serializable
+data class ErrorBody(val error: String)

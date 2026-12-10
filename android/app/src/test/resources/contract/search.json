@@ -1,0 +1,84 @@
+{
+    "tracks": [
+        {
+            "id": 12,
+            "title": "Areia Quente",
+            "artistId": 3,
+            "artistName": "Aurora Vale",
+            "albumId": 3,
+            "albumTitle": "Marés Distantes",
+            "albumArtistName": "Aurora Vale",
+            "trackNo": 4,
+            "discNo": null,
+            "year": 2023,
+            "genre": "Teste",
+            "duration": 128.02612244897958,
+            "bitrate": 128,
+            "mime": "audio/mpeg",
+            "size": 2051454,
+            "coverId": "c0140407aef5396e3abad075f0c01128aa9622e2.jpg",
+            "path": "Aurora Vale/Marés Distantes/04 - Areia Quente.mp3",
+            "folder": "Aurora Vale/Marés Distantes",
+            "metadataLocked": false
+        },
+        {
+            "id": 3,
+            "title": "Avenida",
+            "artistId": 1,
+            "artistName": "Os Ventania",
+            "albumId": 1,
+            "albumTitle": "Cidade Neon",
+            "albumArtistName": "Os Ventania",
+            "trackNo": 1,
+            "discNo": null,
+            "year": 2021,
+            "genre": "Teste",
+            "duration": 77.03510204081633,
+            "bitrate": 128,
+            "mime": "audio/mpeg",
+            "size": 1235571,
+            "coverId": "e30aa0fcbf4e50566049c04fc3e32e9cc5326c5b.jpg",
+            "path": "Os Ventania/Cidade Neon/01 - Avenida.mp3",
+            "folder": "Os Ventania/Cidade Neon",
+            "metadataLocked": false
+        }
+    ],
+    "albums": [
+        {
+            "id": 1,
+            "title": "Cidade Neon",
+            "artistId": 1,
+            "artistName": "Os Ventania",
+            "year": 2021,
+            "coverId": "e30aa0fcbf4e50566049c04fc3e32e9cc5326c5b.jpg",
+            "trackCount": 3,
+            "duration": 282.1224489795918
+        },
+        {
+            "id": 2,
+            "title": "Jardim de Inverno",
+            "artistId": 2,
+            "artistName": "Clara Mendes",
+            "year": 2024,
+            "coverId": "fcbb732231ab5d895a2431aa834c7964e5b145dd.jpg",
+            "trackCount": 5,
+            "duration": 555.1804081632653
+        }
+    ],
+    "artists": [
+        {
+            "id": 3,
+            "name": "Aurora Vale",
+            "albumCount": 1,
+            "trackCount": 4,
+            "coverId": "c0140407aef5396e3abad075f0c01128aa9622e2.jpg"
+        },
+        {
+            "id": 2,
+            "name": "Clara Mendes",
+            "albumCount": 1,
+            "trackCount": 5,
+            "coverId": "fcbb732231ab5d895a2431aa834c7964e5b145dd.jpg"
+        }
+    ]
+}
