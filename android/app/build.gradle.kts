@@ -14,8 +14,9 @@ android {
         applicationId = "dev.musika.app"
         minSdk = 35
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        // versionName acompanha a tag da release (vX.Y.Z); versionCode = X*10000 + Y*100 + Z.
+        versionCode = 1000
+        versionName = "0.10.0"
     }
 
     // A keystore de release vem de variáveis de ambiente (secrets ANDROID_* no CI, ou
