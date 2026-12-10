@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Só na build de debug: vitrine com dados falsos para comparar direções visuais. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="dev.musika.showcase.ShowcaseActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Musika" />
+    </application>
+</manifest>

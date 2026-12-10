@@ -30,6 +30,8 @@ enum class ThemeMode { System, Light, Dark }
 fun MusikaTheme(
     mode: ThemeMode = ThemeMode.System,
     seed: Color? = null,
+    // Fidelity mantém o tom da cor de origem (capa); TonalSpot é o padrão do Material You.
+    style: PaletteStyle = PaletteStyle.Fidelity,
     content: @Composable () -> Unit,
 ) {
     val dark = when (mode) {
@@ -38,7 +40,7 @@ fun MusikaTheme(
         ThemeMode.Dark -> true
     }
     val colorScheme: ColorScheme = if (seed != null) {
-        rememberDynamicColorScheme(seedColor = seed, isDark = dark, style = PaletteStyle.Expressive)
+        rememberDynamicColorScheme(seedColor = seed, isDark = dark, style = style)
     } else {
         val context = LocalContext.current
         remember(dark, context) { if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context) }
