@@ -1,0 +1,36 @@
+package dev.musika.ui.nav
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.navigation3.runtime.NavKey
+import kotlinx.serialization.Serializable
+
+@Serializable sealed interface Route : NavKey
+
+@Serializable data object HomeRoute : Route
+@Serializable data object LibraryRoute : Route
+@Serializable data object SearchRoute : Route
+@Serializable data object PlaylistsRoute : Route
+@Serializable data object DeezerRoute : Route
+@Serializable data class AlbumRoute(val id: Long) : Route
+@Serializable data class ArtistRoute(val id: Long) : Route
+@Serializable data class FolderRoute(val path: String) : Route
+@Serializable data class PlaylistRoute(val id: Long) : Route
+@Serializable data object FavoritesRoute : Route
+@Serializable data object OfflineRoute : Route
+@Serializable data object SettingsRoute : Route
+
+enum class Tab(val label: String, val icon: ImageVector, val root: Route) {
+    Home("Início", Icons.Rounded.Home, HomeRoute),
+    Library("Biblioteca", Icons.Rounded.LibraryMusic, LibraryRoute),
+    Search("Buscar", Icons.Rounded.Search, SearchRoute),
+    Playlists("Playlists", Icons.AutoMirrored.Rounded.PlaylistPlay, PlaylistsRoute),
+
+    /** Só para admin: baixar do Deezer para a biblioteca do servidor. */
+    Deezer("Baixar", Icons.Rounded.CloudDownload, DeezerRoute),
+}
