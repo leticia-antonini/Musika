@@ -4,7 +4,7 @@ Servidor de músicas self-hosted com painel admin e app Android.
 
 - **Servidor** (`server/`, Bun + TypeScript): organiza as músicas em pastas, lê e edita metadados (tags gravadas no próprio arquivo), suporta várias contas e expõe uma API REST com streaming (HTTP Range). Integra a biblioteca deemix no próprio processo para adicionar downloads à biblioteca.
 - **Painel admin** (`/admin`): estatísticas, varredura da biblioteca, download de músicas, álbuns e artistas buscados por nome no Deezer, upload, criação de pastas, mover/renomear/apagar, edição de metadados e gestão de contas.
-- **App Android** (`mobile/`, React Native + Expo, telas em Jetpack Compose pelo Expo UI): biblioteca por álbuns, artistas, músicas e pastas; busca enquanto digita; playlists e favoritos por conta; histórico e "mais tocadas"; mix aleatório; reprodução em segundo plano com controles na notificação e na tela de bloqueio; fila editável; letras sincronizadas; Material You; atualizações OTA a partir da `main`.
+- **App Android** (`android/`, Kotlin + Jetpack Compose com Material 3 Expressive, em construção): biblioteca por álbuns, artistas, músicas e pastas; busca; playlists e favoritos por conta; histórico e "mais tocadas"; mix aleatório; reprodução em segundo plano (Media3) com notificação e tela de bloqueio; fila editável; letras sincronizadas; ouvir offline; aba Baixar para admins; atualização pelo APK das releases.
 
 ## Deploy do servidor
 
@@ -66,23 +66,17 @@ bun run start
 Todo o CI roda só quando uma release é publicada. Para lançar uma versão, crie uma release no GitHub com uma tag semver (ex.: `v0.2.0`) em **Releases → Draft a new release**. O workflow `release.yml` então:
 
 - roda lint, typecheck e testes do servidor;
-- confere se a `version` em `mobile/app.config.ts` bate com a tag (ex.: `0.9.0` para `v0.9.0`);
-- roda lint, typecheck e testes do app e compila o APK de release (`expo prebuild` + Gradle), assinado com a chave fixa do projeto, e anexa `musika-v0.2.0.apk` à release;
+- confere se o `versionName` em `android/app/build.gradle.kts` bate com a tag (ex.: `0.9.0` para `v0.9.0`);
+- roda testes e lint do app e compila o APK de release com Gradle, assinado com a chave fixa do projeto, e anexa `musika-v0.2.0.apk` à release;
 - publica a imagem `ghcr.io/leticia-antonini/musika-server` com as tags `0.2.0`, `0.2` e `latest`.
 
-Nenhuma action roda em PRs. Na `main`, só o `ota.yml` (veja "Atualizações OTA"), quando o commit mexe em `mobile/`. Os testes do servidor rodam dentro do workflow de release, antes de publicar a imagem.
+Nenhuma action roda em PRs nem na `main`. Os testes do servidor rodam dentro do workflow de release, antes de publicar a imagem.
 
-Para testar o app antes de uma release, rode à mão **Actions → APK de teste → Run workflow**: ele compila o APK da branch escolhida, assinado com a chave das releases, e deixa como artefato do workflow por 14 dias. Rodado na `main`, também salva o cache do Gradle que as releases usam (o GitHub não deixa uma tag usar o cache de outra, só o da `main`). Rode de novo depois de atualizar o Expo ou dependências nativas.
-
-### Atualizações OTA
-
-O JavaScript do app é publicado no EAS Update (expo.dev, projeto `musika`, canal `production`) a cada push na `main` que mexa em `mobile/`. O app confere ao abrir, baixa em segundo plano e usa o código novo na próxima abertura; em **Configurações → Buscar atualizações** dá para baixar e reiniciar na hora. O workflow precisa do secret `EXPO_TOKEN` (token de acesso do expo.dev); o ID do projeto fica em `mobile/app.config.ts`.
-
-Um update OTA só chega a APKs com o mesmo `runtimeVersion`, que é o fingerprint do código nativo. Mudanças em dependências nativas, plugins ou no `app.config.ts` geram um fingerprint novo: esse código só chega pelo próximo APK (release). Subir só a versão não muda o fingerprint.
+Para testar o app antes de uma release, rode à mão **Actions → APK de teste → Run workflow**: ele compila o APK da branch escolhida, assinado com a chave das releases, e deixa como artefato do workflow por 14 dias. Rodado na `main`, também salva o cache do Gradle que as releases usam (o GitHub não deixa uma tag usar o cache de outra, só o da `main`). Rode de novo depois de atualizar dependências.
 
 ### Assinatura do APK
 
-O Android só instala uma versão nova por cima da antiga se as duas forem assinadas com a mesma chave e o `versionCode` for maior. Por isso toda release é assinada com uma keystore fixa guardada nos secrets do repositório, e o `android.versionCode` em `mobile/app.config.ts` sobe a cada release junto com a `version`. O app usa o mesmo `applicationId` (`dev.musika.app`) e a mesma chave do antigo app em Kotlin, então instala por cima dele.
+O Android só instala uma versão nova por cima da antiga se as duas forem assinadas com a mesma chave e o `versionCode` for maior. Por isso toda release é assinada com uma keystore fixa guardada nos secrets do repositório, e o `versionCode` em `android/app/build.gradle.kts` sobe a cada release junto com o `versionName`. O app nativo em Compose usa o `applicationId` `dev.musika.app` com uma chave nova (a antiga se perdeu): quem tinha o app React Native precisa desinstalar uma vez antes de instalar o novo.
 
 Para criar a chave (uma vez só, com o `keytool` que vem com o JDK):
 
@@ -110,7 +104,7 @@ gh secret set ANDROID_KEY_ALIAS -R leticia-antonini/Musika -b musika
 gh secret set ANDROID_KEY_PASSWORD -R leticia-antonini/Musika        # a mesma senha
 ```
 
-Sem esses secrets o workflow de release falha antes de compilar. Para gerar um APK de release assinado na sua máquina, exporte `MUSIKA_KEYSTORE_FILE`, `MUSIKA_KEYSTORE_PASSWORD`, `MUSIKA_KEY_ALIAS` e `MUSIKA_KEY_PASSWORD` antes de `npx expo prebuild -p android` e `./gradlew assembleRelease` (em `mobile/android`); sem elas a release local sai assinada com a chave de debug, só para teste.
+Sem esses secrets o workflow de release falha antes de compilar. Para gerar um APK de release assinado na sua máquina, exporte `MUSIKA_KEYSTORE_FILE`, `MUSIKA_KEYSTORE_PASSWORD`, `MUSIKA_KEY_ALIAS` e `MUSIKA_KEY_PASSWORD` antes de `./gradlew assembleRelease` (em `android/`); sem elas a release local sai assinada com a chave de debug, só para teste.
 
 ## Letras
 
@@ -118,7 +112,7 @@ Coloque um arquivo `.lrc` com o mesmo nome da música na mesma pasta (ex.: `Band
 
 ## App Android
 
-Baixe o APK da [última release](https://github.com/leticia-antonini/Musika/releases/latest), ou rode `npm install` e `npx expo run:android` em `mobile/` (precisa do Android SDK). No primeiro acesso, informe o endereço do servidor (ex.: `192.168.0.10:4533`), usuário e senha. Contas novas são criadas pelo painel admin.
+Baixe o APK da [última release](https://github.com/leticia-antonini/Musika/releases/latest), ou rode `./gradlew installDebug` em `android/` (precisa do Android SDK e do JDK 17). No primeiro acesso, informe o endereço do servidor (ex.: `192.168.0.10:4533`), usuário e senha. Contas novas são criadas pelo painel admin.
 
 ## Downloads Deezer
 

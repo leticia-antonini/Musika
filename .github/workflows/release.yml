@@ -2,7 +2,7 @@ name: Release
 
 # Único workflow do projeto: roda só quando uma release é publicada no GitHub (ex.: tag v0.2.0).
 # - Testa o servidor (lint, typecheck, testes) antes de publicar a imagem.
-# - Compila o APK do app (mobile/, React Native + Expo), assinado com a chave fixa dos secrets
+# - Compila o APK do app (android/, Kotlin + Jetpack Compose), assinado com a chave fixa dos secrets
 #   ANDROID_*, e anexa à release.
 # - Publica a imagem do servidor em ghcr.io/<dono>/musika-server com as tags da versão e "latest".
 on:
@@ -29,36 +29,27 @@ jobs:
       contents: write
     defaults:
       run:
-        working-directory: mobile
+        working-directory: android
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: mobile/package-lock.json
       # O cache do Gradle de uma release (tag) não é visto pelas próximas: o GitHub só deixa
       # restaurar cache da própria tag ou da main. O cache vem do workflow manual
-      # mobile-apk.yml ("APK de teste"), rodado na main.
+      # android-apk.yml ("APK de teste"), rodado na main.
       - uses: gradle/actions/setup-gradle@v4
-      - run: npm ci
       - name: Conferir versão do app
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           # O Android só instala por cima se o versionCode subir; o bump é feito junto com a versão.
-          name=$(npx expo config --json --type public | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).version))')
+          name=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
           if [ "v${name}" != "$TAG" ]; then
-            echo "::error::A versão em mobile/app.config.ts é ${name}, mas a tag é ${TAG}. Suba version e android.versionCode antes da release."
+            echo "::error::O versionName em android/app/build.gradle.kts é ${name}, mas a tag é ${TAG}. Suba versionName e versionCode antes da release."
             exit 1
           fi
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test -- --ci
       - name: Preparar chave de assinatura
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -76,13 +67,7 @@ jobs:
           fi
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/musika-release.jks"
           echo "MUSIKA_KEYSTORE_FILE=$RUNNER_TEMP/musika-release.jks" >> "$GITHUB_ENV"
-      # Gera a pasta android/ do projeto Expo (não fica no repositório) e compila a release,
-      # assinada pelo plugin plugins/withReleaseSigning.js.
-      - run: npx expo prebuild --platform android --no-install
-      # Só arm64-v8a: é a arquitetura de praticamente todo celular Android atual, e compilar o
-      # código C++ das bibliotecas para as quatro ABIs quadruplica o tempo do build.
-      - run: ./gradlew assembleRelease --build-cache -PreactNativeArchitectures=arm64-v8a
-        working-directory: mobile/android
+      - run: ./gradlew testDebugUnitTest lintDebug assembleRelease
         env:
           MUSIKA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           MUSIKA_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -92,7 +77,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk "musika-${TAG}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "musika-${TAG}.apk"
           gh release upload "$TAG" "musika-${TAG}.apk" --clobber
 
   server-image:
