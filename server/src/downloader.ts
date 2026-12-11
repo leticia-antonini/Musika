@@ -63,6 +63,11 @@ export interface DeezerArtistPage {
   releases: DeezerRelease[];
 }
 
+/** Uma sessão logada no Deezer que baixa uma faixa (pelo id) para `dir` e devolve o caminho absoluto. */
+export interface DeezerSession {
+  download: (deezerId: string, dir: string) => Promise<string>;
+}
+
 /** O Deezer não conhece o item pedido. */
 export class DeezerNotFoundError extends Error {}
 
@@ -124,8 +129,8 @@ const FORMATS: Record<string, number> = {
   "128": TrackFormats.MP3_128,
   "320": TrackFormats.MP3_320,
   flac: TrackFormats.FLAC,
-  // Opus: baixa na melhor qualidade disponível e converte com o ffmpeg depois.
-  opus: TrackFormats.FLAC,
+  // Opus: baixa em MP3 320 e converte com o ffmpeg depois (em Opus 128 o FLAC não faz diferença).
+  opus: TrackFormats.MP3_320,
 };
 
 export const BITRATES = ["128", "320", "flac", "opus"] as const;
@@ -174,6 +179,9 @@ async function deezerCall(call: () => Promise<unknown>) {
     throw error;
   }
 }
+
+/** `GET /track/isrc:<código>` na API pública; lança DeezerNotFoundError se não existir. */
+export const deezerTrackByIsrc = (isrc: string) => deezerCall(() => new Deezer().api.call(`track/isrc:${isrc}`));
 
 export const defaultDeezerApi: DeezerApi = {
   search: (endpoint, query) => {
@@ -287,6 +295,67 @@ export class Downloader {
 
   get enabled() {
     return Boolean(this.config.arl?.trim() || (this.config.email?.trim() && this.config.password));
+  }
+
+  /**
+   * Login no Deezer para baixar faixas avulsas em MP3 320 (sem cair para 128) numa pasta temporária.
+   * Usado por "Baixar de novo em 320" (upgrade.ts).
+   */
+  async openSession(): Promise<DeezerSession> {
+    if (!this.enabled) {
+      throw new Error("Configure email e senha do Deezer ou um ARL no servidor para habilitar downloads.");
+    }
+    const {
+      DEFAULT_SETTINGS,
+      Downloader: DeemixEngine,
+      OverwriteOption,
+      generateDownloadObject,
+    } = (await import("@karlincoder/deemix")) as unknown as DeemixRuntime;
+    const deezer = new Deezer();
+    await this.authenticate(deezer);
+    if (!deezer.currentUser?.can_stream_hq) {
+      throw new Error("A conta do Deezer configurada não tem acesso a MP3 320 (só contas pagas têm).");
+    }
+    return {
+      download: async (deezerId, dir) => {
+        if (!/^\d{1,20}$/.test(deezerId)) throw new Error("Item do Deezer inválido.");
+        let file: string | undefined;
+        let failure: string | undefined;
+        const listener = {
+          send: (event: string, data?: DeemixListenerData) => {
+            if (event !== "updateQueue" || !data) return;
+            if (data.downloaded === true && typeof data.downloadPath === "string") file = data.downloadPath;
+            if (data.failed === true) failure = deemixFailure(data);
+          },
+        };
+        const url = `https://www.deezer.com/track/${deezerId}`;
+        const objects = await generateDownloadObject(deezer, url, TrackFormats.MP3_320, {}, listener);
+        const item = Array.isArray(objects) ? objects[0] : objects;
+        if (!item) throw new Error("Nada para baixar neste item.");
+        const settings = {
+          ...DEFAULT_SETTINGS,
+          downloadLocation: `${dir}/`,
+          maxBitrate: TrackFormats.MP3_320,
+          queueConcurrency: 1,
+          createArtistFolder: false,
+          createAlbumFolder: false,
+          createSingleFolder: false,
+          createPlaylistFolder: false,
+          createCDFolder: false,
+          tracknameTemplate: "%track_id%",
+          albumTracknameTemplate: "%track_id%",
+          saveArtwork: false,
+          saveArtworkArtist: false,
+          fallbackBitrate: false,
+          fallbackSearch: false,
+          overwriteFile: OverwriteOption.DONT_OVERWRITE,
+          executeCommand: "",
+        };
+        await new DeemixEngine(deezer, item, settings, listener).start();
+        if (!file) throw new Error(failure ?? "O Deezer não entregou a faixa.");
+        return file;
+      },
+    };
   }
 
   /** Busca faixas, álbuns ou artistas no Deezer; sem `type`, os três (nessa ordem). */
@@ -436,9 +505,9 @@ export class Downloader {
         albumTracknameTemplate: "%tracknumber% - %title%",
         padTracks: true,
         paddingSize: 2,
-        // Para Opus pedimos FLAC só como fonte: sem acesso a lossless na conta, o deemix cai para
-        // 320/128 em vez de falhar a faixa. Nas outras qualidades, a escolhida é respeitada.
-        fallbackBitrate: job.bitrate === "opus",
+        // Sem cair para uma qualidade menor: uma faixa sem 320 (ou uma conta sem acesso) falha com o
+        // motivo, em vez de virar um MP3 128 (ou um Opus feito a partir dele).
+        fallbackBitrate: false,
         overwriteFile: OverwriteOption.DONT_OVERWRITE,
         executeCommand: "",
         tags: { ...(DEFAULT_SETTINGS.tags as Record<string, unknown>), syncedLyrics: true },

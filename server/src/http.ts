@@ -11,6 +11,7 @@ import type { Library } from "./library/library.ts";
 import type { LyricsFetcher } from "./library/lrclib.ts";
 import type { Organizer } from "./library/organize.ts";
 import type { Transcoder } from "./library/transcode.ts";
+import type { Upgrader } from "./library/upgrade.ts";
 
 export interface Deps {
   config: Config;
@@ -21,6 +22,7 @@ export interface Deps {
   lyrics: LyricsFetcher;
   organizer: Organizer;
   covers: CoverFetcher;
+  upgrader: Upgrader;
   loginLimiter: LoginLimiter;
 }
 

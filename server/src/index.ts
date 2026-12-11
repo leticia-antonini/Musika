@@ -5,12 +5,13 @@ import { purgeExpiredSessions } from "./auth/sessions.ts";
 import { createUser, userCount } from "./auth/users.ts";
 import { loadConfig } from "./config.ts";
 import { openDatabase } from "./db/index.ts";
-import { Downloader, defaultDeezerApi } from "./downloader.ts";
+import { Downloader, deezerTrackByIsrc, defaultDeezerApi } from "./downloader.ts";
 import { CoverFetcher, httpCoverDownload } from "./library/covers.ts";
 import { Library } from "./library/library.ts";
 import { LyricsFetcher, lrclibHttp } from "./library/lrclib.ts";
 import { Organizer } from "./library/organize.ts";
 import { Transcoder } from "./library/transcode.ts";
+import { Upgrader } from "./library/upgrade.ts";
 
 const config = loadConfig();
 const db = openDatabase(join(config.dataDir, "musika.db"));
@@ -50,6 +51,11 @@ const app = createApp({
   transcoder,
   lyrics,
   organizer: new Organizer(db, library),
+  upgrader: new Upgrader(db, library, transcoder, {
+    trackByIsrc: deezerTrackByIsrc,
+    searchTracks: (query) => defaultDeezerApi.search("track", query),
+    openSession: () => downloader.openSession(),
+  }),
   covers: new CoverFetcher(db, library, {
     searchAlbums: (query) => defaultDeezerApi.search("album", query),
     download: httpCoverDownload,

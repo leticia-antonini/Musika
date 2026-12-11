@@ -114,4 +114,7 @@ export const migrations: (string | ((db: DB) => void))[] = [
   splitExistingArtists,
   // Álbuns com o artista "A, B" (como o deemix grava o artista do álbum quando há mais de um).
   splitCommaAlbumArtists,
+  // Bitrate (kbps) do arquivo de onde um .opus foi convertido; NULL quando não se sabe (convertido antes
+  // desta versão). "Baixar de novo em 320" usa para achar os Opus feitos a partir de MP3 128.
+  "ALTER TABLE tracks ADD COLUMN source_bitrate INTEGER",
 ];

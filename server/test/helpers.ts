@@ -13,6 +13,7 @@ import { Library } from "../src/library/library.ts";
 import { type LrclibApi, LyricsFetcher } from "../src/library/lrclib.ts";
 import { Organizer } from "../src/library/organize.ts";
 import { Transcoder } from "../src/library/transcode.ts";
+import { Upgrader, type UpgradeSources } from "../src/library/upgrade.ts";
 
 /** WAV PCM 16-bit mono de silêncio. */
 export function makeWav(seconds = 1, sampleRate = 8000): Uint8Array {
@@ -64,6 +65,8 @@ export async function setup(
     lrclibApi?: LrclibApi | null;
     /** Deezer falso para a busca de capas; sem ele, falha como se estivesse sem rede. */
     coverSources?: Partial<CoverSources>;
+    /** Deezer falso para "Baixar de novo em 320". */
+    upgradeSources?: Partial<UpgradeSources>;
   } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), "musika-test-"));
@@ -100,6 +103,12 @@ export async function setup(
     lyrics,
   );
   const organizer = new Organizer(db, library);
+  const upgrader = new Upgrader(db, library, transcoder, {
+    trackByIsrc: offline,
+    searchTracks: offline,
+    openSession: offline,
+    ...options.upgradeSources,
+  });
   const covers = new CoverFetcher(db, library, { searchAlbums: offline, download: offline, ...options.coverSources });
   const app = createApp({
     config,
@@ -110,6 +119,7 @@ export async function setup(
     lyrics,
     organizer,
     covers,
+    upgrader,
     loginLimiter: new LoginLimiter(),
   });
 
@@ -146,6 +156,7 @@ export async function setup(
     lyrics,
     organizer,
     covers,
+    upgrader,
     writeFile,
     addUser,
     login,

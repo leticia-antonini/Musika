@@ -50,6 +50,7 @@ export function adminRoutes({
   lyrics,
   organizer,
   covers,
+  upgrader,
   loginLimiter,
 }: Deps) {
   const admin = new Hono<AppEnv>();
@@ -279,6 +280,25 @@ export function adminRoutes({
               </button>
             </form>
           )}
+          {downloader.enabled && transcoder.available && (
+            <form
+              class="inline"
+              method="post"
+              action="/admin/library/upgrade"
+              onsubmit={confirmSubmit(
+                `Baixar de novo do Deezer, em MP3 320 convertido para Opus, as músicas ${path ? "desta pasta" : "da biblioteca"} em menos de 320 kbps (e os Opus de origem desconhecida)? Os arquivos são trocados no lugar; playlists, favoritos e letras continuam valendo.`,
+              )}
+            >
+              <input type="hidden" name="path" value={path} />
+              <button
+                class="secondary"
+                type="submit"
+                title="Troca MP3 128 e Opus feitos a partir dele por Opus a partir de MP3 320"
+              >
+                Baixar de novo em 320 {path ? "(pasta)" : "(tudo)"}
+              </button>
+            </form>
+          )}
           {lyrics.available && (
             <form class="inline" method="post" action="/admin/library/lyrics">
               <input type="hidden" name="path" value={path} />
@@ -319,6 +339,29 @@ export function adminRoutes({
                     <td>
                       {job.done}/{job.total} álbum(ns) · {job.found} corrigido(s) · {job.notFound} não encontrado(s)
                       {job.failed ? ` · ${job.failed} com erro` : ""}
+                      {job.current && <div class="muted">{job.current}</div>}
+                    </td>
+                    <td>{job.error ?? ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {upgrader.list().length > 0 && (
+          <div class="card">
+            <h2>Baixar de novo em 320</h2>
+            <table>
+              <tbody>
+                {upgrader.list().map((job) => (
+                  <tr>
+                    <td>{TRANSCODE_LABELS[job.status].replace("Convertendo", "Baixando")}</td>
+                    <td>
+                      <a href={libraryAt(job.path)}>{job.path || "Biblioteca"}</a>
+                      <div class="muted">
+                        {job.done}/{job.total} · {job.upgraded} trocada(s) · {job.notFound} não encontrada(s) no Deezer
+                        {job.failed ? ` · ${job.failed} com erro` : ""}
+                      </div>
                       {job.current && <div class="muted">{job.current}</div>}
                     </td>
                     <td>{job.error ?? ""}</td>
@@ -524,6 +567,17 @@ export function adminRoutes({
   admin.post("/library/covers", (c) => {
     covers.start();
     return back(c, libraryAt(""), "ok", "Correção de capas adicionada à fila. Atualize a página para acompanhar.");
+  });
+
+  admin.post("/library/upgrade", async (c) => {
+    const body = await c.req.parseBody();
+    const path = String(body.path ?? "");
+    try {
+      upgrader.start(path);
+      return back(c, libraryAt(path), "ok", "Adicionado à fila. Atualize a página para acompanhar.");
+    } catch (e) {
+      return back(c, libraryAt(path), "err", errMsg(e));
+    }
   });
 
   admin.post("/library/lyrics", async (c) => {

@@ -34,16 +34,20 @@ interface Picture {
   data: Uint8Array;
 }
 
-/** A capa embutida no original (a primeira), ou null. Capas enormes ficam de fora. */
-async function embeddedPicture(abs: string): Promise<Picture | null> {
+/** A capa embutida no original (a primeira; capas enormes ficam de fora) e o bitrate dele, em kbps. */
+async function readSource(abs: string): Promise<{ picture: Picture | null; bitrate: number | null }> {
   try {
     const meta = await parseFile(abs, { skipPostHeaders: true });
+    const bitrate = meta.format.bitrate ? Math.round(meta.format.bitrate / 1000) : null;
     const pic = meta.common.picture?.[0];
-    if (!pic || pic.data.length === 0 || pic.data.length > 8 * 1024 * 1024) return null;
-    return { format: pic.format.includes("/") ? pic.format : `image/${pic.format}`, data: pic.data };
+    if (!pic || pic.data.length === 0 || pic.data.length > 8 * 1024 * 1024) return { picture: null, bitrate };
+    return {
+      picture: { format: pic.format.includes("/") ? pic.format : `image/${pic.format}`, data: pic.data },
+      bitrate,
+    };
   } catch {
     // Sem capa: a faixa só fica sem arte, não é motivo para falhar a conversão.
-    return null;
+    return { picture: null, bitrate: null };
   }
 }
 
@@ -104,10 +108,36 @@ export class Transcoder {
 
     // Começa com ponto: a varredura e o painel ignoram o temporário enquanto o ffmpeg escreve.
     const tmpAbs = join(dir, `.${stem}.opus.part`);
+    let sourceBitrate: number | null;
+    try {
+      sourceBitrate = await this.encode(srcAbs, tmpAbs);
+      await rename(tmpAbs, dstAbs);
+    } catch (error) {
+      await rm(tmpAbs, { force: true });
+      throw error;
+    }
+    replaceTrackFile(this.library, src, dst);
+    await rm(srcAbs, { force: true });
+    const scan = await this.library.scanPaths([dst]);
+    const scanError = scan.errors[0];
+    if (scanError) throw new Error(`Convertida, mas a leitura do .opus falhou: ${scanError.error}`);
+    this.library.db
+      .query("UPDATE tracks SET source_bitrate = $sourceBitrate WHERE path = $dst")
+      .run({ sourceBitrate, dst });
+    return dst;
+  }
+
+  /**
+   * Codifica `srcAbs` em Opus no arquivo `dstAbs` (que deve começar com ponto, para a varredura ignorar
+   * enquanto o ffmpeg escreve) e devolve o bitrate do original, em kbps. A capa vai junto.
+   */
+  async encode(srcAbs: string, dstAbs: string): Promise<number | null> {
+    const dir = dirname(dstAbs);
+    const source = await readSource(srcAbs);
+    const picture = source.picture;
     // O muxer Ogg do ffmpeg não aceita a capa como stream; ela vai na tag METADATA_BLOCK_PICTURE, por um
     // arquivo ffmetadata (a capa em base64 não cabe numa linha de comando).
-    const picture = await embeddedPicture(srcAbs);
-    const metaAbs = join(dir, `.${stem}.ffmeta`);
+    const metaAbs = `${dstAbs}.ffmeta`;
     if (picture) await Bun.write(metaAbs, `;FFMETADATA1\nMETADATA_BLOCK_PICTURE=${pictureBlock(picture)}\n`);
     try {
       await this.run([
@@ -127,22 +157,13 @@ export class Transcoder {
         "on",
         "-f",
         "opus",
-        tmpAbs,
+        dstAbs,
       ]);
       await this.keepCover(picture, dir);
-      await rename(tmpAbs, dstAbs);
-    } catch (error) {
-      await rm(tmpAbs, { force: true });
-      throw error;
     } finally {
       await rm(metaAbs, { force: true });
     }
-    replaceTrackFile(this.library, src, dst);
-    await rm(srcAbs, { force: true });
-    const scan = await this.library.scanPaths([dst]);
-    const scanError = scan.errors[0];
-    if (scanError) throw new Error(`Convertida, mas a leitura do .opus falhou: ${scanError.error}`);
-    return dst;
+    return source.bitrate;
   }
 
   /** Enfileira a conversão de um arquivo ou de todas as músicas de uma pasta (recursivamente). */
