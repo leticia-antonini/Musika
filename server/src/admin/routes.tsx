@@ -1,4 +1,5 @@
 /** @jsxImportSource hono/jsx */
+import { stat } from "node:fs/promises";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -12,17 +13,26 @@ import * as catalog from "../library/catalog.ts";
 import { createFolder, deletePath, listFolder, movePath, saveUploads } from "../library/files.ts";
 import { COVER_ID_RE } from "../library/library.ts";
 import { readLyrics } from "../library/lyrics.ts";
-import { normalizeRel, parentOf, toAbsolute } from "../library/paths.ts";
+import { audioMime, normalizeRel, parentOf, toAbsolute } from "../library/paths.ts";
+import type { TranscodeStatus } from "../library/transcode.ts";
 import { confirmSubmit, formatBytes, formatDuration, Page } from "./layout.tsx";
 
 const COOKIE = "musika_admin";
+
+const TRANSCODE_LABELS: Record<TranscodeStatus, string> = {
+  queued: "Na fila",
+  running: "Convertendo",
+  completed: "Concluída",
+  completed_with_errors: "Concluída com erros",
+  failed: "Falhou",
+};
 
 /**
  * Painel admin renderizado no servidor (hono/jsx), montado em /admin.
  * Só contas com papel "admin" entram. Sessão por cookie HttpOnly; formulários protegidos por
  * verificação de Origin (middleware csrf). Mensagens de retorno vão em ?ok= / ?err= no redirect.
  */
-export function adminRoutes({ db, library, config, downloader, loginLimiter }: Deps) {
+export function adminRoutes({ db, library, config, downloader, transcoder, loginLimiter }: Deps) {
   const admin = new Hono<AppEnv>();
   admin.use("*", csrf());
 
@@ -207,7 +217,45 @@ export function adminRoutes({ db, library, config, downloader, loginLimiter }: D
             <input type="file" name="files" multiple accept="audio/*,.lrc" required />
             <button type="submit">Enviar músicas e letras</button>
           </form>
+          {transcoder.available && (
+            <form
+              class="inline"
+              method="post"
+              action="/admin/library/transcode"
+              onsubmit={confirmSubmit(
+                `Converter para Opus ${transcoder.opusBitrate} kbps todas as músicas ${path ? "desta pasta" : "da biblioteca"}? Os arquivos originais serão apagados.`,
+              )}
+            >
+              <input type="hidden" name="path" value={path} />
+              <button class="secondary" type="submit">
+                Converter {path ? "pasta" : "tudo"} para Opus
+              </button>
+            </form>
+          )}
         </div>
+        {transcoder.list().length > 0 && (
+          <div class="card">
+            <h2>Conversões para Opus</h2>
+            <table>
+              <tbody>
+                {transcoder.list().map((job) => (
+                  <tr>
+                    <td>{TRANSCODE_LABELS[job.status]}</td>
+                    <td>
+                      {job.path || "Biblioteca"}
+                      {job.current && <div class="muted">{job.current}</div>}
+                    </td>
+                    <td class="muted">
+                      {job.done}/{job.total}
+                      {job.failed ? ` · ${job.failed} com erro` : ""}
+                    </td>
+                    <td>{job.error ?? ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
         <div class="card">
           <table>
             <thead>
@@ -263,6 +311,22 @@ export function adminRoutes({ db, library, config, downloader, loginLimiter }: D
                         Apagar
                       </button>
                     </form>
+                    {transcoder.available &&
+                      e.type === "file" &&
+                      audioMime(e.name) &&
+                      !e.name.toLowerCase().endsWith(".opus") && (
+                        <form
+                          class="inline"
+                          method="post"
+                          action="/admin/library/transcode"
+                          onsubmit={confirmSubmit(`Converter "${e.name}" para Opus? O original será apagado.`)}
+                        >
+                          <input type="hidden" name="path" value={e.path} />
+                          <button class="secondary" type="submit">
+                            Opus
+                          </button>
+                        </form>
+                      )}
                   </td>
                 </tr>
               ))}
@@ -320,6 +384,19 @@ export function adminRoutes({ db, library, config, downloader, loginLimiter }: D
     }
   });
 
+  admin.post("/library/transcode", async (c) => {
+    const body = await c.req.parseBody();
+    const path = String(body.path ?? "");
+    let folder = parentOf(path);
+    try {
+      const job = await transcoder.convert(path);
+      if ((await stat(toAbsolute(library.root, job.path))).isDirectory()) folder = job.path;
+      return back(c, libraryAt(folder), "ok", "Conversão para Opus adicionada à fila.");
+    } catch (e) {
+      return back(c, libraryAt(folder), "err", errMsg(e));
+    }
+  });
+
   admin.post("/library/delete", async (c) => {
     const body = await c.req.parseBody();
     const path = String(body.path ?? "");
@@ -337,6 +414,7 @@ export function adminRoutes({ db, library, config, downloader, loginLimiter }: D
     ["320", "MP3 320 kbps"],
     ["flac", "FLAC"],
     ["128", "MP3 128 kbps"],
+    ["opus", `Opus ${transcoder.opusBitrate} kbps`],
   ] as const;
   const kindParam = (value: unknown) => DOWNLOAD_KINDS.find((kind) => kind === value) as DownloadKind | undefined;
   const downloadsAt = (q: string, type: DownloadKind | undefined, bitrate: string) => {
@@ -390,7 +468,7 @@ export function adminRoutes({ db, library, config, downloader, loginLimiter }: D
             </select>
             <select name="bitrate">
               {BITRATES.map(([value, label]) => (
-                <option value={value} selected={bitrate === value}>
+                <option value={value} selected={bitrate === value} disabled={value === "opus" && !transcoder.available}>
                   {label}
                 </option>
               ))}

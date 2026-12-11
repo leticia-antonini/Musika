@@ -251,3 +251,26 @@ export function recentAlbums(db: DB, limit: number): AlbumDto[] {
 export function randomTracks(db: DB, limit: number): TrackDto[] {
   return db.query<Row, { limit: number }>(`${TRACK_SELECT} ORDER BY RANDOM() LIMIT $limit`).all({ limit }).map(toTrack);
 }
+
+/** Títulos dos álbuns de um artista (como artista do álbum ou de alguma faixa), para marcar o que já existe. */
+export function albumTitlesByArtist(db: DB, name: string): string[] {
+  return db
+    .query<{ title: string }, { name: string }>(
+      `SELECT al.title FROM albums al JOIN artists ar ON ar.id = al.artist_id WHERE ar.name = $name
+       UNION
+       SELECT al.title FROM tracks t JOIN artists ar ON ar.id = t.artist_id JOIN albums al ON al.id = t.album_id
+       WHERE ar.name = $name`,
+    )
+    .all({ name })
+    .map((row) => row.title);
+}
+
+/** Títulos das faixas de um artista. */
+export function trackTitlesByArtist(db: DB, name: string): string[] {
+  return db
+    .query<{ title: string }, { name: string }>(
+      "SELECT DISTINCT t.title FROM tracks t JOIN artists ar ON ar.id = t.artist_id WHERE ar.name = $name",
+    )
+    .all({ name })
+    .map((row) => row.title);
+}

@@ -149,3 +149,15 @@ async function uniqueName(dirAbs: string, name: string): Promise<string> {
   for (let i = 1; await exists(join(dirAbs, candidate)); i++) candidate = `${stem} (${i})${ext}`;
   return candidate;
 }
+
+/**
+ * Troca o arquivo de uma faixa por outro (ex.: depois de converter para Opus): só reescreve o caminho no
+ * banco, preservando o id da faixa. Quem chama cuida dos arquivos e de reindexar o novo.
+ */
+export function replaceTrackFile(lib: Library, from: string, to: string) {
+  const src = normalizeRel(from);
+  const dst = normalizeRel(to);
+  lib.db
+    .query("UPDATE tracks SET path = $dst, folder = $folder WHERE path = $src")
+    .run({ src, dst, folder: parentOf(dst) });
+}

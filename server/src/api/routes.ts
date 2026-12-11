@@ -4,7 +4,7 @@ import { z } from "zod";
 import { clientIp, tooManyAttempts } from "../auth/ratelimit.ts";
 import { createSession, deleteSession, resolveSession } from "../auth/sessions.ts";
 import { setPassword, verifyPassword } from "../auth/users.ts";
-import { DOWNLOAD_KINDS } from "../downloader.ts";
+import { BITRATES, DeezerNotFoundError, DOWNLOAD_KINDS } from "../downloader.ts";
 import {
   type AppEnv,
   badRequest,
@@ -21,6 +21,7 @@ import { listFolder } from "../library/files.ts";
 import { COVER_ID_RE } from "../library/library.ts";
 import { readLyrics } from "../library/lyrics.ts";
 import { toAbsolute } from "../library/paths.ts";
+import { TranscoderUnavailableError } from "../library/transcode.ts";
 import * as userdata from "../userdata.ts";
 import { fileResponse } from "./stream.ts";
 
@@ -32,7 +33,7 @@ const STREAM_PATH = /\/tracks\/\d+\/stream$/;
  * API REST consumida pelo app Android, montada em /api/v1.
  * Autenticação: `Authorization: Bearer <token>` obtido em POST /auth/login.
  */
-export function apiRoutes({ db, library, downloader, config, loginLimiter }: Deps) {
+export function apiRoutes({ db, library, downloader, transcoder, config, loginLimiter }: Deps) {
   const api = new Hono<AppEnv>();
 
   api.get("/server", (c) => c.json({ name: "Musika", apiVersion: API_VERSION }));
@@ -104,6 +105,17 @@ export function apiRoutes({ db, library, downloader, config, loginLimiter }: Dep
       return c.json({ error: "Não foi possível buscar no Deezer." }, 502);
     }
   });
+  // Página do artista: top músicas e lançamentos, marcando o que já está na biblioteca.
+  api.get("/downloads/artists/:id", async (c) => {
+    const id = c.req.param("id");
+    if (!/^\d{1,20}$/.test(id)) notFound();
+    try {
+      return c.json(await downloader.artistPage(id));
+    } catch (error) {
+      if (error instanceof DeezerNotFoundError) notFound();
+      return c.json({ error: "Não foi possível abrir o artista no Deezer." }, 502);
+    }
+  });
   api.post("/downloads", async (c) => {
     const body = await parseJson(
       c,
@@ -111,7 +123,7 @@ export function apiRoutes({ db, library, downloader, config, loginLimiter }: Dep
         type: z.enum(DOWNLOAD_KINDS),
         id: z.string().regex(/^\d{1,20}$/),
         title: z.string().trim().max(300),
-        bitrate: z.enum(["128", "320", "flac"]).optional(),
+        bitrate: z.enum(BITRATES).optional(),
       }),
     );
     if (!downloader.enabled) {
@@ -124,6 +136,24 @@ export function apiRoutes({ db, library, downloader, config, loginLimiter }: Dep
     }
   });
   api.get("/downloads/:id", (c) => c.json(downloader.get(c.req.param("id")) ?? notFound()));
+
+  // Conversão para Opus do que já está na biblioteca (arquivo ou pasta). Também reescreve arquivos
+  // compartilhados, então só admin.
+  api.use("/transcodes/*", (c, next) => {
+    if (c.get("user").role !== "admin") forbidden("Só administradores podem converter músicas.");
+    return next();
+  });
+  api.get("/transcodes", (c) => c.json(transcoder.list()));
+  api.post("/transcodes", async (c) => {
+    const body = await parseJson(c, z.object({ path: z.string().max(4096) }));
+    try {
+      return c.json(await transcoder.convert(body.path), 202);
+    } catch (error) {
+      if (error instanceof TranscoderUnavailableError) return c.json({ error: error.message }, 503);
+      throw error;
+    }
+  });
+  api.get("/transcodes/:id", (c) => c.json(transcoder.get(c.req.param("id")) ?? notFound()));
 
   api.put("/me/password", async (c) => {
     const user = c.get("user");

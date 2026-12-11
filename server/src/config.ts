@@ -14,6 +14,8 @@ export interface Config {
   deemixRecaptchaToken: string | undefined;
   downloaderBitrate: string;
   downloaderMaxConcurrent: number;
+  ffmpegPath: string;
+  opusBitrate: number;
   trustProxy: boolean;
 }
 
@@ -37,6 +39,8 @@ export function loadConfig(env: Record<string, string | undefined> = Bun.env): C
     deemixRecaptchaToken: env.MUSIKA_DEEMIX_RECAPTCHA_TOKEN,
     downloaderBitrate: env.MUSIKA_DOWNLOADER_BITRATE ?? "320",
     downloaderMaxConcurrent: Math.max(int(env.MUSIKA_DOWNLOADER_MAX_CONCURRENT, 1), 1),
+    ffmpegPath: env.MUSIKA_FFMPEG_PATH?.trim() || "ffmpeg",
+    opusBitrate: Math.min(Math.max(int(env.MUSIKA_OPUS_BITRATE, 128), 32), 256),
     trustProxy: ["1", "true", "yes"].includes((env.MUSIKA_TRUST_PROXY ?? "").toLowerCase()),
   };
 }

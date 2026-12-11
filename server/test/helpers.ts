@@ -7,8 +7,9 @@ import { LoginLimiter } from "../src/auth/ratelimit.ts";
 import { createUser, type Role } from "../src/auth/users.ts";
 import { loadConfig } from "../src/config.ts";
 import { openDatabase } from "../src/db/index.ts";
-import { type DeezerSearchApi, Downloader } from "../src/downloader.ts";
+import { type DeezerApi, type DeezerSearchApi, Downloader } from "../src/downloader.ts";
 import { Library } from "../src/library/library.ts";
+import { Transcoder } from "../src/library/transcode.ts";
 
 /** WAV PCM 16-bit mono de silêncio. */
 export function makeWav(seconds = 1, sampleRate = 8000): Uint8Array {
@@ -43,7 +44,14 @@ export async function makeTaggedWav(tags: { title?: string; artist?: string; alb
   });
 }
 
-export async function setup(options: { searchApi?: DeezerSearchApi; deemixArl?: string } = {}) {
+export async function setup(
+  options: {
+    searchApi?: DeezerSearchApi;
+    deezerApi?: Partial<DeezerApi>;
+    deemixArl?: string;
+    ffmpegPath?: string;
+  } = {},
+) {
   const root = mkdtempSync(join(tmpdir(), "musika-test-"));
   const libraryDir = join(root, "music");
   const dataDir = join(root, "data");
@@ -51,6 +59,11 @@ export async function setup(options: { searchApi?: DeezerSearchApi; deemixArl?: 
   const config = loadConfig({ MUSIKA_LIBRARY_DIR: libraryDir, MUSIKA_DATA_DIR: dataDir });
   const db = openDatabase(":memory:");
   const library = new Library(db, libraryDir, dataDir);
+  const transcoder = new Transcoder(library, {
+    ffmpegPath: options.ffmpegPath ?? config.ffmpegPath,
+    opusBitrate: config.opusBitrate,
+  });
+  const offline = () => Promise.reject(new Error("Sem rede nos testes."));
   const downloader = new Downloader(
     library,
     {
@@ -61,9 +74,16 @@ export async function setup(options: { searchApi?: DeezerSearchApi; deemixArl?: 
       bitrate: config.downloaderBitrate,
       maxConcurrent: config.downloaderMaxConcurrent,
     },
-    options.searchApi ?? (() => Promise.reject(new Error("Sem rede nos testes."))),
+    transcoder,
+    {
+      search: options.searchApi ?? offline,
+      artist: offline,
+      artistTop: offline,
+      artistAlbums: offline,
+      ...options.deezerApi,
+    },
   );
-  const app = createApp({ config, db, library, downloader, loginLimiter: new LoginLimiter() });
+  const app = createApp({ config, db, library, downloader, transcoder, loginLimiter: new LoginLimiter() });
 
   const writeFile = async (rel: string, data: Uint8Array) => {
     const abs = join(libraryDir, rel);
@@ -94,6 +114,7 @@ export async function setup(options: { searchApi?: DeezerSearchApi; deemixArl?: 
     db,
     library,
     libraryDir,
+    transcoder,
     writeFile,
     addUser,
     login,

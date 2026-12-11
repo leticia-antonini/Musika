@@ -7,18 +7,25 @@ import { loadConfig } from "./config.ts";
 import { openDatabase } from "./db/index.ts";
 import { Downloader } from "./downloader.ts";
 import { Library } from "./library/library.ts";
+import { Transcoder } from "./library/transcode.ts";
 
 const config = loadConfig();
 const db = openDatabase(join(config.dataDir, "musika.db"));
 const library = new Library(db, config.libraryDir, config.dataDir);
-const downloader = new Downloader(library, {
-  arl: config.deemixArl,
-  email: config.deemixEmail,
-  password: config.deemixPassword,
-  recaptchaToken: config.deemixRecaptchaToken,
-  bitrate: config.downloaderBitrate,
-  maxConcurrent: config.downloaderMaxConcurrent,
-});
+const transcoder = new Transcoder(library, { ffmpegPath: config.ffmpegPath, opusBitrate: config.opusBitrate });
+if (!transcoder.available) console.warn(`ffmpeg não encontrado (${config.ffmpegPath}): conversão para Opus desligada.`);
+const downloader = new Downloader(
+  library,
+  {
+    arl: config.deemixArl,
+    email: config.deemixEmail,
+    password: config.deemixPassword,
+    recaptchaToken: config.deemixRecaptchaToken,
+    bitrate: config.downloaderBitrate,
+    maxConcurrent: config.downloaderMaxConcurrent,
+  },
+  transcoder,
+);
 
 if (userCount(db) === 0) {
   if (!config.adminPassword) {
@@ -29,7 +36,7 @@ if (userCount(db) === 0) {
   console.log(`Conta de administrador "${config.adminUsername}" criada.`);
 }
 
-const app = createApp({ config, db, library, downloader, loginLimiter: new LoginLimiter() });
+const app = createApp({ config, db, library, downloader, transcoder, loginLimiter: new LoginLimiter() });
 
 const server = Bun.serve({
   port: config.port,

@@ -33,7 +33,8 @@ A imagem do servidor é publicada a cada release em `ghcr.io/leticia-antonini/mu
    # MUSIKA_DEEMIX_PASSWORD=...                    # senha Deezer; segredo do servidor
    # MUSIKA_DEEMIX_RECAPTCHA_TOKEN=...             # opcional, curto prazo, se login exigir reCAPTCHA
    # MUSIKA_DEEMIX_ARL=...                         # fallback opcional; também é segredo
-   # MUSIKA_DOWNLOADER_BITRATE=320                # 128, 320 ou flac
+   # MUSIKA_DOWNLOADER_BITRATE=320                # 128, 320, flac ou opus
+   # MUSIKA_OPUS_BITRATE=128                      # kbps do Opus (32 a 256)
    # MUSIKA_DOWNLOADER_MAX_CONCURRENT=1
    # MUSIKA_TRUST_PROXY=true                       # só atrás de um proxy reverso (veja abaixo)
    ```
@@ -120,6 +121,12 @@ O servidor usa a publicação ESM `@karlincoder/deemix` 3.13.3 (GPL-3.0-or-later
 
 No painel (`/admin/downloads`), busque pelo nome de uma música, álbum ou artista e escolha o resultado a baixar; baixar um artista traz a discografia inteira. A busca usa a API pública do Deezer (`GET /api/v1/downloads/search?q=&type=`, só para admins) e o download (`POST /api/v1/downloads` com `{ type, id, title, bitrate }`) exige as credenciais acima.
 
+No app, a aba **Baixar** abre a página de um artista do Deezer (`GET /api/v1/downloads/artists/:id`) com as top músicas e os lançamentos separados em álbuns, EPs, singles e coletâneas. O que já existe na biblioteca é marcado pelo título (sem acentos, caixa ou sufixos como "(Deluxe Edition)").
+
+### Opus
+
+A imagem Docker traz um ffmpeg estático com libopus. Fora dela, instale o ffmpeg ou aponte `MUSIKA_FFMPEG_PATH`; sem ele, as opções de Opus ficam desligadas. Com a qualidade `opus`, o deemix baixa em FLAC (ou na melhor qualidade disponível) e cada faixa é convertida para `.opus` a `MUSIKA_OPUS_BITRATE` kbps. O que já está na biblioteca pode ser convertido pelo botão **Converter para Opus** no painel (**Arquivos**) e no app (menu da pasta), ou por `POST /api/v1/transcodes` com `{ path }`. A conversão troca o arquivo no lugar: o `.opus` herda as tags, a faixa mantém o id (playlists, favoritos e histórico continuam valendo), a letra `.lrc` continua associada, a capa embutida vai para `cover.jpg` na pasta (o Ogg não guarda a capa pelo ffmpeg) e **o original é apagado**.
+
 ## API
 
 Base `/api/v1`, autenticação `Authorization: Bearer <token>` obtido em `POST /auth/login`.
@@ -140,4 +147,6 @@ Base `/api/v1`, autenticação `Authorization: Bearer <token>` obtido em `POST /
 | GET / POST / PATCH / DELETE | `/playlists`, `/playlists/:id`, `POST /playlists/:id/tracks` | Playlists da conta |
 | GET / PUT / DELETE | `/favorites`, `/favorites/ids`, `/favorites/:trackId` | Favoritos da conta |
 | GET / POST | `/plays`, `/plays/recent`, `/plays/top` | Histórico da conta |
-| GET / POST | `/downloads`, `/downloads/:id` | Fila de downloads do servidor (bitrate `128`, `320` ou `flac`) |
+| GET / POST | `/downloads`, `/downloads/:id` | Fila de downloads do servidor (bitrate `128`, `320`, `flac` ou `opus`) |
+| GET | `/downloads/search?q=&type=`, `/downloads/artists/:id` | Busca e página de artista no Deezer (admin) |
+| GET / POST | `/transcodes`, `/transcodes/:id` | Conversão para Opus de um arquivo ou pasta (`{ path }`, admin) |

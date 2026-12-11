@@ -92,14 +92,18 @@ describe("downloads", () => {
   });
 
   test("enqueue aceita só tipos conhecidos e ids numéricos", () => {
-    const downloader = new Downloader(env.library, {
-      arl: "teste",
-      email: undefined,
-      password: undefined,
-      recaptchaToken: undefined,
-      bitrate: "320",
-      maxConcurrent: 0,
-    });
+    const downloader = new Downloader(
+      env.library,
+      {
+        arl: "teste",
+        email: undefined,
+        password: undefined,
+        recaptchaToken: undefined,
+        bitrate: "320",
+        maxConcurrent: 0,
+      },
+      env.transcoder,
+    );
     expect(() => downloader.enqueue({ type: "playlist" as "track", id: "1", title: "x" })).toThrow();
     expect(() => downloader.enqueue({ type: "track", id: "abc", title: "x" })).toThrow();
     expect(() => downloader.enqueue({ type: "track", id: "1/../2", title: "x" })).toThrow();
@@ -108,14 +112,18 @@ describe("downloads", () => {
   });
 
   test("email e senha habilitam login sem ARL", () => {
-    const downloader = new Downloader(env.library, {
-      arl: undefined,
-      email: "conta@example.com",
-      password: "senha",
-      recaptchaToken: undefined,
-      bitrate: "320",
-      maxConcurrent: 1,
-    });
+    const downloader = new Downloader(
+      env.library,
+      {
+        arl: undefined,
+        email: "conta@example.com",
+        password: "senha",
+        recaptchaToken: undefined,
+        bitrate: "320",
+        maxConcurrent: 1,
+      },
+      env.transcoder,
+    );
     expect(downloader.enabled).toBe(true);
   });
 });

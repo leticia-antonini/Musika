@@ -44,7 +44,7 @@ interface ExistingRow {
   metadata_locked: number;
 }
 
-const FOLDER_COVER_NAMES = ["cover", "folder", "front", "album"];
+export const FOLDER_COVER_NAMES = ["cover", "folder", "front", "album"];
 const COVER_EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 export const COVER_ID_RE = /^[a-f0-9]{40}\.(jpg|png|webp)$/;
 
@@ -320,7 +320,7 @@ function emptyResult(): ScanResult {
   return { added: 0, updated: 0, removed: 0, unchanged: 0, errors: [], startedAt: Date.now(), finishedAt: 0 };
 }
 
-async function* walk(dir: string): AsyncGenerator<string> {
+export async function* walk(dir: string): AsyncGenerator<string> {
   let entries: import("node:fs").Dirent[];
   try {
     entries = await readdir(dir, { withFileTypes: true });

@@ -7,12 +7,14 @@ import type { Config } from "./config.ts";
 import type { DB } from "./db/index.ts";
 import type { Downloader } from "./downloader.ts";
 import type { Library } from "./library/library.ts";
+import type { Transcoder } from "./library/transcode.ts";
 
 export interface Deps {
   config: Config;
   db: DB;
   library: Library;
   downloader: Downloader;
+  transcoder: Transcoder;
   loginLimiter: LoginLimiter;
 }
 

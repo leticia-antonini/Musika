@@ -1,8 +1,11 @@
 import { Deezer, TrackFormats } from "@karlincoder/deezer-sdk";
 
+import { albumTitlesByArtist, trackTitlesByArtist } from "./library/catalog.ts";
 import type { Library } from "./library/library.ts";
+import { toRel } from "./library/paths.ts";
+import type { Transcoder } from "./library/transcode.ts";
 
-type DeemixJobStatus = "queued" | "downloading" | "completed" | "completed_with_errors" | "failed";
+type DeemixJobStatus = "queued" | "downloading" | "transcoding" | "completed" | "completed_with_errors" | "failed";
 
 export const DOWNLOAD_KINDS = ["track", "album", "artist"] as const;
 export type DownloadKind = (typeof DOWNLOAD_KINDS)[number];
@@ -25,6 +28,41 @@ export interface DownloadTarget {
 
 /** Busca na API pública do Deezer (`search/<endpoint>`); devolve o JSON cru. Injetável nos testes. */
 export type DeezerSearchApi = (endpoint: DownloadKind, query: string) => Promise<unknown>;
+
+/** Chamadas à API pública do Deezer (sem login); devolvem o JSON cru. Injetáveis nos testes. */
+export interface DeezerApi {
+  search: DeezerSearchApi;
+  artist: (id: string) => Promise<unknown>;
+  artistTop: (id: string) => Promise<unknown>;
+  artistAlbums: (id: string) => Promise<unknown>;
+}
+
+export const RECORD_TYPES = ["album", "ep", "single", "compile"] as const;
+export type RecordType = (typeof RECORD_TYPES)[number];
+
+/** Um lançamento (álbum, EP, single ou coletânea) na página de um artista do Deezer. */
+export interface DeezerRelease {
+  id: string;
+  title: string;
+  coverUrl?: string;
+  recordType: RecordType;
+  year?: number;
+  tracks?: number;
+  inLibrary: boolean;
+}
+
+export interface DeezerTopTrack extends DownloadSearchResult {
+  inLibrary: boolean;
+}
+
+export interface DeezerArtistPage {
+  artist: { id: string; name: string; pictureUrl?: string; albums?: number; fans?: number };
+  top: DeezerTopTrack[];
+  releases: DeezerRelease[];
+}
+
+/** O Deezer não conhece o item pedido. */
+export class DeezerNotFoundError extends Error {}
 
 export interface DownloadJob {
   id: string;
@@ -84,16 +122,37 @@ const FORMATS: Record<string, number> = {
   "128": TrackFormats.MP3_128,
   "320": TrackFormats.MP3_320,
   flac: TrackFormats.FLAC,
+  // Opus: baixa na melhor qualidade disponível e converte com o ffmpeg depois.
+  opus: TrackFormats.FLAC,
 };
+
+export const BITRATES = ["128", "320", "flac", "opus"] as const;
 
 const SEARCH_LIMIT = 15;
 
-const defaultSearchApi: DeezerSearchApi = (endpoint, query) => {
-  const { api } = new Deezer();
-  const options = { limit: SEARCH_LIMIT };
-  if (endpoint === "track") return api.search_track(query, options);
-  if (endpoint === "album") return api.search_album(query, options);
-  return api.search_artist(query, options);
+/** A SDK lança `DataException` quando o item não existe (erro 800 da API). */
+async function deezerCall(call: () => Promise<unknown>) {
+  try {
+    return await call();
+  } catch (error) {
+    if (error instanceof Error && /DataException/.test(`${error.name} ${error.message}`)) {
+      throw new DeezerNotFoundError("Não encontrado no Deezer.");
+    }
+    throw error;
+  }
+}
+
+export const defaultDeezerApi: DeezerApi = {
+  search: (endpoint, query) => {
+    const { api } = new Deezer();
+    const options = { limit: SEARCH_LIMIT };
+    if (endpoint === "track") return api.search_track(query, options);
+    if (endpoint === "album") return api.search_album(query, options);
+    return api.search_artist(query, options);
+  },
+  artist: (id) => deezerCall(() => new Deezer().api.get_artist(id)),
+  artistTop: (id) => deezerCall(() => new Deezer().api.get_artist_top(id, { limit: 10 })),
+  artistAlbums: (id) => deezerCall(() => new Deezer().api.get_artist_albums(id, { limit: 500 })),
 };
 
 type Json = Record<string, unknown>;
@@ -102,6 +161,31 @@ const obj = (value: unknown): Json | undefined =>
 const str = (value: unknown) => (typeof value === "string" && value ? value : undefined);
 const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** Erro devolvido no corpo (`{ error: { code, message } }`); 800 é "item não existe". */
+function throwApiError(body: unknown) {
+  const apiError = obj(obj(body)?.error);
+  if (!apiError) return;
+  if (apiError.code === 800) throw new DeezerNotFoundError("Não encontrado no Deezer.");
+  throw new Error(str(apiError.message) ?? "Erro na API do Deezer.");
+}
+
+/**
+ * Chave para comparar títulos do Deezer com a biblioteca: minúsculas, sem acentos, sem sufixos entre
+ * parênteses/colchetes ("(Deluxe Edition)", "[Remastered]") e sem pontuação.
+ */
+export function titleKey(title: string): string {
+  const key = title
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/\s*[([][^)\]]*[)\]]/g, "")
+    .replace(/\s+-\s+(remaster(ed)?|deluxe|live|single|ep)\b.*$/, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+  // Um título que é todo entre parênteses ("(Intro)") não pode virar chave vazia.
+  return key || title.toLowerCase().trim();
+}
 
 /** Converte a resposta `{ data: [...] }` de `search/<endpoint>` em resultados. Ignora itens incompletos. */
 function parseSearch(endpoint: DownloadKind, body: unknown): DownloadSearchResult[] {
@@ -147,11 +231,25 @@ export class Downloader {
   private active = 0;
   private sequence = 0;
 
+  private readonly deezerApi: DeezerApi;
+
   constructor(
     private readonly library: Library,
     private readonly config: DownloaderConfig,
-    private readonly searchApi: DeezerSearchApi = defaultSearchApi,
-  ) {}
+    private readonly transcoder: Transcoder,
+    deezerApi: Partial<DeezerApi> = {},
+  ) {
+    this.deezerApi = { ...defaultDeezerApi, ...deezerApi };
+  }
+
+  /** Opus depende do ffmpeg no servidor. */
+  get opusAvailable() {
+    return this.transcoder.available;
+  }
+
+  get opusBitrate() {
+    return this.transcoder.opusBitrate;
+  }
 
   get enabled() {
     return Boolean(this.config.arl?.trim() || (this.config.email?.trim() && this.config.password));
@@ -162,7 +260,7 @@ export class Downloader {
     const q = query.trim();
     if (!q) throw new Error("Digite o nome de uma música, álbum ou artista.");
     const kinds = type ? [type] : DOWNLOAD_KINDS;
-    const lists = await Promise.all(kinds.map(async (kind) => parseSearch(kind, await this.searchApi(kind, q))));
+    const lists = await Promise.all(kinds.map(async (kind) => parseSearch(kind, await this.deezerApi.search(kind, q))));
     return lists.flat();
   }
 
@@ -173,6 +271,9 @@ export class Downloader {
     if (!DOWNLOAD_KINDS.includes(target.type)) throw new Error("Tipo de item inválido.");
     if (!/^\d{1,20}$/.test(target.id)) throw new Error("Item do Deezer inválido.");
     if (!(bitrate in FORMATS)) throw new Error("Qualidade inválida.");
+    if (bitrate === "opus" && !this.transcoder.available) {
+      throw new Error("O ffmpeg não está disponível no servidor, então não dá para converter para Opus.");
+    }
 
     const job: DownloadJob = {
       id: `${Date.now().toString(36)}-${(++this.sequence).toString(36)}`,
@@ -250,6 +351,8 @@ export class Downloader {
 
       const deezer = new Deezer();
       await this.authenticate(deezer);
+      // Caminhos absolutos que o deemix informa a cada faixa gravada (para converter depois).
+      const downloadedFiles: string[] = [];
 
       const listener = {
         send: (event: string, data?: DeemixListenerData) => {
@@ -262,7 +365,10 @@ export class Downloader {
               job.currentTrack = `${artist}${track.title}`;
             }
           }
-          if (data.downloaded === true) job.completedTracks++;
+          if (data.downloaded === true) {
+            job.completedTracks++;
+            if (typeof data.downloadPath === "string") downloadedFiles.push(data.downloadPath);
+          }
           if (data.failed === true) job.failedTracks++;
         },
       };
@@ -305,6 +411,8 @@ export class Downloader {
         job.progress = Math.min(99, Math.floor(((index + 1) / items.length) * 100));
       }
 
+      const transcodeErrors = job.bitrate === "opus" ? await this.transcodeAll(job, downloadedFiles) : [];
+
       let scanError: string | undefined;
       try {
         await this.library.scan();
@@ -312,9 +420,12 @@ export class Downloader {
         scanError = `Arquivos baixados, mas a varredura falhou: ${error instanceof Error ? error.message : String(error)}`;
       }
       job.progress = 100;
-      job.status = job.failedTracks > 0 || scanError ? "completed_with_errors" : "completed";
+      job.status = job.failedTracks > 0 || scanError || transcodeErrors.length ? "completed_with_errors" : "completed";
       const errors = [
         job.failedTracks > 0 ? `${job.failedTracks} faixa(s) não puderam ser baixadas.` : undefined,
+        transcodeErrors.length
+          ? `${transcodeErrors.length} faixa(s) não foram convertidas para Opus: ${transcodeErrors.slice(0, 3).join(" · ")}`
+          : undefined,
         scanError,
       ].filter(Boolean);
       if (errors.length) job.error = errors.join(" ");
@@ -327,8 +438,95 @@ export class Downloader {
     }
   }
 
+  /** Converte para Opus o que o job baixou; devolve as mensagens das faixas que falharam. */
+  private async transcodeAll(job: DownloadJob, files: string[]): Promise<string[]> {
+    job.status = "transcoding";
+    const errors: string[] = [];
+    const unique = [...new Set(files)];
+    for (const [index, abs] of unique.entries()) {
+      const rel = toRel(this.library.root, abs);
+      job.currentTrack = rel.split("/").at(-1);
+      try {
+        await this.transcoder.toOpus(rel);
+      } catch (error) {
+        errors.push(`${job.currentTrack}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      job.progress = Math.min(99, 90 + Math.floor(((index + 1) / unique.length) * 9));
+    }
+    job.currentTrack = undefined;
+    return errors;
+  }
+
+  /**
+   * Página de um artista: top músicas e lançamentos (álbuns, EPs, singles e coletâneas, do mais novo ao
+   * mais antigo), marcando o que já existe na biblioteca pelo título normalizado.
+   */
+  async artistPage(id: string): Promise<DeezerArtistPage> {
+    if (!/^\d{1,20}$/.test(id)) throw new DeezerNotFoundError("Artista inválido.");
+    const [artistBody, topBody, albumsBody] = await Promise.all([
+      this.deezerApi.artist(id),
+      this.deezerApi.artistTop(id),
+      this.deezerApi.artistAlbums(id),
+    ]);
+    throwApiError(artistBody);
+    const raw = obj(artistBody);
+    const name = str(raw?.name);
+    if (!raw || !name) throw new DeezerNotFoundError("Artista não encontrado no Deezer.");
+
+    const ownedAlbums = new Set(albumTitlesByArtist(this.library.db, name).map(titleKey));
+    const ownedTracks = new Set(trackTitlesByArtist(this.library.db, name).map(titleKey));
+
+    throwApiError(topBody);
+    const top = parseSearch("track", topBody).map((track) => ({
+      ...track,
+      inLibrary: ownedTracks.has(titleKey(track.title)),
+    }));
+
+    throwApiError(albumsBody);
+    const releases: (DeezerRelease & { date: string })[] = [];
+    const seen = new Set<string>();
+    const albumData = obj(albumsBody)?.data;
+    for (const value of Array.isArray(albumData) ? albumData : []) {
+      const item = obj(value);
+      const releaseId = num(item?.id);
+      const title = str(item?.title);
+      if (!item || !title || releaseId === undefined || !Number.isInteger(releaseId) || releaseId <= 0) continue;
+      if (seen.has(String(releaseId))) continue;
+      seen.add(String(releaseId));
+      const type = str(item.record_type);
+      const recordType = RECORD_TYPES.find((t) => t === type) ?? "album";
+      const date = str(item.release_date) ?? "";
+      const year = Number.parseInt(date.slice(0, 4), 10);
+      releases.push({
+        id: String(releaseId),
+        title,
+        coverUrl: str(item.cover_medium),
+        recordType,
+        year: Number.isFinite(year) ? year : undefined,
+        tracks: num(item.nb_tracks),
+        inLibrary: ownedAlbums.has(titleKey(title)),
+        date,
+      });
+    }
+    releases.sort((a, b) => b.date.localeCompare(a.date));
+
+    return {
+      artist: {
+        id,
+        name,
+        pictureUrl: str(raw.picture_xl) ?? str(raw.picture_big) ?? str(raw.picture_medium),
+        albums: num(raw.nb_album),
+        fans: num(raw.nb_fan),
+      },
+      top,
+      releases: releases.map(({ date: _date, ...release }) => release),
+    };
+  }
+
   private trimHistory() {
-    const finished = this.list().filter((job) => job.status !== "queued" && job.status !== "downloading");
+    const finished = this.list().filter(
+      (job) => job.status !== "queued" && job.status !== "downloading" && job.status !== "transcoding",
+    );
     for (const job of finished.slice(100)) this.jobs.delete(job.id);
   }
 }
