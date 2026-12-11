@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Key
@@ -183,6 +184,14 @@ fun SettingsScreen(app: AppContainer) {
                 Icons.Rounded.Wifi,
                 settings.downloadsWifiOnly,
             ) { on -> update { it.copy(downloadsWifiOnly = on) } }
+        }
+        item {
+            SwitchItem(
+                "Guardar o que tocar",
+                "Cada música tocada fica salva nas baixadas para ouvir offline",
+                Icons.Rounded.DownloadForOffline,
+                settings.saveStreamed,
+            ) { on -> update { it.copy(saveStreamed = on) } }
         }
 
         if (isAdmin) {

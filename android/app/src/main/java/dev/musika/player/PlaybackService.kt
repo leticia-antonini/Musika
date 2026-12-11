@@ -42,9 +42,12 @@ class PlaybackService : MediaSessionService() {
             private var pending = true
 
             private fun record() {
-                val id = player.currentMediaItem?.mediaId?.toLongOrNull() ?: return
+                val item = player.currentMediaItem ?: return
+                val id = item.mediaId.toLongOrNull() ?: return
                 pending = false
                 app.scope.launch { attempt { app.api.recordPlay(PlayRequest(id)) } }
+                // "Guardar o que tocar": a faixa vai para as baixadas (download() ignora as que já estão lá).
+                if (app.settings.settings.value.saveStreamed) item.track()?.let { app.offline.download(listOf(it)) }
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {

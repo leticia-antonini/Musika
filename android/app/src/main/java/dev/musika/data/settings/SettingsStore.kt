@@ -24,6 +24,8 @@ data class AppSettings(
     val streamCacheMb: Int = 1024,
     /** Downloads para ouvir offline só em rede não medida (Wi-Fi). */
     val downloadsWifiOnly: Boolean = false,
+    /** Toda música que começa a tocar vai também para as baixadas (ouvir offline). */
+    val saveStreamed: Boolean = false,
     /** Procurar versão nova do app no GitHub ao abrir. */
     val checkUpdates: Boolean = true,
 )
@@ -49,6 +51,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
             prefs[DYNAMIC] = next.dynamicColor
             prefs[CACHE] = next.streamCacheMb
             prefs[WIFI] = next.downloadsWifiOnly
+            prefs[SAVE_STREAMED] = next.saveStreamed
             prefs[UPDATES] = next.checkUpdates
         }
     }
@@ -58,6 +61,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
         dynamicColor = prefs[DYNAMIC] ?: true,
         streamCacheMb = prefs[CACHE] ?: 1024,
         downloadsWifiOnly = prefs[WIFI] ?: false,
+        saveStreamed = prefs[SAVE_STREAMED] ?: false,
         checkUpdates = prefs[UPDATES] ?: true,
     )
 
@@ -66,6 +70,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
         val DYNAMIC = booleanPreferencesKey("dynamic_color")
         val CACHE = intPreferencesKey("stream_cache_mb")
         val WIFI = booleanPreferencesKey("downloads_wifi_only")
+        val SAVE_STREAMED = booleanPreferencesKey("save_streamed")
         val UPDATES = booleanPreferencesKey("check_updates")
     }
 }

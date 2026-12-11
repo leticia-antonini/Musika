@@ -34,6 +34,17 @@ class MediaCaches(context: Context, http: OkHttpClient, maxStreamBytes: Long = 1
     /** Esvazia o cache de streaming; os downloads ficam (chame fora da thread principal). */
     fun clearStream() = stream.keys.toList().forEach { runCatching { stream.removeResource(it) } }
 
+    /**
+     * Fonte dos downloads: o que já está no cache de streaming é copiado de lá, o resto vem da
+     * rede, sem gravar no cache de streaming. Guardar uma música que acabou de tocar não baixa
+     * de novo.
+     */
+    fun downloadDataSource(): DataSource.Factory = CacheDataSource.Factory()
+        .setCache(stream)
+        .setUpstreamDataSourceFactory(http)
+        .setCacheWriteDataSinkFactory(null)
+        .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+
     fun playbackDataSource(): DataSource.Factory {
         val streaming = CacheDataSource.Factory()
             .setCache(stream)

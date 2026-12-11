@@ -48,7 +48,7 @@ class OfflineManager(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    val manager = DownloadManager(context, caches.database, caches.downloads, caches.http, Executors.newFixedThreadPool(3)).apply {
+    val manager = DownloadManager(context, caches.database, caches.downloads, caches.downloadDataSource(), Executors.newFixedThreadPool(3)).apply {
         maxParallelDownloads = 3
         minRetryCount = 3
     }

@@ -115,7 +115,7 @@ Coloque um arquivo `.lrc` com o mesmo nome da música na mesma pasta (ex.: `Band
 
 Baixe o APK da [última release](https://github.com/leticia-antonini/Musika/releases/latest), ou rode `./gradlew installDebug` em `android/` (precisa do Android SDK e do JDK 17). No primeiro acesso, informe o endereço do servidor (ex.: `192.168.0.10:4533`), usuário e senha. Contas novas são criadas pelo painel admin.
 
-Em **Configurações** ficam tema (sistema, claro ou escuro), cores do papel de parede, limite e limpeza do cache de streaming, downloads offline só no Wi-Fi, troca de senha e a busca por atualizações. O app procura a release mais nova no GitHub ao abrir (dá para desligar), baixa o APK e abre o instalador; isso só funciona entre APKs assinados com a mesma chave (os das releases).
+Em **Configurações** ficam tema (sistema, claro ou escuro), cores do papel de parede, limite e limpeza do cache de streaming, downloads offline só no Wi-Fi, "Guardar o que tocar" (cada música que começa a tocar vai para as baixadas, copiada do cache de streaming quando já está lá), troca de senha e a busca por atualizações. O app procura a release mais nova no GitHub ao abrir (dá para desligar), baixa o APK e abre o instalador; isso só funciona entre APKs assinados com a mesma chave (os das releases).
 
 Contas admin também administram o servidor pelo app: **Configurações › Ferramentas** (varredura, buscar letras, organizar pastas, corrigir capas, baixar de novo em 320 e o andamento das tarefas), **Configurações › Contas** (criar, promover, trocar senha e remover contas), **Editar informações** no menu de cada música (tags, destravar, mover/renomear, apagar) e, no menu de cada pasta, enviar músicas, criar, renomear e apagar pastas.
 
