@@ -1,5 +1,8 @@
 package dev.musika.ui.album
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.drop
+import androidx.lifecycle.viewModelScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -55,6 +58,7 @@ import dev.musika.ui.nav.LocalNavigator
 class AlbumViewModel(private val app: AppContainer, private val id: Long) : LoadViewModel<AlbumDetail>() {
     init {
         start()
+        viewModelScope.launch { app.libraryVersion.drop(1).collect { refresh() } }
     }
 
     override suspend fun load() = app.api.album(id)

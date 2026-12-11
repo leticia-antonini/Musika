@@ -15,6 +15,10 @@ interface TrackActions {
     fun addToPlaylist(tracks: List<Track>)
     fun download(tracks: List<Track>)
     fun removeDownload(tracks: List<Track>)
+
+    /** Conta admin: o menu da faixa ganha "Editar informações". */
+    val canEdit: Boolean get() = false
+    fun edit(track: Track) {}
 }
 
 /** Estado offline das faixas (baixada, baixando...), por id. */

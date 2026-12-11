@@ -28,6 +28,12 @@ class MediaCaches(context: Context, http: OkHttpClient, maxStreamBytes: Long = 1
 
     val http: DataSource.Factory = OkHttpDataSource.Factory(http)
 
+    /** Bytes ocupados pelo cache de streaming (chame fora da thread principal). */
+    fun streamBytes(): Long = stream.cacheSpace
+
+    /** Esvazia o cache de streaming; os downloads ficam (chame fora da thread principal). */
+    fun clearStream() = stream.keys.toList().forEach { runCatching { stream.removeResource(it) } }
+
     fun playbackDataSource(): DataSource.Factory {
         val streaming = CacheDataSource.Factory()
             .setCache(stream)

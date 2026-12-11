@@ -101,6 +101,16 @@ import dev.musika.ui.playlists.PlaylistsViewModel
 import dev.musika.ui.search.SearchScreen
 import dev.musika.ui.search.SearchViewModel
 import dev.musika.ui.settings.SettingsScreen
+import dev.musika.ui.settings.UpdateDialog
+import dev.musika.ui.admin.EditTrackSheet
+import dev.musika.ui.admin.LibraryToolsScreen
+import dev.musika.ui.admin.LibraryToolsViewModel
+import dev.musika.ui.admin.UsersScreen
+import dev.musika.ui.admin.UsersViewModel
+import dev.musika.ui.nav.LibraryToolsRoute
+import dev.musika.ui.nav.UsersRoute
+import dev.musika.update.AppRelease
+import dev.musika.data.api.attempt
 import kotlinx.coroutines.launch
 
 /** App logado: abas com pilhas próprias, barra de navegação, mini player e "Tocando agora". */
@@ -134,6 +144,13 @@ fun MainScreen() {
     }
 
     var adding by remember { mutableStateOf<List<Track>?>(null) }
+    var editing by remember { mutableStateOf<Track?>(null) }
+
+    // Versão nova no GitHub: avisa uma vez por abertura do app.
+    var release by remember { mutableStateOf<AppRelease?>(null) }
+    LaunchedEffect(Unit) {
+        if (app.settings.settings.value.checkUpdates) release = attempt { app.updater.check() }.getOrNull()
+    }
     val actions = remember {
         object : TrackActions {
             override fun play(tracks: List<Track>, start: Int) = player.play(tracks, start)
@@ -161,6 +178,10 @@ fun MainScreen() {
                 ).show()
             }
             override fun removeDownload(tracks: List<Track>) = app.offline.remove(tracks.map { it.id })
+            override val canEdit = isAdmin
+            override fun edit(track: Track) {
+                editing = track
+            }
         }
     }
 
@@ -220,6 +241,8 @@ fun MainScreen() {
                 }
             }
             PlayerSheet(sheet, playerState, player, favorite = playerState.current?.id in favorites)
+            editing?.let { EditTrackSheet(app, it, onDismiss = { editing = null }) }
+            release?.let { UpdateDialog(app, it, onDismiss = { release = null }) }
             adding?.let { tracks ->
                 AddToPlaylistSheet(app, tracks, onDismiss = { adding = null }) {
                     Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
@@ -256,6 +279,8 @@ private fun TabContent(nav: Navigator, tab: Tab, decorators: List<NavEntryDecora
             entry<FavoritesRoute> { FavoritesScreen(viewModel { FavoritesViewModel(app) }, favorites, playingId, actions) }
             entry<OfflineRoute> { OfflineScreen(LocalOfflineTracks.current, favorites, playingId, app.offline::removeAll) }
             entry<SettingsRoute> { SettingsScreen(app) }
+            entry<UsersRoute> { UsersScreen(viewModel { UsersViewModel(app) }) }
+            entry<LibraryToolsRoute> { LibraryToolsScreen(viewModel { LibraryToolsViewModel(app) }) }
         },
     )
 }

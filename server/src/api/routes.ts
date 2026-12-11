@@ -25,6 +25,7 @@ import { readLyrics } from "../library/lyrics.ts";
 import { toAbsolute } from "../library/paths.ts";
 import { TranscoderUnavailableError } from "../library/transcode.ts";
 import * as userdata from "../userdata.ts";
+import { adminApiRoutes } from "./admin.ts";
 import { fileResponse } from "./stream.ts";
 
 export const API_VERSION = 1;
@@ -35,7 +36,8 @@ const STREAM_PATH = /\/tracks\/\d+\/stream$/;
  * API REST consumida pelo app Android, montada em /api/v1.
  * Autenticação: `Authorization: Bearer <token>` obtido em POST /auth/login.
  */
-export function apiRoutes({ db, library, downloader, transcoder, lyrics, config, loginLimiter }: Deps) {
+export function apiRoutes(deps: Deps) {
+  const { db, library, downloader, transcoder, lyrics, config, loginLimiter } = deps;
   const api = new Hono<AppEnv>();
 
   api.get("/server", (c) => c.json({ name: "Musika", version: pkg.version, apiVersion: API_VERSION }));
@@ -87,6 +89,8 @@ export function apiRoutes({ db, library, downloader, transcoder, lyrics, config,
   });
 
   api.get("/me", (c) => c.json(c.get("user")));
+
+  api.route("/admin", adminApiRoutes(deps));
 
   // Downloads são executados dentro do processo Musika pela biblioteca deemix. Como gravam na
   // biblioteca compartilhada, só contas admin podem usar (e ver a fila).

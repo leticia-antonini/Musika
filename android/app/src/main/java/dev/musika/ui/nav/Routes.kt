@@ -26,6 +26,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object FavoritesRoute : Route
 @Serializable data object OfflineRoute : Route
 @Serializable data object SettingsRoute : Route
+@Serializable data object UsersRoute : Route
+@Serializable data object LibraryToolsRoute : Route
 
 enum class Tab(val label: String, val icon: ImageVector, val root: Route) {
     Home("Início", Icons.Rounded.Home, HomeRoute),

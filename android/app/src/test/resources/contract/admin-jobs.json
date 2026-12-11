@@ -1,0 +1,5 @@
+[
+  {"kind":"upgrade","id":"c1f0","path":"","status":"running","createdAt":1765400000000,"startedAt":1765400000100,"total":12,"done":3,"upgraded":2,"notFound":1,"failed":0,"current":"Banda/Disco/01 - Abertura.mp3"},
+  {"kind":"covers","id":"b2e1","status":"completed","createdAt":1765390000000,"startedAt":1765390000100,"finishedAt":1765390005000,"total":4,"done":4,"found":3,"notFound":1,"failed":0},
+  {"kind":"organize","id":"a3d2","status":"failed","createdAt":1765380000000,"total":0,"done":0,"moved":0,"failed":0,"error":"Biblioteca ocupada."}
+]

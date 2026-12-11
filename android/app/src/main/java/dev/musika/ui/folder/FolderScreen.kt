@@ -64,6 +64,23 @@ import dev.musika.data.api.attempt
 import dev.musika.data.api.userMessage
 import dev.musika.ui.common.plural
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import android.content.ContentResolver
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material3.OutlinedTextField
+import dev.musika.data.api.CreateFolderRequest
+import dev.musika.data.api.MoveRequest
+import dev.musika.data.api.PathRequest
+import dev.musika.data.api.uploadParts
+import dev.musika.ui.nav.FolderRoute
+import dev.musika.ui.nav.LocalNavigator
+import okhttp3.RequestBody.Companion.toRequestBody
 import kotlinx.coroutines.launch
 
 class FolderViewModel(private val app: AppContainer, val path: String) : LoadViewModel<FolderListing>() {
@@ -78,11 +95,65 @@ class FolderViewModel(private val app: AppContainer, val path: String) : LoadVie
     var searchingLyrics by mutableStateOf<LyricsJob?>(null)
         private set
 
+    /** Envio de arquivos em andamento (quantos). */
+    var uploading by mutableStateOf<Int?>(null)
+        private set
+
     init {
         start()
+        // Edição feita por um admin em outra tela (metadados, mover, apagar): recarrega.
+        viewModelScope.launch { app.libraryVersion.drop(1).collect { refresh() } }
     }
 
     override suspend fun load() = app.api.folder(path)
+
+    private fun admin(onMessage: (String) -> Unit, block: suspend () -> String?) {
+        viewModelScope.launch {
+            attempt { block() }
+                .onSuccess { msg ->
+                    app.libraryChanged()
+                    msg?.let(onMessage)
+                }
+                .onFailure { onMessage(it.userMessage()) }
+        }
+    }
+
+    fun createFolder(name: String, onMessage: (String) -> Unit) = admin(onMessage) {
+        app.api.createFolder(CreateFolderRequest(path, name))
+        "Pasta \"$name\" criada."
+    }
+
+    /** Renomeia esta pasta; [onMoved] recebe o caminho novo. */
+    fun rename(name: String, onMessage: (String) -> Unit, onMoved: (String) -> Unit) = admin(onMessage) {
+        val parent = path.substringBeforeLast('/', "")
+        val moved = app.api.move(MoveRequest(path, if (parent.isEmpty()) name else "$parent/$name")).path
+        onMoved(moved)
+        null
+    }
+
+    fun deleteFolder(onMessage: (String) -> Unit, onDeleted: () -> Unit) = admin(onMessage) {
+        app.api.delete(PathRequest(path))
+        onDeleted()
+        "Pasta apagada."
+    }
+
+    fun upload(resolver: ContentResolver, uris: List<Uri>, onMessage: (String) -> Unit) {
+        if (uris.isEmpty() || uploading != null) return
+        uploading = uris.size
+        admin(onMessage) {
+            try {
+                val r = app.api.upload(path.toRequestBody(), uploadParts(resolver, uris))
+                buildString {
+                    append(plural(r.saved, "arquivo enviado", "arquivos enviados"))
+                    if (r.rejected.isNotEmpty()) append("; recusados (formato): ${r.rejected.joinToString()}")
+                    if (r.errors.isNotEmpty()) append("; ${r.errors.size} não deram para ler")
+                    append('.')
+                }
+            } finally {
+                uploading = null
+            }
+        }
+    }
 
     fun convertToOpus(onMessage: (String) -> Unit) {
         if (converting != null) return
@@ -130,6 +201,12 @@ fun FolderScreen(vm: FolderViewModel, open: (String) -> Unit, favorites: Set<Lon
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
+    var dialog by remember { mutableStateOf<FolderDialog?>(null) }
+    val nav = LocalNavigator.current
+    val toast = { msg: String -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        vm.upload(context.contentResolver, uris, toast)
+    }
     ListPage(
         name,
         subtitle = parent,
@@ -140,6 +217,29 @@ fun FolderScreen(vm: FolderViewModel, open: (String) -> Unit, favorites: Set<Lon
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Mais opções") }
                     DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Enviar músicas") },
+                            leadingIcon = { Icon(Icons.Rounded.UploadFile, null) },
+                            enabled = vm.uploading == null,
+                            onClick = { menu = false; picker.launch(arrayOf("audio/*", "text/*", "application/octet-stream")) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Nova pasta") },
+                            leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
+                            onClick = { menu = false; dialog = FolderDialog.Create },
+                        )
+                        if (vm.path.isNotEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text("Renomear pasta") },
+                                leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) },
+                                onClick = { menu = false; dialog = FolderDialog.Rename },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Apagar pasta") },
+                                leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                                onClick = { menu = false; dialog = FolderDialog.Delete },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text("Converter para Opus") },
                             leadingIcon = { Icon(Icons.Rounded.Transform, null) },
@@ -160,9 +260,45 @@ fun FolderScreen(vm: FolderViewModel, open: (String) -> Unit, favorites: Set<Lon
             }
         },
     ) {
+        vm.uploading?.let { n ->
+            item(key = "enviando") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                    Text("Enviando ${plural(n, "arquivo", "arquivos")}…", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(8.dp))
+                    LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+                }
+            }
+        }
         vm.converting?.let { job -> item(key = "convertendo") { ConvertingRow(job) } }
         vm.searchingLyrics?.let { job -> item(key = "letras") { LyricsSearchRow(job) } }
         folderItems(vm.state, vm::retry, open, favorites, playingId, actions)
+    }
+    when (dialog) {
+        null -> Unit
+        FolderDialog.Create -> NameDialog("Nova pasta", "", "Criar", onDismiss = { dialog = null }) {
+            dialog = null
+            vm.createFolder(it, toast)
+        }
+        FolderDialog.Rename -> NameDialog("Renomear pasta", name, "Renomear", onDismiss = { dialog = null }) { newName ->
+            dialog = null
+            vm.rename(newName, toast) { moved ->
+                nav.back()
+                nav.open(FolderRoute(moved))
+            }
+        }
+        FolderDialog.Delete -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            icon = { Icon(Icons.Rounded.Delete, null) },
+            title = { Text("Apagar \"$name\"?") },
+            text = { Text("A pasta e tudo dentro dela são apagados do servidor; as músicas saem das playlists e favoritas. Não dá para desfazer.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    dialog = null
+                    vm.deleteFolder(toast) { nav.back() }
+                }) { Text("Apagar") }
+            },
+            dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancelar") } },
+        )
     }
     if (confirm) {
         AlertDialog(
@@ -184,6 +320,22 @@ fun FolderScreen(vm: FolderViewModel, open: (String) -> Unit, favorites: Set<Lon
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancelar") } },
         )
     }
+}
+
+private enum class FolderDialog { Create, Rename, Delete }
+
+@Composable
+private fun NameDialog(title: String, initial: String, action: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var value by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { OutlinedTextField(value, { value = it }, label = { Text("Nome") }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
+        confirmButton = {
+            TextButton(enabled = value.isNotBlank() && value.trim() != initial, onClick = { onConfirm(value.trim()) }) { Text(action) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
 }
 
 @Composable

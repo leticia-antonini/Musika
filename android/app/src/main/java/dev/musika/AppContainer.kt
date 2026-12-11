@@ -6,6 +6,9 @@ import dev.musika.data.api.attempt
 import dev.musika.data.repo.FavoritesRepository
 import dev.musika.data.repo.PlaylistsRepository
 import dev.musika.data.session.SessionStore
+import dev.musika.data.settings.SettingsStore
+import dev.musika.update.Updater
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,18 +26,26 @@ import dev.musika.player.PlayerController
 class AppContainer(context: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val session = SessionStore(context, scope)
+    val settings = SettingsStore(context, scope)
     val client = ApiClient(session)
     val api get() = client.api
     val favorites = FavoritesRepository { api }
     val playlists = PlaylistsRepository { api }
-    val media = MediaCaches(context, client.http)
+    val media = MediaCaches(context, client.http, settings.initial.streamCacheMb.toLong() shl 20)
     val player = PlayerController(context, session)
-    val offline = OfflineManager(context, session, media)
+    val offline = OfflineManager(context, session, media, settings)
 
     /** Id da faixa tocando agora (para destacar nas listas). */
     val nowPlayingId: StateFlow<Long?> = player.state
         .map { it.current?.id }
         .stateIn(scope, SharingStarted.Eagerly, null)
+
+    val updater = Updater(context, client.http)
+
+    /** Muda quando um admin edita a biblioteca pelo app (metadados, arquivos), para as telas recarregarem. */
+    val libraryVersion = MutableStateFlow(0)
+
+    fun libraryChanged() = libraryVersion.update { it + 1 }
 
     /** Pedido para abrir "Tocando agora" (ex.: toque na notificação). */
     val openPlayer = MutableStateFlow(false)

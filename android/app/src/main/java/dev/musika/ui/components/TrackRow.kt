@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FileDownloadOff
@@ -156,6 +157,7 @@ fun TrackRow(
                     val label = if (artists.size == 1) "Ir para o artista" else "Ir para ${artist.name}"
                     item(label, Icons.Rounded.Person) { nav.open(ArtistRoute(artist.id)) }()
                 }
+                if (actions.canEdit) item("Editar informações", Icons.Rounded.Edit) { actions.edit(track) }()
                 if (offline == null || offline.status == OfflineStatus.Failed) {
                     item("Baixar", Icons.Rounded.Download) { actions.download(listOf(track)) }()
                 } else {

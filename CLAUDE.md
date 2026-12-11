@@ -62,6 +62,10 @@ Não há CI em PRs nem na `main`. O workflow principal (`.github/workflows/relea
 
 Em construção; o plano por etapas está em `android/PLANO.md`. Pacote `dev.musika`, um módulo `:app`, `minSdk` 35. Textos do app em português, direto no código (o app só tem esse idioma).
 
+- `AppContainer` monta as dependências à mão (sem DI). Preferências do app em `data/settings/SettingsStore.kt` (DataStore); o limite do cache de streaming vale no próximo início, porque o `SimpleCache` é criado uma vez.
+- `update/Updater.kt` consulta `releases/latest` do GitHub com um OkHttp próprio (o token do servidor nunca vai para lá) e instala o APK via FileProvider (`${applicationId}.updates`).
+- Telas de administração em `ui/admin/` usam as rotas `/api/v1/admin/*` (`server/src/api/admin.ts`, só contas admin). Depois de uma mudança na biblioteca, chame `AppContainer.libraryChanged()` para as telas abertas recarregarem.
+
 ## Contrato da API
 
 `server/src/api/routes.ts` e `android/app/src/main/java/dev/musika/data/api/` (`Dtos.kt`, `MusikaApi.kt`) precisam andar juntos: uma mudança de endpoint ou de DTO altera os dois lados no mesmo PR, ou vira uma nova versão (`/api/v2`). Os DTOs do servidor são camelCase e planos (ex.: `artistName`, `albumTitle` dentro da faixa). O teste de contrato do app (`app/src/test/.../ApiContractTest.kt`) decodifica exemplos do JSON real do servidor.

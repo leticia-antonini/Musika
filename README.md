@@ -115,6 +115,10 @@ Coloque um arquivo `.lrc` com o mesmo nome da música na mesma pasta (ex.: `Band
 
 Baixe o APK da [última release](https://github.com/leticia-antonini/Musika/releases/latest), ou rode `./gradlew installDebug` em `android/` (precisa do Android SDK e do JDK 17). No primeiro acesso, informe o endereço do servidor (ex.: `192.168.0.10:4533`), usuário e senha. Contas novas são criadas pelo painel admin.
 
+Em **Configurações** ficam tema (sistema, claro ou escuro), cores do papel de parede, limite e limpeza do cache de streaming, downloads offline só no Wi-Fi, troca de senha e a busca por atualizações. O app procura a release mais nova no GitHub ao abrir (dá para desligar), baixa o APK e abre o instalador; isso só funciona entre APKs assinados com a mesma chave (os das releases).
+
+Contas admin também administram o servidor pelo app: **Configurações › Ferramentas** (varredura, buscar letras, organizar pastas, corrigir capas, baixar de novo em 320 e o andamento das tarefas), **Configurações › Contas** (criar, promover, trocar senha e remover contas), **Editar informações** no menu de cada música (tags, destravar, mover/renomear, apagar) e, no menu de cada pasta, enviar músicas, criar, renomear e apagar pastas.
+
 ## Downloads Deezer
 
 O servidor usa a publicação ESM `@karlincoder/deemix` 3.13.3 (GPL-3.0-or-later) diretamente no processo Bun; não é necessário instalar um executável separado. Prefira configurar `MUSIKA_DEEMIX_EMAIL` e `MUSIKA_DEEMIX_PASSWORD` no ambiente do servidor; eles nunca são enviados ao app ou expostos pela API. Se a Deezer exigir reCAPTCHA, o login headless pode falhar; `MUSIKA_DEEMIX_RECAPTCHA_TOKEN` é uma opção temporária e o token expira. `MUSIKA_DEEMIX_ARL` continua como fallback. Trate todas essas credenciais como segredos. A publicação disponível é um build comunitário da biblioteca deemix, não o pacote oficial privado do workspace atual do upstream. Use o downloader somente para conteúdo que você tem autorização para obter e respeitando os termos aplicáveis.
@@ -164,3 +168,8 @@ Base `/api/v1`, autenticação `Authorization: Bearer <token>` obtido em `POST /
 | GET / POST | `/downloads`, `/downloads/:id` | Fila de downloads do servidor (bitrate `128`, `320`, `flac` ou `opus`) |
 | GET | `/downloads/search?q=&type=`, `/downloads/artists/:id` | Busca e página de artista no Deezer (admin) |
 | GET / POST | `/transcodes`, `/transcodes/:id` | Conversão para Opus de um arquivo ou pasta (`{ path }`, admin) |
+| POST | `/admin/scan` | Varredura completa (admin) |
+| PUT / POST | `/admin/tracks/:id`, `/admin/tracks/:id/unlock` | Edita as tags de uma faixa ou destrava (admin) |
+| POST | `/admin/files/folders`, `/admin/files/move`, `/admin/files/delete`, `/admin/files/upload` | Pastas e arquivos da biblioteca (admin) |
+| GET / POST | `/admin/jobs`, `/admin/jobs/:kind/:id`, `/admin/jobs/organize`, `/admin/jobs/covers`, `/admin/jobs/upgrade` | Organizar pastas, corrigir capas e baixar de novo em 320 (admin) |
+| GET / POST / PATCH / DELETE | `/admin/users`, `/admin/users/:id` | Contas (admin) |

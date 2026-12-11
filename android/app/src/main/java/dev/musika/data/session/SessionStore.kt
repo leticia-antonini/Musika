@@ -70,6 +70,12 @@ class SessionStore(private val context: Context, private val scope: CoroutineSco
         save(session.copy(user = user))
     }
 
+    /** Trocar a senha derruba as sessões; o servidor devolve um token novo para este aparelho. */
+    suspend fun updateToken(token: String) {
+        val session = current ?: return
+        save(session.copy(token = token))
+    }
+
     /** Sai da conta, mantendo o endereço do servidor para o próximo login. */
     suspend fun clear() {
         _state.value = SessionState.LoggedOut

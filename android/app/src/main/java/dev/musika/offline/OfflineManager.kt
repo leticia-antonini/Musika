@@ -12,6 +12,10 @@ import dev.musika.data.api.MusikaJson
 import dev.musika.data.api.ServerUrl
 import dev.musika.data.api.Track
 import dev.musika.data.session.SessionStore
+import dev.musika.data.settings.SettingsStore
+import androidx.media3.exoplayer.scheduler.Requirements
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import dev.musika.player.MediaCaches
 import dev.musika.player.serverKey
 import dev.musika.player.trackCacheKey
@@ -36,7 +40,12 @@ data class OfflineTrack(val track: Track, val status: OfflineStatus, val progres
  * `DownloadRequest.data`, então o índice de downloads do Media3 já guarda tudo que a tela
  * "Baixadas" e o player precisam, sem banco próprio.
  */
-class OfflineManager(private val context: Context, private val session: SessionStore, caches: MediaCaches) {
+class OfflineManager(
+    private val context: Context,
+    private val session: SessionStore,
+    caches: MediaCaches,
+    settings: SettingsStore,
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val manager = DownloadManager(context, caches.database, caches.downloads, caches.http, Executors.newFixedThreadPool(3)).apply {
@@ -52,6 +61,12 @@ class OfflineManager(private val context: Context, private val session: SessionS
     private var ticker: Job? = null
 
     init {
+        // "Baixar só no Wi-Fi": o DownloadManager pausa sozinho enquanto a rede não serve.
+        scope.launch {
+            settings.settings.map { it.downloadsWifiOnly }.distinctUntilChanged().collect { wifiOnly ->
+                manager.requirements = Requirements(if (wifiOnly) Requirements.NETWORK_UNMETERED else Requirements.NETWORK)
+            }
+        }
         // Trocar de servidor (ou entrar de novo) muda quais downloads valem.
         scope.launch { session.state.collect { if (manager.isInitialized) reload() } }
         manager.addListener(object : DownloadManager.Listener {

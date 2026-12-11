@@ -1,11 +1,15 @@
 package dev.musika.data.api
 
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Multipart
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
+import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -103,4 +107,42 @@ interface MusikaApi {
     @GET("lyrics/jobs/{id}") suspend fun lyricsJob(@Path("id") id: String): LyricsJob
 
     @POST("lyrics/jobs") suspend fun fetchLyrics(@Body body: LyricsJobRequest): LyricsJob
+
+    @PUT("me/password") suspend fun changePassword(@Body body: ChangePasswordRequest): TokenResponse
+
+    // Só admin (server/src/api/admin.ts)
+
+    @POST("admin/scan") suspend fun scan(): ScanResult
+
+    @PUT("admin/tracks/{id}") suspend fun editTrack(@Path("id") id: Long, @Body body: MetadataEdit): MetadataResult
+
+    @POST("admin/tracks/{id}/unlock") suspend fun unlockTrack(@Path("id") id: Long): Track
+
+    @POST("admin/files/folders") suspend fun createFolder(@Body body: CreateFolderRequest): PathResponse
+
+    @POST("admin/files/move") suspend fun move(@Body body: MoveRequest): PathResponse
+
+    @POST("admin/files/delete") suspend fun delete(@Body body: PathRequest): DeleteResponse
+
+    @Multipart
+    @POST("admin/files/upload") suspend fun upload(
+        @Part("folder") folder: RequestBody,
+        @Part files: List<MultipartBody.Part>,
+    ): UploadResult
+
+    @GET("admin/jobs") suspend fun adminJobs(): List<AdminJob>
+
+    @POST("admin/jobs/organize") suspend fun organize(): AdminJob
+
+    @POST("admin/jobs/covers") suspend fun fixCovers(): AdminJob
+
+    @POST("admin/jobs/upgrade") suspend fun upgrade(@Body body: PathRequest): AdminJob
+
+    @GET("admin/users") suspend fun users(): List<User>
+
+    @POST("admin/users") suspend fun createUser(@Body body: CreateUserRequest): User
+
+    @PATCH("admin/users/{id}") suspend fun updateUser(@Path("id") id: Long, @Body body: UpdateUserRequest): User
+
+    @DELETE("admin/users/{id}") suspend fun deleteUser(@Path("id") id: Long)
 }
