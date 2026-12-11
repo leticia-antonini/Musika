@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Check
@@ -71,6 +72,7 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -94,6 +96,8 @@ import coil3.compose.AsyncImage
 import dev.musika.AppContainer
 import dev.musika.data.api.DownloadJob
 import dev.musika.data.api.DownloadKind
+import dev.musika.data.api.DownloadRequest
+import dev.musika.data.api.httpStatus
 import dev.musika.data.api.DownloadSearchResult
 import dev.musika.data.api.DownloadStatus
 import dev.musika.data.api.attempt
@@ -175,6 +179,24 @@ class DeezerViewModel(private val app: AppContainer) : ViewModel() {
         }
     }
 
+    /** Jobs com erro sendo reenviados agora (pelo id do job antigo). */
+    val retrying = mutableStateMapOf<String, Boolean>()
+
+    /** Manda de novo para a fila o mesmo item, com a mesma qualidade do job que falhou. */
+    fun retry(job: DownloadJob, onError: (String) -> Unit) {
+        if (retrying[job.id] == true) return
+        retrying[job.id] = true
+        viewModelScope.launch {
+            attempt { app.api.enqueueDownload(DownloadRequest(job.type, job.deezerId, job.title, job.bitrate)) }
+                .onSuccess { new ->
+                    jobs = Load.Ready(listOf(new) + (jobs as? Load.Ready)?.value.orEmpty().filter { it.id != new.id })
+                    kick.trySend(Unit)
+                }
+                .onFailure { if (it.httpStatus == 503) sender.disabledMessage = it.userMessage() else onError(it.userMessage()) }
+            retrying.remove(job.id)
+        }
+    }
+
     fun retryJobs() {
         jobs = Load.Loading
         kick.trySend(Unit)
@@ -204,8 +226,10 @@ fun DeezerScreen(vm: DeezerViewModel) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(vm, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.pollJobs() } }
     val focus = LocalFocusManager.current
-    val enqueue = { item: DownloadSearchResult ->
-        vm.enqueue(item) { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    val toast = { message: String -> Toast.makeText(context, message, Toast.LENGTH_LONG).show() }
+    val enqueue = { item: DownloadSearchResult -> vm.enqueue(item, toast) }
+    val retryAction = { job: DownloadJob, all: List<DownloadJob> ->
+        if (canRetry(job, all)) RetryAction(vm.retrying[job.id] == true) { vm.retry(job, toast) } else null
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -247,7 +271,9 @@ fun DeezerScreen(vm: DeezerViewModel) {
                             }
                         }
                     } else {
-                        items(state.value, key = { it.id }) { JobRow(it, Modifier.animateItem()) }
+                        items(state.value, key = { it.id }) { job ->
+                            JobRow(job, Modifier.animateItem(), retry = retryAction(job, state.value))
+                        }
                     }
                 }
             } else {
@@ -286,6 +312,11 @@ fun DeezerScreen(vm: DeezerViewModel) {
 
     DisabledDialog(vm.sender)
 }
+
+/**
+ * Botão de tentar de novo para um job com erro, a não ser que o mesmo item já tenha sido pedido de
+ * novo depois (aí o job mais novo é que vale).
+ */
 
 @Composable
 internal fun DisabledDialog(sender: DownloadSender) {
@@ -449,8 +480,19 @@ fun statusLabel(job: DownloadJob): String = when (job.status) {
     DownloadStatus.Failed -> "Falhou"
 }
 
+/** O que o botão de tentar de novo de uma linha da fila mostra e faz. */
+class RetryAction(val sending: Boolean, val onClick: () -> Unit)
+
+/**
+ * Dá para tentar de novo um job que falhou (ou terminou com erros), a não ser que o mesmo item já
+ * tenha sido pedido de novo depois: aí quem vale é o job mais novo.
+ */
+fun canRetry(job: DownloadJob, all: List<DownloadJob>): Boolean =
+    (job.status == DownloadStatus.Failed || job.status == DownloadStatus.CompletedWithErrors) &&
+        all.none { it.type == job.type && it.deezerId == job.deezerId && it.createdAt > job.createdAt }
+
 @Composable
-private fun JobRow(job: DownloadJob, modifier: Modifier = Modifier) {
+private fun JobRow(job: DownloadJob, modifier: Modifier = Modifier, retry: RetryAction? = null) {
     val scheme = MaterialTheme.colorScheme
     val (icon, container, content) = when (job.status) {
         DownloadStatus.Queued -> Triple(Icons.Rounded.Schedule, scheme.surfaceContainerHighest, scheme.onSurfaceVariant)
@@ -491,6 +533,17 @@ private fun JobRow(job: DownloadJob, modifier: Modifier = Modifier) {
         leadingContent = {
             Surface(color = container, contentColor = content, shape = MaterialShapes.Cookie9Sided.toShape(), modifier = Modifier.size(48.dp)) {
                 Box(contentAlignment = Alignment.Center) { Icon(icon, null) }
+            }
+        },
+        trailingContent = retry?.let { action ->
+            {
+                if (action.sending) {
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(36.dp)) }
+                } else {
+                    FilledTonalIconButton(onClick = action.onClick, shapes = IconButtonDefaults.shapes()) {
+                        Icon(Icons.Rounded.Refresh, "Tentar de novo")
+                    }
+                }
             }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),

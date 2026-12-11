@@ -1,5 +1,6 @@
+import { rm } from "node:fs/promises";
+import { extname } from "node:path";
 import { Deezer, TrackFormats } from "@karlincoder/deezer-sdk";
-
 import { albumTitlesByArtist, trackTitlesByArtist } from "./library/catalog.ts";
 import type { Library } from "./library/library.ts";
 import { toRel } from "./library/paths.ts";
@@ -489,6 +490,12 @@ export class Downloader {
       const rel = toRel(this.library.root, abs);
       job.currentTrack = rel.split("/").at(-1);
       try {
+        // Numa nova tentativa, faixas já convertidas são baixadas de novo: fica o .opus que já existia.
+        const existing = `${abs.slice(0, abs.length - extname(abs).length)}.opus`;
+        if (extname(abs).toLowerCase() !== ".opus" && (await Bun.file(existing).exists())) {
+          await rm(abs, { force: true });
+          continue;
+        }
         await this.transcoder.toOpus(rel);
       } catch (error) {
         errors.push(`${job.currentTrack}: ${error instanceof Error ? error.message : String(error)}`);

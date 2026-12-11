@@ -6,6 +6,8 @@ import dev.musika.data.api.DownloadKind
 import dev.musika.data.api.DownloadStatus
 import dev.musika.data.api.RecordType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DeezerLabelsTest {
@@ -19,6 +21,17 @@ class DeezerLabelsTest {
         assertEquals("MP3 320 kbps", bitrateLabel("320"))
         assertEquals("MP3 128 kbps", bitrateLabel("128"))
         assertEquals("Opus", bitrateLabel("opus"))
+    }
+
+    @Test fun retry() {
+        val failed = job(DownloadStatus.Failed)
+        assertTrue(canRetry(failed, listOf(failed)))
+        assertTrue(canRetry(job(DownloadStatus.CompletedWithErrors), emptyList()))
+        assertFalse(canRetry(job(DownloadStatus.Completed), emptyList()))
+        assertFalse(canRetry(job(DownloadStatus.Downloading), emptyList()))
+        // Pedido de novo depois: o botão some do job antigo.
+        val again = failed.copy(id = "2", status = DownloadStatus.Queued, createdAt = 10)
+        assertFalse(canRetry(failed, listOf(again, failed)))
     }
 
     @Test fun releases() {
