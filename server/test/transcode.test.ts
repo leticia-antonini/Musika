@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { titleKey } from "../src/downloader.ts";
 import type { TrackDto } from "../src/library/catalog.ts";
@@ -55,6 +55,45 @@ describe("conversão para Opus", () => {
     expect(track).toMatchObject({ title: "Abertura", artistName: "Banda", albumTitle: "Disco", mime: "audio/ogg" });
     const lyrics = await env.api(admin, `/tracks/${before?.id}/lyrics`);
     expect(lyrics.status).toBe(200);
+  });
+
+  test.skipIf(!hasFfmpeg)("a capa embutida vai junto para o Opus", async () => {
+    // Duas músicas avulsas na mesma pasta, cada uma com a sua capa: cada uma continua com a dela.
+    const ffmpeg = async (args: string[]) => {
+      const proc = Bun.spawn(["ffmpeg", "-loglevel", "error", "-nostdin", "-y", ...args]);
+      expect(await proc.exited).toBe(0);
+    };
+    mkdirSync(join(env.libraryDir, "Soltas"));
+    for (const [name, color] of [
+      ["vermelha", "red"],
+      ["azul", "blue"],
+    ] as const) {
+      const png = join(env.libraryDir, `.${name}.png`);
+      await ffmpeg(["-f", "lavfi", "-i", `color=${color}:s=32x32:d=1`, "-frames:v", "1", png]);
+      await ffmpeg([
+        ...["-f", "lavfi", "-i", "sine=d=1", "-i", png, "-map", "0:a", "-map", "1:v"],
+        ...["-c:a", "flac", "-c:v", "png", "-disposition:v", "attached_pic"],
+        ...["-metadata", `title=${name}`, "-metadata", "artist=Banda", "-metadata", `album=${name}`],
+        join(env.libraryDir, `Soltas/${name}.flac`),
+      ]);
+    }
+    await env.library.scan();
+    const covers = () =>
+      env.db
+        .query<{ cover: string | null }, []>(
+          "SELECT cover_id AS cover FROM tracks WHERE folder = 'Soltas' ORDER BY path",
+        )
+        .all()
+        .map((r) => r.cover);
+    const before = covers();
+    expect(new Set(before).size).toBe(2);
+
+    await env.transcoder.toOpus("Soltas/vermelha.flac");
+    await env.transcoder.toOpus("Soltas/azul.flac");
+    expect(covers()).toEqual(before);
+    const { parseFile } = await import("music-metadata");
+    const meta = await parseFile(join(env.libraryDir, "Soltas/azul.opus"));
+    expect(meta.common.picture?.[0]?.format).toBe("image/png");
   });
 
   test.skipIf(!hasFfmpeg)("POST /transcodes converte uma pasta inteira", async () => {

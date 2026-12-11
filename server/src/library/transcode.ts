@@ -29,6 +29,40 @@ export interface TranscodeJob {
   error?: string;
 }
 
+interface Picture {
+  format: string;
+  data: Uint8Array;
+}
+
+/** A capa embutida no original (a primeira), ou null. Capas enormes ficam de fora. */
+async function embeddedPicture(abs: string): Promise<Picture | null> {
+  try {
+    const meta = await parseFile(abs, { skipPostHeaders: true });
+    const pic = meta.common.picture?.[0];
+    if (!pic || pic.data.length === 0 || pic.data.length > 8 * 1024 * 1024) return null;
+    return { format: pic.format.includes("/") ? pic.format : `image/${pic.format}`, data: pic.data };
+  } catch {
+    // Sem capa: a faixa só fica sem arte, não é motivo para falhar a conversão.
+    return null;
+  }
+}
+
+/** Bloco PICTURE do FLAC (capa frontal) em base64, escapado para o formato ffmetadata. */
+export function pictureBlock(picture: Picture): string {
+  const mime = new TextEncoder().encode(picture.format);
+  const block = new Uint8Array(32 + mime.length + picture.data.length);
+  const view = new DataView(block.buffer);
+  view.setUint32(0, 3); // tipo 3: capa frontal
+  view.setUint32(4, mime.length);
+  block.set(mime, 8);
+  // Descrição vazia, largura, altura, profundidade e cores zerados (permitido pelo formato).
+  view.setUint32(28 + mime.length, picture.data.length);
+  block.set(picture.data, 32 + mime.length);
+  return Buffer.from(block)
+    .toString("base64")
+    .replace(/[=;#\\]/g, (c) => `\\${c}`);
+}
+
 const isOpus = (path: string) => extname(path).toLowerCase() === ".opus";
 
 /**
@@ -70,14 +104,21 @@ export class Transcoder {
 
     // Começa com ponto: a varredura e o painel ignoram o temporário enquanto o ffmpeg escreve.
     const tmpAbs = join(dir, `.${stem}.opus.part`);
+    // O muxer Ogg do ffmpeg não aceita a capa como stream; ela vai na tag METADATA_BLOCK_PICTURE, por um
+    // arquivo ffmetadata (a capa em base64 não cabe numa linha de comando).
+    const picture = await embeddedPicture(srcAbs);
+    const metaAbs = join(dir, `.${stem}.ffmeta`);
+    if (picture) await Bun.write(metaAbs, `;FFMETADATA1\nMETADATA_BLOCK_PICTURE=${pictureBlock(picture)}\n`);
     try {
       await this.run([
         "-i",
         srcAbs,
+        ...(picture ? ["-f", "ffmetadata", "-i", metaAbs] : []),
         "-map",
         "0:a:0",
         "-map_metadata",
         "0",
+        ...(picture ? ["-map_metadata", "1"] : []),
         "-c:a",
         "libopus",
         "-b:a",
@@ -88,11 +129,13 @@ export class Transcoder {
         "opus",
         tmpAbs,
       ]);
-      await this.keepCover(srcAbs, dir);
+      await this.keepCover(picture, dir);
       await rename(tmpAbs, dstAbs);
     } catch (error) {
       await rm(tmpAbs, { force: true });
       throw error;
+    } finally {
+      await rm(metaAbs, { force: true });
     }
     replaceTrackFile(this.library, src, dst);
     await rm(srcAbs, { force: true });
@@ -168,22 +211,16 @@ export class Transcoder {
     }
   }
 
-  /** O ffmpeg não grava capa em Ogg; o Library lê `cover.jpg` da pasta, então a capa embutida vai para lá. */
-  private async keepCover(srcAbs: string, dir: string) {
+  /** Além de embutida, a capa vira `cover.jpg` da pasta (se ela não tiver), para outros players. */
+  private async keepCover(picture: Picture | null, dir: string) {
+    if (!picture) return;
     const names = await readdir(dir).catch(() => [] as string[]);
     const hasFolderCover = names.some((name) =>
       FOLDER_COVER_NAMES.includes(basename(name, extname(name)).toLowerCase()),
     );
     if (hasFolderCover) return;
-    try {
-      const meta = await parseFile(srcAbs, { skipPostHeaders: true });
-      const pic = meta.common.picture?.[0];
-      if (!pic) return;
-      const ext = pic.format.toLowerCase().includes("png") ? "png" : "jpg";
-      await Bun.write(join(dir, `cover.${ext}`), pic.data);
-    } catch {
-      // Sem capa: a faixa só fica sem arte, não é motivo para falhar a conversão.
-    }
+    const ext = picture.format.toLowerCase().includes("png") ? "png" : "jpg";
+    await Bun.write(join(dir, `cover.${ext}`), picture.data);
   }
 
   private async run(args: string[]) {

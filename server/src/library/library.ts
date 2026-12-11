@@ -333,7 +333,7 @@ export class Library {
   }
 
   /** Capas são guardadas por hash do conteúdo, então álbuns com a mesma arte compartilham o arquivo. */
-  private async storeCover(data: Uint8Array, format: string): Promise<string | null> {
+  async storeCover(data: Uint8Array, format: string): Promise<string | null> {
     const ext = COVER_EXT[format.toLowerCase()] ?? (format.toLowerCase().includes("png") ? "png" : "jpg");
     const hash = new Bun.CryptoHasher("sha1").update(data).digest("hex");
     const id = `${hash}.${ext}`;

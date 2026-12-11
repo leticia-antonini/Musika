@@ -110,6 +110,21 @@ describe("organizar pastas", () => {
     expect(certas.sort()).toEqual(["Ana/Disco/01 - Certa (1).wav", "Ana/Disco/01 - Certa.wav"]);
   });
 
+  test("não espalha a capa de uma pasta com vários álbuns", async () => {
+    // Avulsas soltas na raiz dividiam o cover.jpg que o deemix gravou para a primeira.
+    await env.writeFile("cover.jpg", enc("capa de um single"));
+    await env.writeFile("Outro single.wav", await makeTaggedWav({ title: "Outro", artist: "Willy", album: "Outro" }));
+    await env.library.scan();
+    env.organizer.start();
+    await env.organizer.idle();
+    expect(existsSync(join(env.libraryDir, "Willy/Solta/03 - Solta_ parte 1_.wav"))).toBe(true);
+    expect(existsSync(join(env.libraryDir, "Willy/Solta/cover.jpg"))).toBe(false);
+    expect(existsSync(join(env.libraryDir, "Willy/Outro/Outro.wav"))).toBe(true);
+    expect(existsSync(join(env.libraryDir, "Willy/Outro/cover.jpg"))).toBe(false);
+    // A pasta de um álbum só continua levando a capa.
+    expect(existsSync(join(env.libraryDir, "Willy/Viva La Kid/cover.jpg"))).toBe(true);
+  });
+
   test("a varredura completa espera a organização terminar", async () => {
     env.organizer.start();
     const scan = env.library.scan();

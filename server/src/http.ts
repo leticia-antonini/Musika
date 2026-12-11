@@ -6,6 +6,7 @@ import type { User } from "./auth/users.ts";
 import type { Config } from "./config.ts";
 import type { DB } from "./db/index.ts";
 import type { Downloader } from "./downloader.ts";
+import type { CoverFetcher } from "./library/covers.ts";
 import type { Library } from "./library/library.ts";
 import type { LyricsFetcher } from "./library/lrclib.ts";
 import type { Organizer } from "./library/organize.ts";
@@ -19,6 +20,7 @@ export interface Deps {
   transcoder: Transcoder;
   lyrics: LyricsFetcher;
   organizer: Organizer;
+  covers: CoverFetcher;
   loginLimiter: LoginLimiter;
 }
 

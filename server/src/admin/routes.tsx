@@ -41,7 +41,17 @@ const LYRICS_LABELS: Record<LyricsJob["status"], string> = {
  * Só contas com papel "admin" entram. Sessão por cookie HttpOnly; formulários protegidos por
  * verificação de Origin (middleware csrf). Mensagens de retorno vão em ?ok= / ?err= no redirect.
  */
-export function adminRoutes({ db, library, config, downloader, transcoder, lyrics, organizer, loginLimiter }: Deps) {
+export function adminRoutes({
+  db,
+  library,
+  config,
+  downloader,
+  transcoder,
+  lyrics,
+  organizer,
+  covers,
+  loginLimiter,
+}: Deps) {
   const admin = new Hono<AppEnv>();
   admin.use("*", csrf());
 
@@ -255,6 +265,20 @@ export function adminRoutes({ db, library, config, downloader, transcoder, lyric
               </button>
             </form>
           )}
+          {!path && (
+            <form
+              class="inline"
+              method="post"
+              action="/admin/library/covers"
+              onsubmit={confirmSubmit(
+                "Buscar no Deezer a capa dos álbuns sem capa ou com a mesma capa de outro álbum? Só troca quando acha o mesmo álbum.",
+              )}
+            >
+              <button class="secondary" type="submit" title="Corrige álbuns que pegaram a capa de outro">
+                Corrigir capas
+              </button>
+            </form>
+          )}
           {lyrics.available && (
             <form class="inline" method="post" action="/admin/library/lyrics">
               <input type="hidden" name="path" value={path} />
@@ -274,6 +298,26 @@ export function adminRoutes({ db, library, config, downloader, transcoder, lyric
                     <td>{TRANSCODE_LABELS[job.status].replace("Convertendo", "Organizando")}</td>
                     <td>
                       {job.done}/{job.total} · {job.moved} movida(s)
+                      {job.failed ? ` · ${job.failed} com erro` : ""}
+                      {job.current && <div class="muted">{job.current}</div>}
+                    </td>
+                    <td>{job.error ?? ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {!path && covers.list().length > 0 && (
+          <div class="card">
+            <h2>Correção de capas (Deezer)</h2>
+            <table>
+              <tbody>
+                {covers.list().map((job) => (
+                  <tr>
+                    <td>{TRANSCODE_LABELS[job.status].replace("Convertendo", "Buscando")}</td>
+                    <td>
+                      {job.done}/{job.total} álbum(ns) · {job.found} corrigido(s) · {job.notFound} não encontrado(s)
                       {job.failed ? ` · ${job.failed} com erro` : ""}
                       {job.current && <div class="muted">{job.current}</div>}
                     </td>
@@ -475,6 +519,11 @@ export function adminRoutes({ db, library, config, downloader, transcoder, lyric
   admin.post("/library/organize", (c) => {
     organizer.start();
     return back(c, libraryAt(""), "ok", "Organização das pastas adicionada à fila. Atualize a página para acompanhar.");
+  });
+
+  admin.post("/library/covers", (c) => {
+    covers.start();
+    return back(c, libraryAt(""), "ok", "Correção de capas adicionada à fila. Atualize a página para acompanhar.");
   });
 
   admin.post("/library/lyrics", async (c) => {

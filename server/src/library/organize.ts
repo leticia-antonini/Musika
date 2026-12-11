@@ -115,6 +115,15 @@ export class Organizer {
         )
         .all();
       job.total = tracks.length;
+      // Calculado antes de mover: conforme as músicas saem, a pasta mista pareceria de um álbum só.
+      this.mixedFolders = new Set(
+        this.db
+          .query<{ folder: string }, []>(
+            "SELECT folder FROM tracks GROUP BY folder HAVING COUNT(DISTINCT album_id) > 1",
+          )
+          .all()
+          .map((r) => r.folder),
+      );
       const taken = new Set(tracks.map((t) => t.path.toLowerCase()));
       for (const track of tracks) {
         job.current = track.path;
@@ -168,9 +177,16 @@ export class Organizer {
     }
   }
 
-  /** As capas de pasta (cover.jpg etc.) valem para o álbum; o destino ganha uma cópia se não tiver. */
+  /**
+   * As capas de pasta (cover.jpg etc.) valem para o álbum; o destino ganha uma cópia se não tiver. Só
+   * quando a pasta de origem é de um álbum só: numa pasta com músicas de vários álbuns (as avulsas que o
+   * deemix soltava na raiz), a capa é de um deles e espalharia a arte errada.
+   */
+  private mixedFolders = new Set<string>();
+
   private async carryCover(fromDir: string, toDir: string) {
     if (fromDir === toDir) return;
+    if (this.mixedFolders.has(fromDir)) return;
     const from = await coverFiles(toAbsolute(this.library.root, fromDir));
     if (from.length === 0) return;
     const toAbs = toAbsolute(this.library.root, toDir);

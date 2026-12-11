@@ -5,7 +5,8 @@ import { purgeExpiredSessions } from "./auth/sessions.ts";
 import { createUser, userCount } from "./auth/users.ts";
 import { loadConfig } from "./config.ts";
 import { openDatabase } from "./db/index.ts";
-import { Downloader } from "./downloader.ts";
+import { Downloader, defaultDeezerApi } from "./downloader.ts";
+import { CoverFetcher, httpCoverDownload } from "./library/covers.ts";
 import { Library } from "./library/library.ts";
 import { LyricsFetcher, lrclibHttp } from "./library/lrclib.ts";
 import { Organizer } from "./library/organize.ts";
@@ -49,6 +50,10 @@ const app = createApp({
   transcoder,
   lyrics,
   organizer: new Organizer(db, library),
+  covers: new CoverFetcher(db, library, {
+    searchAlbums: (query) => defaultDeezerApi.search("album", query),
+    download: httpCoverDownload,
+  }),
   loginLimiter: new LoginLimiter(),
 });
 

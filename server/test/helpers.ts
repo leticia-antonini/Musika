@@ -8,6 +8,7 @@ import { createUser, type Role } from "../src/auth/users.ts";
 import { loadConfig } from "../src/config.ts";
 import { openDatabase } from "../src/db/index.ts";
 import { type DeezerApi, type DeezerSearchApi, Downloader } from "../src/downloader.ts";
+import { CoverFetcher, type CoverSources } from "../src/library/covers.ts";
 import { Library } from "../src/library/library.ts";
 import { type LrclibApi, LyricsFetcher } from "../src/library/lrclib.ts";
 import { Organizer } from "../src/library/organize.ts";
@@ -61,6 +62,8 @@ export async function setup(
     ffmpegPath?: string;
     /** LRCLIB falso; sem ele, a busca de letras falha como se estivesse sem rede. */
     lrclibApi?: LrclibApi | null;
+    /** Deezer falso para a busca de capas; sem ele, falha como se estivesse sem rede. */
+    coverSources?: Partial<CoverSources>;
   } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), "musika-test-"));
@@ -97,6 +100,7 @@ export async function setup(
     lyrics,
   );
   const organizer = new Organizer(db, library);
+  const covers = new CoverFetcher(db, library, { searchAlbums: offline, download: offline, ...options.coverSources });
   const app = createApp({
     config,
     db,
@@ -105,6 +109,7 @@ export async function setup(
     transcoder,
     lyrics,
     organizer,
+    covers,
     loginLimiter: new LoginLimiter(),
   });
 
@@ -140,6 +145,7 @@ export async function setup(
     transcoder,
     lyrics,
     organizer,
+    covers,
     writeFile,
     addUser,
     login,

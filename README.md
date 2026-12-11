@@ -125,7 +125,11 @@ No app, a aba **Baixar** abre a página de um artista do Deezer (`GET /api/v1/do
 
 ### Pastas
 
-Os downloads ficam em `Artista/Álbum/NN - Título.ext` (o artista é o principal do álbum; músicas avulsas também vão para a pasta do álbum delas). Para levar o que já está na biblioteca para esse formato, use **Organizar pastas** no painel (**Arquivos**, na raiz). Ele usa os metadados de cada música, mantém os ids das faixas (playlists, favoritos e histórico continuam valendo), leva o `.lrc` junto, copia a capa da pasta e apaga as pastas que ficam sem nada além da capa. Arquivos que não são música ficam onde estão. Enquanto ele roda, as varreduras esperam.
+Os downloads ficam em `Artista/Álbum/NN - Título.ext` (o artista é o principal do álbum; músicas avulsas também vão para a pasta do álbum delas). Para levar o que já está na biblioteca para esse formato, use **Organizar pastas** no painel (**Arquivos**, na raiz). Ele usa os metadados de cada música, mantém os ids das faixas (playlists, favoritos e histórico continuam valendo), leva o `.lrc` junto, copia a capa da pasta e apaga as pastas que ficam sem nada além da capa. Arquivos que não são música ficam onde estão. Enquanto ele roda, as varreduras esperam. A capa da pasta só é copiada quando a pasta antiga era de um álbum só.
+
+### Capas
+
+Na conversão para Opus a capa embutida do original vai junto para o arquivo (tag `METADATA_BLOCK_PICTURE`), além de virar o `cover.jpg` da pasta se ela não tiver. Até a 0.12.1 a capa não ia junto, e as músicas avulsas baixadas na mesma pasta ficavam todas com a capa da primeira. **Corrigir capas** (no painel, **Arquivos**, na raiz) busca no Deezer a capa dos álbuns sem capa ou com a mesma capa de outro álbum. Ela só é trocada quando o Deezer tem um álbum com o mesmo título e artista, e vira o `cover.jpg` da pasta quando a pasta é só daquele álbum. Rode depois de **Organizar pastas**.
 
 ### Opus
 
