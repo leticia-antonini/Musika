@@ -286,5 +286,29 @@ data class TranscodeJob(
     val error: String? = null,
 )
 
+// Busca de letras no LRCLIB: server/src/library/lrclib.ts. Os estados são os mesmos da conversão.
+
+@Serializable
+data class LyricsJobRequest(val path: String)
+
+@Serializable
+data class LyricsJob(
+    val id: String,
+    val path: String,
+    val status: TranscodeStatus,
+    val createdAt: Long,
+    val startedAt: Long? = null,
+    val finishedAt: Long? = null,
+    val total: Int,
+    val done: Int,
+    val found: Int,
+    val notFound: Int,
+    val failed: Int,
+    val current: String? = null,
+    val error: String? = null,
+) {
+    val active: Boolean get() = status == TranscodeStatus.Queued || status == TranscodeStatus.Running
+}
+
 @Serializable
 data class ErrorBody(val error: String)

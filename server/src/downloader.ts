@@ -3,6 +3,7 @@ import { extname } from "node:path";
 import { Deezer, TrackFormats } from "@karlincoder/deezer-sdk";
 import { albumTitlesByArtist, trackTitlesByArtist } from "./library/catalog.ts";
 import type { Library } from "./library/library.ts";
+import type { LyricsFetcher } from "./library/lrclib.ts";
 import { toRel } from "./library/paths.ts";
 import type { Transcoder } from "./library/transcode.ts";
 
@@ -270,6 +271,7 @@ export class Downloader {
     private readonly config: DownloaderConfig,
     private readonly transcoder: Transcoder,
     deezerApi: Partial<DeezerApi> = {},
+    private readonly lyrics?: LyricsFetcher,
   ) {
     this.deezerApi = { ...defaultDeezerApi, ...deezerApi };
   }
@@ -460,6 +462,7 @@ export class Downloader {
       } catch (error) {
         scanError = `Arquivos baixados, mas a varredura falhou: ${error instanceof Error ? error.message : String(error)}`;
       }
+      this.queueLyrics(job, downloadedFiles);
       job.progress = 100;
       job.status = job.failedTracks > 0 || scanError || transcodeErrors.length ? "completed_with_errors" : "completed";
       const errors = [
@@ -479,6 +482,27 @@ export class Downloader {
       job.finishedAt = Date.now();
       this.trimHistory();
     }
+  }
+
+  /**
+   * Busca no LRCLIB a letra das faixas baixadas que vieram sem .lrc do Deezer. Roda na fila de letras,
+   * depois do download, sem segurar o job.
+   */
+  private queueLyrics(job: DownloadJob, files: string[]) {
+    if (!this.lyrics?.available || files.length === 0) return;
+    const paths = new Set<string>();
+    for (const abs of files) {
+      const rel = toRel(this.library.root, abs);
+      paths.add(rel);
+      // Depois da conversão, a faixa está no .opus com o mesmo nome.
+      paths.add(`${rel.slice(0, rel.length - extname(rel).length)}.opus`);
+    }
+    const list = [...paths];
+    const ids = this.library.db
+      .query<{ id: number }, string[]>(`SELECT id FROM tracks WHERE path IN (${list.map(() => "?").join(",")})`)
+      .all(...list)
+      .map((r) => r.id);
+    if (ids.length) this.lyrics.fetchTracks(job.title, ids);
   }
 
   /** Converte para Opus o que o job baixou; devolve as mensagens das faixas que falharam. */

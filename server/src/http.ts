@@ -7,6 +7,7 @@ import type { Config } from "./config.ts";
 import type { DB } from "./db/index.ts";
 import type { Downloader } from "./downloader.ts";
 import type { Library } from "./library/library.ts";
+import type { LyricsFetcher } from "./library/lrclib.ts";
 import type { Transcoder } from "./library/transcode.ts";
 
 export interface Deps {
@@ -15,6 +16,7 @@ export interface Deps {
   library: Library;
   downloader: Downloader;
   transcoder: Transcoder;
+  lyrics: LyricsFetcher;
   loginLimiter: LoginLimiter;
 }
 

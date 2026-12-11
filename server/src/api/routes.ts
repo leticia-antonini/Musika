@@ -19,6 +19,7 @@ import {
 import * as catalog from "../library/catalog.ts";
 import { listFolder } from "../library/files.ts";
 import { COVER_ID_RE } from "../library/library.ts";
+import { LyricsUnavailableError } from "../library/lrclib.ts";
 import { readLyrics } from "../library/lyrics.ts";
 import { toAbsolute } from "../library/paths.ts";
 import { TranscoderUnavailableError } from "../library/transcode.ts";
@@ -33,7 +34,7 @@ const STREAM_PATH = /\/tracks\/\d+\/stream$/;
  * API REST consumida pelo app Android, montada em /api/v1.
  * Autenticação: `Authorization: Bearer <token>` obtido em POST /auth/login.
  */
-export function apiRoutes({ db, library, downloader, transcoder, config, loginLimiter }: Deps) {
+export function apiRoutes({ db, library, downloader, transcoder, lyrics, config, loginLimiter }: Deps) {
   const api = new Hono<AppEnv>();
 
   api.get("/server", (c) => c.json({ name: "Musika", apiVersion: API_VERSION }));
@@ -154,6 +155,23 @@ export function apiRoutes({ db, library, downloader, transcoder, config, loginLi
     }
   });
   api.get("/transcodes/:id", (c) => c.json(transcoder.get(c.req.param("id")) ?? notFound()));
+
+  // Busca no LRCLIB as letras que faltam numa pasta ("" = biblioteca toda). Grava .lrc na biblioteca: só admin.
+  api.use("/lyrics/jobs/*", (c, next) => {
+    if (c.get("user").role !== "admin") forbidden("Só administradores podem buscar letras.");
+    return next();
+  });
+  api.get("/lyrics/jobs", (c) => c.json(lyrics.list()));
+  api.post("/lyrics/jobs", async (c) => {
+    const body = await parseJson(c, z.object({ path: z.string().max(4096).default("") }));
+    try {
+      return c.json(lyrics.fetchMissing(body.path), 202);
+    } catch (error) {
+      if (error instanceof LyricsUnavailableError) return c.json({ error: error.message }, 503);
+      throw error;
+    }
+  });
+  api.get("/lyrics/jobs/:id", (c) => c.json(lyrics.get(c.req.param("id")) ?? notFound()));
 
   api.put("/me/password", async (c) => {
     const user = c.get("user");

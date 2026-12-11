@@ -12,6 +12,7 @@ import type { AppEnv, Deps } from "../http.ts";
 import * as catalog from "../library/catalog.ts";
 import { createFolder, deletePath, listFolder, movePath, saveUploads } from "../library/files.ts";
 import { COVER_ID_RE } from "../library/library.ts";
+import type { LyricsJob } from "../library/lrclib.ts";
 import { readLyrics } from "../library/lyrics.ts";
 import { audioMime, normalizeRel, parentOf, toAbsolute } from "../library/paths.ts";
 import type { TranscodeStatus } from "../library/transcode.ts";
@@ -27,12 +28,20 @@ const TRANSCODE_LABELS: Record<TranscodeStatus, string> = {
   failed: "Falhou",
 };
 
+const LYRICS_LABELS: Record<LyricsJob["status"], string> = {
+  queued: "Na fila",
+  running: "Buscando",
+  completed: "Concluída",
+  completed_with_errors: "Concluída com erros",
+  failed: "Falhou",
+};
+
 /**
  * Painel admin renderizado no servidor (hono/jsx), montado em /admin.
  * Só contas com papel "admin" entram. Sessão por cookie HttpOnly; formulários protegidos por
  * verificação de Origin (middleware csrf). Mensagens de retorno vão em ?ok= / ?err= no redirect.
  */
-export function adminRoutes({ db, library, config, downloader, transcoder, loginLimiter }: Deps) {
+export function adminRoutes({ db, library, config, downloader, transcoder, lyrics, loginLimiter }: Deps) {
   const admin = new Hono<AppEnv>();
   admin.use("*", csrf());
 
@@ -232,7 +241,39 @@ export function adminRoutes({ db, library, config, downloader, transcoder, login
               </button>
             </form>
           )}
+          {lyrics.available && (
+            <form class="inline" method="post" action="/admin/library/lyrics">
+              <input type="hidden" name="path" value={path} />
+              <button class="secondary" type="submit" title="Procura no LRCLIB as músicas que ainda não têm letra">
+                Buscar letras {path ? "da pasta" : "de tudo"}
+              </button>
+            </form>
+          )}
         </div>
+        {lyrics.list().length > 0 && (
+          <div class="card">
+            <h2>Busca de letras (LRCLIB)</h2>
+            <table>
+              <tbody>
+                {lyrics.list().map((job) => (
+                  <tr>
+                    <td>{LYRICS_LABELS[job.status]}</td>
+                    <td>
+                      {job.path || "Biblioteca"}
+                      {job.current && <div class="muted">{job.current}</div>}
+                    </td>
+                    <td class="muted">
+                      {job.done}/{job.total} · {job.found} encontrada(s)
+                      {job.notFound ? ` · ${job.notFound} sem letra` : ""}
+                      {job.failed ? ` · ${job.failed} com erro` : ""}
+                    </td>
+                    <td>{job.error ?? ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
         {transcoder.list().length > 0 && (
           <div class="card">
             <h2>Conversões para Opus</h2>
@@ -394,6 +435,17 @@ export function adminRoutes({ db, library, config, downloader, transcoder, login
       return back(c, libraryAt(folder), "ok", "Conversão para Opus adicionada à fila.");
     } catch (e) {
       return back(c, libraryAt(folder), "err", errMsg(e));
+    }
+  });
+
+  admin.post("/library/lyrics", async (c) => {
+    const body = await c.req.parseBody();
+    const path = String(body.path ?? "");
+    try {
+      lyrics.fetchMissing(path);
+      return back(c, libraryAt(path), "ok", "Busca de letras adicionada à fila.");
+    } catch (e) {
+      return back(c, libraryAt(path), "err", errMsg(e));
     }
   });
 

@@ -52,7 +52,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewModelScope
+import androidx.compose.material.icons.rounded.Lyrics
+import dev.musika.data.api.LyricsJob
 import dev.musika.data.api.TranscodeJob
+import dev.musika.ui.common.lyricsProgress
+import dev.musika.ui.common.lyricsSummary
+import dev.musika.ui.common.searchLyrics
 import dev.musika.data.api.TranscodeRequest
 import dev.musika.data.api.TranscodeStatus
 import dev.musika.data.api.attempt
@@ -67,6 +72,10 @@ class FolderViewModel(private val app: AppContainer, val path: String) : LoadVie
 
     /** Conversão desta pasta em andamento (acompanhada enquanto a tela existe). */
     var converting by mutableStateOf<TranscodeJob?>(null)
+        private set
+
+    /** Busca de letras desta pasta em andamento. */
+    var searchingLyrics by mutableStateOf<LyricsJob?>(null)
         private set
 
     init {
@@ -92,6 +101,16 @@ class FolderViewModel(private val app: AppContainer, val path: String) : LoadVie
             converting = null
             onMessage(transcodeSummary(job))
             refresh()
+        }
+    }
+
+
+    fun searchLyrics(onMessage: (String) -> Unit) {
+        if (searchingLyrics != null) return
+        viewModelScope.launch {
+            val result = searchLyrics(app.api, path) { searchingLyrics = it }
+            searchingLyrics = null
+            onMessage(result.fold(::lyricsSummary) { it.userMessage() })
         }
     }
 }
@@ -127,12 +146,22 @@ fun FolderScreen(vm: FolderViewModel, open: (String) -> Unit, favorites: Set<Lon
                             enabled = vm.converting == null,
                             onClick = { menu = false; confirm = true },
                         )
+                        DropdownMenuItem(
+                            text = { Text("Buscar letras") },
+                            leadingIcon = { Icon(Icons.Rounded.Lyrics, null) },
+                            enabled = vm.searchingLyrics == null,
+                            onClick = {
+                                menu = false
+                                vm.searchLyrics { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                            },
+                        )
                     }
                 }
             }
         },
     ) {
         vm.converting?.let { job -> item(key = "convertendo") { ConvertingRow(job) } }
+        vm.searchingLyrics?.let { job -> item(key = "letras") { LyricsSearchRow(job) } }
         folderItems(vm.state, vm::retry, open, favorites, playingId, actions)
     }
     if (confirm) {
@@ -176,6 +205,29 @@ private fun ConvertingRow(job: TranscodeJob) {
         job.current?.let {
             Text(
                 it.substringAfterLast('/'),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LyricsSearchRow(job: LyricsJob) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Text(lyricsProgress(job), style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(8.dp))
+        if (job.total == 0) {
+            LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+        } else {
+            LinearWavyProgressIndicator(progress = { job.done.toFloat() / job.total }, modifier = Modifier.fillMaxWidth())
+        }
+        job.current?.let {
+            Text(
+                it,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

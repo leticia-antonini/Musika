@@ -16,6 +16,8 @@ export interface Config {
   downloaderMaxConcurrent: number;
   ffmpegPath: string;
   opusBitrate: number;
+  /** Servidor do LRCLIB para buscar letras; vazio desliga a busca. */
+  lrclibUrl: string;
   trustProxy: boolean;
 }
 
@@ -41,6 +43,7 @@ export function loadConfig(env: Record<string, string | undefined> = Bun.env): C
     downloaderMaxConcurrent: Math.max(int(env.MUSIKA_DOWNLOADER_MAX_CONCURRENT, 1), 1),
     ffmpegPath: env.MUSIKA_FFMPEG_PATH?.trim() || "ffmpeg",
     opusBitrate: Math.min(Math.max(int(env.MUSIKA_OPUS_BITRATE, 128), 32), 256),
+    lrclibUrl: (env.MUSIKA_LRCLIB_URL ?? "https://lrclib.net").trim(),
     trustProxy: ["1", "true", "yes"].includes((env.MUSIKA_TRUST_PROXY ?? "").toLowerCase()),
   };
 }

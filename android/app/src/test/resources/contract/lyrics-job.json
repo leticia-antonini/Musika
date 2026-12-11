@@ -1,0 +1,14 @@
+{
+    "id": "mj4k2a-1",
+    "path": "Ana/Disco",
+    "status": "completed_with_errors",
+    "createdAt": 1765465200000,
+    "startedAt": 1765465200010,
+    "finishedAt": 1765465203000,
+    "total": 5,
+    "done": 5,
+    "found": 2,
+    "notFound": 2,
+    "failed": 1,
+    "error": "Quebrada: O LRCLIB respondeu 500."
+}

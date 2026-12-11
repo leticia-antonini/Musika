@@ -127,6 +127,10 @@ No app, a aba **Baixar** abre a página de um artista do Deezer (`GET /api/v1/do
 
 A imagem Docker traz um ffmpeg estático com libopus. Fora dela, instale o ffmpeg ou aponte `MUSIKA_FFMPEG_PATH`; sem ele, as opções de Opus ficam desligadas. Com a qualidade `opus`, o deemix baixa em FLAC (ou na melhor qualidade disponível) e cada faixa é convertida para `.opus` a `MUSIKA_OPUS_BITRATE` kbps. O que já está na biblioteca pode ser convertido pelo botão **Converter para Opus** no painel (**Arquivos**) e no app (menu da pasta), ou por `POST /api/v1/transcodes` com `{ path }`. A conversão troca o arquivo no lugar: o `.opus` herda as tags, a faixa mantém o id (playlists, favoritos e histórico continuam valendo), a letra `.lrc` continua associada, a capa embutida vai para `cover.jpg` na pasta (o Ogg não guarda a capa pelo ffmpeg) e **o original é apagado**.
 
+### Letras do LRCLIB
+
+Depois de cada download, o servidor busca no [LRCLIB](https://lrclib.net) a letra das faixas que vieram sem `.lrc` do Deezer e grava `<música>.lrc` ao lado do arquivo (sincronizada quando existe, senão a simples). Para o que já está na biblioteca, use **Buscar letras** no painel (**Arquivos**, vale para a pasta aberta), no app (menu da pasta, ou **Configurações › Buscar letras** para a biblioteca toda) ou `POST /api/v1/lyrics/jobs` com `{ path }`. Só músicas sem `.lrc` são consultadas. Para desligar, deixe `MUSIKA_LRCLIB_URL` vazio.
+
 ## API
 
 Base `/api/v1`, autenticação `Authorization: Bearer <token>` obtido em `POST /auth/login`.

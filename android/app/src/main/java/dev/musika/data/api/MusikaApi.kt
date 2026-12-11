@@ -99,4 +99,8 @@ interface MusikaApi {
     @GET("transcodes") suspend fun transcodes(): List<TranscodeJob>
 
     @POST("transcodes") suspend fun transcode(@Body body: TranscodeRequest): TranscodeJob
+
+    @GET("lyrics/jobs/{id}") suspend fun lyricsJob(@Path("id") id: String): LyricsJob
+
+    @POST("lyrics/jobs") suspend fun fetchLyrics(@Body body: LyricsJobRequest): LyricsJob
 }

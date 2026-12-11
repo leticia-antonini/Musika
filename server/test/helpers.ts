@@ -9,6 +9,7 @@ import { loadConfig } from "../src/config.ts";
 import { openDatabase } from "../src/db/index.ts";
 import { type DeezerApi, type DeezerSearchApi, Downloader } from "../src/downloader.ts";
 import { Library } from "../src/library/library.ts";
+import { type LrclibApi, LyricsFetcher } from "../src/library/lrclib.ts";
 import { Transcoder } from "../src/library/transcode.ts";
 
 /** WAV PCM 16-bit mono de silêncio. */
@@ -50,6 +51,8 @@ export async function setup(
     deezerApi?: Partial<DeezerApi>;
     deemixArl?: string;
     ffmpegPath?: string;
+    /** LRCLIB falso; sem ele, a busca de letras falha como se estivesse sem rede. */
+    lrclibApi?: LrclibApi | null;
   } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), "musika-test-"));
@@ -64,6 +67,7 @@ export async function setup(
     opusBitrate: config.opusBitrate,
   });
   const offline = () => Promise.reject(new Error("Sem rede nos testes."));
+  const lyrics = new LyricsFetcher(db, library, options.lrclibApi === undefined ? offline : options.lrclibApi);
   const downloader = new Downloader(
     library,
     {
@@ -82,8 +86,9 @@ export async function setup(
       artistAlbums: offline,
       ...options.deezerApi,
     },
+    lyrics,
   );
-  const app = createApp({ config, db, library, downloader, transcoder, loginLimiter: new LoginLimiter() });
+  const app = createApp({ config, db, library, downloader, transcoder, lyrics, loginLimiter: new LoginLimiter() });
 
   const writeFile = async (rel: string, data: Uint8Array) => {
     const abs = join(libraryDir, rel);
@@ -115,6 +120,7 @@ export async function setup(
     library,
     libraryDir,
     transcoder,
+    lyrics,
     writeFile,
     addUser,
     login,

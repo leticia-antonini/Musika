@@ -7,6 +7,7 @@ import { loadConfig } from "./config.ts";
 import { openDatabase } from "./db/index.ts";
 import { Downloader } from "./downloader.ts";
 import { Library } from "./library/library.ts";
+import { LyricsFetcher, lrclibHttp } from "./library/lrclib.ts";
 import { Transcoder } from "./library/transcode.ts";
 
 const config = loadConfig();
@@ -14,6 +15,7 @@ const db = openDatabase(join(config.dataDir, "musika.db"));
 const library = new Library(db, config.libraryDir, config.dataDir);
 const transcoder = new Transcoder(library, { ffmpegPath: config.ffmpegPath, opusBitrate: config.opusBitrate });
 if (!transcoder.available) console.warn(`ffmpeg não encontrado (${config.ffmpegPath}): conversão para Opus desligada.`);
+const lyrics = new LyricsFetcher(db, library, config.lrclibUrl ? lrclibHttp(config.lrclibUrl) : null);
 const downloader = new Downloader(
   library,
   {
@@ -25,6 +27,8 @@ const downloader = new Downloader(
     maxConcurrent: config.downloaderMaxConcurrent,
   },
   transcoder,
+  {},
+  lyrics,
 );
 
 if (userCount(db) === 0) {
@@ -36,7 +40,7 @@ if (userCount(db) === 0) {
   console.log(`Conta de administrador "${config.adminUsername}" criada.`);
 }
 
-const app = createApp({ config, db, library, downloader, transcoder, loginLimiter: new LoginLimiter() });
+const app = createApp({ config, db, library, downloader, transcoder, lyrics, loginLimiter: new LoginLimiter() });
 
 const server = Bun.serve({
   port: config.port,

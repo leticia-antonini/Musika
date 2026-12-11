@@ -56,6 +56,13 @@ class ApiContractTest {
         assertEquals(listOf(ArtistRef(track.artistId, track.artistName)), track.artistRefs)
     }
 
+    @Test fun lyricsJob() {
+        val job = MusikaJson.decodeFromString<LyricsJob>(read("lyrics-job.json"))
+        assertEquals(TranscodeStatus.CompletedWithErrors, job.status)
+        assertEquals(2, job.notFound)
+        assertFalse(job.active)
+    }
+
     @Test fun lyrics() {
         val l = MusikaJson.decodeFromString<Lyrics>(read("lyrics.json"))
         assertTrue(l.synced)
