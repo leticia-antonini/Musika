@@ -40,6 +40,19 @@ export interface ArtistRefDto {
   name: string;
 }
 
+/**
+ * Separa por vírgula um crédito como "A, B" (é assim que o deemix grava o artista do álbum quando há
+ * mais de um), mas só quando cada parte é um dos artistas da faixa: "Tyler, The Creator" continua inteiro.
+ */
+export function splitCommaCredit(value: string, trackArtists: readonly string[]): string[] {
+  const parts = value
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const known = new Set(trackArtists.map((a) => a.toLowerCase()));
+  return parts.length > 1 && parts.every((p) => known.has(p.toLowerCase())) ? parts : [value];
+}
+
 /** Formato de faixa exposto pela API (plano, fácil de mapear no app). */
 export interface TrackDto {
   id: number;
@@ -232,6 +245,32 @@ export function splitExistingArtists(db: DB) {
     .all();
   for (const album of albums) {
     const artistId = getOrCreateArtist(db, splitArtists([album.name])[0] as string);
+    const target = getOrCreateAlbum(db, album.title, artistId, album.year, album.cover_id);
+    db.query("UPDATE tracks SET album_id = $target WHERE album_id = $id").run({ target, id: album.id });
+  }
+  pruneOrphans(db);
+}
+
+/**
+ * Corrige álbuns cujo artista é "A, B" (vários artistas juntos por vírgula): o álbum passa para o
+ * primeiro, desde que todos sejam artistas das faixas do álbum. Usado na migração.
+ */
+export function splitCommaAlbumArtists(db: DB) {
+  const albums = db
+    .query<{ id: number; title: string; name: string; year: number | null; cover_id: string | null }, []>(
+      `SELECT al.id, al.title, ar.name, al.year, al.cover_id FROM albums al JOIN artists ar ON ar.id = al.artist_id
+       WHERE ar.name LIKE '%,%'`,
+    )
+    .all();
+  const trackArtists = db.query<{ name: string }, { albumId: number }>(
+    `SELECT DISTINCT a.name FROM tracks t JOIN track_artists ta ON ta.track_id = t.id
+       JOIN artists a ON a.id = ta.artist_id WHERE t.album_id = $albumId`,
+  );
+  for (const album of albums) {
+    const names = trackArtists.all({ albumId: album.id }).map((r) => r.name);
+    const parts = splitCommaCredit(album.name, names);
+    if (parts.length < 2) continue;
+    const artistId = getOrCreateArtist(db, parts[0] as string);
     const target = getOrCreateAlbum(db, album.title, artistId, album.year, album.cover_id);
     db.query("UPDATE tracks SET album_id = $target WHERE album_id = $id").run({ target, id: album.id });
   }

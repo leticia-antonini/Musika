@@ -5,6 +5,8 @@ import {
   type AlbumDto,
   type ArtistDto,
   splitArtists,
+  splitCommaAlbumArtists,
+  splitCommaCredit,
   splitExistingArtists,
   type TrackDto,
 } from "../src/library/catalog.ts";
@@ -90,6 +92,42 @@ describe("vários artistas", () => {
     await env.library.scan();
     const after = await json<TrackDto>(`/tracks/${sozinha.id}`);
     expect(after.artistName).toBe("Ana, Cris");
+  });
+
+  test("artista do álbum 'A, B' só é separado quando os dois são artistas da faixa", async () => {
+    expect(splitCommaCredit("Ana, Bia", ["Ana", "Bia"])).toEqual(["Ana", "Bia"]);
+    expect(splitCommaCredit("Tyler, The Creator", ["Tyler, The Creator"])).toEqual(["Tyler, The Creator"]);
+    expect(splitCommaCredit("Ana, Cris", ["Ana", "Bia"])).toEqual(["Ana, Cris"]);
+
+    await env.writeFile(
+      "Willy/Cheat/01.wav",
+      await makeTaggedWav({ title: "Cheat", artist: "Willy/Traq", albumArtist: "Willy, Traq", album: "Cheat" }),
+    );
+    await env.library.scan();
+    const cheat = (await json<TrackDto[]>("/tracks")).find((t) => t.title === "Cheat") as TrackDto;
+    expect(cheat.artistName).toBe("Willy, Traq");
+    expect(cheat.albumArtistName).toBe("Willy");
+    const names = (await json<ArtistDto[]>("/artists")).map((a) => a.name);
+    expect(names).not.toContain("Willy, Traq");
+    expect((await artistByName("Traq")).trackCount).toBe(1);
+  });
+
+  test("a migração tira o artista 'A, B' dos álbuns que já existiam", async () => {
+    const dueto = (await json<TrackDto[]>("/tracks")).find((t) => t.title === "Dueto") as TrackDto;
+    const db = env.db;
+    const joined = (db.query("INSERT INTO artists (name) VALUES ('Ana, Bia') RETURNING id").get() as { id: number }).id;
+    const album = (
+      db.query("INSERT INTO albums (title, artist_id) VALUES ('Junto', $joined) RETURNING id").get({ joined }) as {
+        id: number;
+      }
+    ).id;
+    db.query("UPDATE tracks SET album_id = $album WHERE id = $id").run({ album, id: dueto.id });
+
+    splitCommaAlbumArtists(db);
+
+    const after = await json<TrackDto>(`/tracks/${dueto.id}`);
+    expect(after.albumArtistName).toBe("Ana");
+    expect((await json<ArtistDto[]>("/artists")).map((a) => a.name)).not.toContain("Ana, Bia");
   });
 
   test("a migração separa artistas que já estavam juntos no banco", async () => {

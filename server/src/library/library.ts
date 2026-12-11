@@ -10,6 +10,7 @@ import {
   pruneOrphans,
   setTrackArtists,
   splitArtists,
+  splitCommaCredit,
   type TrackDto,
   UNKNOWN_ARTIST,
 } from "./catalog.ts";
@@ -253,7 +254,8 @@ export class Library {
     this.db.transaction(() => {
       const artistIds = artists.map((name) => getOrCreateArtist(this.db, name));
       const artistId = artistIds[0] as number;
-      const albumArtistId = getOrCreateArtist(this.db, splitArtists([edit.albumArtist || edit.artist])[0] as string);
+      const albumArtist = splitArtists([edit.albumArtist || edit.artist])[0] as string;
+      const albumArtistId = getOrCreateArtist(this.db, splitCommaCredit(albumArtist, artists)[0] as string);
       const albumId = getOrCreateAlbum(this.db, edit.album, albumArtistId, edit.year, current.coverId);
       this.db
         .query(
@@ -359,9 +361,10 @@ function tagsFrom(meta: IAudioMetadata, rel: string) {
   // `artists` vem de tags com vários valores; senão, o texto de `artist` é separado em nomes.
   const credited = c.artists?.length ? c.artists : [c.artist ?? ""];
   let artists = splitArtists(credited);
-  const albumArtists = splitArtists(c.albumArtists?.length ? c.albumArtists : [c.albumArtist ?? ""]);
+  let albumArtists = splitArtists(c.albumArtists?.length ? c.albumArtists : [c.albumArtist ?? ""]);
   const hasAlbumArtist = albumArtists[0] !== UNKNOWN_ARTIST;
   if (artists[0] === UNKNOWN_ARTIST && hasAlbumArtist) artists = albumArtists;
+  albumArtists = albumArtists.flatMap((name) => splitCommaCredit(name, artists));
   return {
     title: c.title?.trim() || fileName,
     artists,

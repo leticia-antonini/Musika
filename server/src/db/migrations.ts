@@ -1,4 +1,4 @@
-import { splitExistingArtists } from "../library/catalog.ts";
+import { splitCommaAlbumArtists, splitExistingArtists } from "../library/catalog.ts";
 import type { DB } from "./index.ts";
 
 /**
@@ -112,4 +112,6 @@ export const migrations: (string | ((db: DB) => void))[] = [
   `,
   // Separa artistas que foram criados com o nome junto ("A/B", "A; B"), inclusive em faixas travadas.
   splitExistingArtists,
+  // Álbuns com o artista "A, B" (como o deemix grava o artista do álbum quando há mais de um).
+  splitCommaAlbumArtists,
 ];

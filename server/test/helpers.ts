@@ -36,10 +36,17 @@ export function makeWav(seconds = 1, sampleRate = 8000): Uint8Array {
   return new Uint8Array(buf);
 }
 
-export async function makeTaggedWav(tags: { title?: string; artist?: string; album?: string; track?: number }) {
+export async function makeTaggedWav(tags: {
+  title?: string;
+  artist?: string;
+  album?: string;
+  albumArtist?: string;
+  track?: number;
+}) {
   return updateBuffer(makeWav(), {
     title: tags.title,
     artist: tags.artist,
+    albumArtist: tags.albumArtist,
     album: tags.album,
     track: tags.track ? { no: tags.track } : undefined,
   });
