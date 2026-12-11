@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseFile } from "music-metadata/node";
-import { Downloader } from "../src/downloader.ts";
+import { Downloader, deemixFailure, reasonsText } from "../src/downloader.ts";
 import type { AlbumDto, TrackDto } from "../src/library/catalog.ts";
 import { movePath } from "../src/library/files.ts";
 import { makeTaggedWav, makeWav, setup, type TestEnv } from "./helpers.ts";
@@ -339,5 +339,21 @@ describe("arquivos e metadados", () => {
     expect(after.title).toBe("Segunda (Remaster)");
     expect(after.genre).toBe("Rock");
     expect(after.metadataLocked).toBe(true);
+  });
+});
+
+describe("falhas do deemix", () => {
+  test("traduz o motivo e resume por quantidade", () => {
+    expect(deemixFailure({ errid: "wrongLicense", error: "Your account can't..." })).toBe(
+      "a conta do Deezer não tem acesso a essa qualidade",
+    );
+    expect(deemixFailure({ error: "Algo novo" })).toBe("Algo novo");
+    expect(deemixFailure({})).toBe("erro desconhecido");
+    const reasons = new Map([
+      ["b", 1],
+      ["a", 6],
+    ]);
+    expect(reasonsText(reasons)).toBe(": a (6); b (1)");
+    expect(reasonsText(new Map())).toBe("");
   });
 });

@@ -130,6 +130,37 @@ export const BITRATES = ["128", "320", "flac", "opus"] as const;
 
 const SEARCH_LIMIT = 15;
 
+/** Motivos de falha do deemix (`errid`), em português. */
+const DEEMIX_ERRORS: Record<string, string> = {
+  notOnDeezer: "a faixa não está no Deezer",
+  notEncoded: "a faixa ainda não foi codificada pelo Deezer",
+  notEncodedNoAlternative: "a faixa ainda não foi codificada pelo Deezer",
+  wrongBitrate: "a faixa não existe nessa qualidade",
+  wrongBitrateNoAlternative: "a faixa não existe nessa qualidade",
+  wrongLicense: "a conta do Deezer não tem acesso a essa qualidade",
+  notAvailable: "a faixa não está disponível nos servidores do Deezer",
+  notAvailableNoAlternative: "a faixa não está disponível nos servidores do Deezer",
+  noSpaceLeft: "sem espaço no disco do servidor",
+  albumDoesntExists: "o álbum da faixa não existe mais no Deezer",
+  notLoggedIn: "o login no Deezer não vale para baixar (confira o ARL ou a conta)",
+  wrongGeolocation: "a faixa não está disponível no país da conta",
+  wrongGeolocationNoAlternative: "a faixa não está disponível no país da conta",
+};
+
+/** ": motivo (3); outro (1)", do mais comum ao menos; vazio sem motivos conhecidos. */
+export function reasonsText(reasons: Map<string, number>): string {
+  if (reasons.size === 0) return "";
+  const list = [...reasons].sort((a, b) => b[1] - a[1]).map(([reason, count]) => `${reason} (${count})`);
+  return `: ${list.join("; ")}`;
+}
+
+/** Descreve uma falha de faixa do evento `updateQueue` do deemix. */
+export function deemixFailure(data: Record<string, unknown>): string {
+  const errid = typeof data.errid === "string" ? data.errid : undefined;
+  if (errid && DEEMIX_ERRORS[errid]) return DEEMIX_ERRORS[errid];
+  return typeof data.error === "string" && data.error ? data.error : "erro desconhecido";
+}
+
 /** A SDK lança `DataException` quando o item não existe (erro 800 da API). */
 async function deezerCall(call: () => Promise<unknown>) {
   try {
@@ -353,6 +384,8 @@ export class Downloader {
       await this.authenticate(deezer);
       // Caminhos absolutos que o deemix informa a cada faixa gravada (para converter depois).
       const downloadedFiles: string[] = [];
+      // Motivo -> quantas faixas falharam por ele, para a mensagem final do job.
+      const failureReasons = new Map<string, number>();
 
       const listener = {
         send: (event: string, data?: DeemixListenerData) => {
@@ -369,7 +402,11 @@ export class Downloader {
             job.completedTracks++;
             if (typeof data.downloadPath === "string") downloadedFiles.push(data.downloadPath);
           }
-          if (data.failed === true) job.failedTracks++;
+          if (data.failed === true) {
+            job.failedTracks++;
+            const reason = deemixFailure(data);
+            failureReasons.set(reason, (failureReasons.get(reason) ?? 0) + 1);
+          }
         },
       };
 
@@ -388,6 +425,9 @@ export class Downloader {
         createArtistFolder: false,
         createAlbumFolder: true,
         createSingleFolder: false,
+        // Para Opus pedimos FLAC só como fonte: sem acesso a lossless na conta, o deemix cai para
+        // 320/128 em vez de falhar a faixa. Nas outras qualidades, a escolhida é respeitada.
+        fallbackBitrate: job.bitrate === "opus",
         overwriteFile: OverwriteOption.DONT_OVERWRITE,
         executeCommand: "",
         tags: { ...(DEFAULT_SETTINGS.tags as Record<string, unknown>), syncedLyrics: true },
@@ -422,7 +462,9 @@ export class Downloader {
       job.progress = 100;
       job.status = job.failedTracks > 0 || scanError || transcodeErrors.length ? "completed_with_errors" : "completed";
       const errors = [
-        job.failedTracks > 0 ? `${job.failedTracks} faixa(s) não puderam ser baixadas.` : undefined,
+        job.failedTracks > 0
+          ? `${job.failedTracks} faixa(s) não puderam ser baixadas${reasonsText(failureReasons)}.`
+          : undefined,
         transcodeErrors.length
           ? `${transcodeErrors.length} faixa(s) não foram convertidas para Opus: ${transcodeErrors.slice(0, 3).join(" · ")}`
           : undefined,
