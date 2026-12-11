@@ -60,6 +60,8 @@ export const COVER_ID_RE = /^[a-f0-9]{40}\.(jpg|png|webp)$/;
 export class Library {
   readonly coversDir: string;
   private running: Promise<ScanResult> | null = null;
+  /** Operação que move arquivos em massa; a varredura completa espera ela terminar. */
+  private lock: Promise<unknown> | null = null;
   lastScan: ScanResult | null = null;
   /** Motivo da última varredura completa ter falhado; limpo quando uma varredura termina bem. */
   lastScanError: { message: string; at: number } | null = null;
@@ -81,7 +83,8 @@ export class Library {
   /** Varredura completa. Chamadas simultâneas reaproveitam a varredura em andamento. */
   scan(): Promise<ScanResult> {
     if (!this.running) {
-      this.running = this.fullScan()
+      const lock = this.lock;
+      this.running = (lock ? lock.then(noop, noop).then(() => this.fullScan()) : this.fullScan())
         .then(
           (r) => {
             this.lastScanError = null;
@@ -97,6 +100,18 @@ export class Library {
         });
     }
     return this.running;
+  }
+
+  /** Roda `fn` sem nenhuma varredura completa ao mesmo tempo (espera a atual terminar). */
+  async withScanLock<T>(fn: () => Promise<T>): Promise<T> {
+    while (this.running) await this.running.then(noop, noop);
+    const task = fn();
+    this.lock = task;
+    try {
+      return await task;
+    } finally {
+      if (this.lock === task) this.lock = null;
+    }
   }
 
   private async fullScan(): Promise<ScanResult> {
@@ -327,6 +342,8 @@ export class Library {
     return id;
   }
 }
+
+const noop = () => {};
 
 function emptyResult(): ScanResult {
   return { added: 0, updated: 0, removed: 0, unchanged: 0, errors: [], startedAt: Date.now(), finishedAt: 0 };

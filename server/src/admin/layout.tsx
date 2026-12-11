@@ -1,5 +1,6 @@
 /** @jsxImportSource hono/jsx */
 import type { Child } from "hono/jsx";
+import pkg from "../../package.json" with { type: "json" };
 import type { User } from "../auth/users.ts";
 
 const CSS = `
@@ -70,6 +71,9 @@ export function Page(props: { title: string; user?: User; flash?: { ok?: string;
           {props.flash?.ok && <div class="flash ok">{props.flash.ok}</div>}
           {props.flash?.err && <div class="flash err">{props.flash.err}</div>}
           {props.children}
+          <p class="muted" style="text-align:center;margin-top:24px">
+            Musika {pkg.version}
+          </p>
         </main>
       </body>
     </html>

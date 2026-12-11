@@ -41,7 +41,7 @@ const LYRICS_LABELS: Record<LyricsJob["status"], string> = {
  * Só contas com papel "admin" entram. Sessão por cookie HttpOnly; formulários protegidos por
  * verificação de Origin (middleware csrf). Mensagens de retorno vão em ?ok= / ?err= no redirect.
  */
-export function adminRoutes({ db, library, config, downloader, transcoder, lyrics, loginLimiter }: Deps) {
+export function adminRoutes({ db, library, config, downloader, transcoder, lyrics, organizer, loginLimiter }: Deps) {
   const admin = new Hono<AppEnv>();
   admin.use("*", csrf());
 
@@ -241,6 +241,20 @@ export function adminRoutes({ db, library, config, downloader, transcoder, lyric
               </button>
             </form>
           )}
+          {!path && (
+            <form
+              class="inline"
+              method="post"
+              action="/admin/library/organize"
+              onsubmit={confirmSubmit(
+                "Mover todas as músicas para Artista/Álbum/NN - Título? Playlists, favoritos, letras e capas continuam valendo. Pastas que ficarem vazias serão apagadas.",
+              )}
+            >
+              <button class="secondary" type="submit" title="Usa os metadados de cada música, como os downloads">
+                Organizar pastas
+              </button>
+            </form>
+          )}
           {lyrics.available && (
             <form class="inline" method="post" action="/admin/library/lyrics">
               <input type="hidden" name="path" value={path} />
@@ -250,6 +264,26 @@ export function adminRoutes({ db, library, config, downloader, transcoder, lyric
             </form>
           )}
         </div>
+        {!path && organizer.list().length > 0 && (
+          <div class="card">
+            <h2>Organização das pastas</h2>
+            <table>
+              <tbody>
+                {organizer.list().map((job) => (
+                  <tr>
+                    <td>{TRANSCODE_LABELS[job.status].replace("Convertendo", "Organizando")}</td>
+                    <td>
+                      {job.done}/{job.total} · {job.moved} movida(s)
+                      {job.failed ? ` · ${job.failed} com erro` : ""}
+                      {job.current && <div class="muted">{job.current}</div>}
+                    </td>
+                    <td>{job.error ?? ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
         {lyrics.list().length > 0 && (
           <div class="card">
             <h2>Busca de letras (LRCLIB)</h2>
@@ -436,6 +470,11 @@ export function adminRoutes({ db, library, config, downloader, transcoder, lyric
     } catch (e) {
       return back(c, libraryAt(folder), "err", errMsg(e));
     }
+  });
+
+  admin.post("/library/organize", (c) => {
+    organizer.start();
+    return back(c, libraryAt(""), "ok", "Organização das pastas adicionada à fila. Atualize a página para acompanhar.");
   });
 
   admin.post("/library/lyrics", async (c) => {

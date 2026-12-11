@@ -1,6 +1,7 @@
 import { type Context, Hono } from "hono";
 import { bearerAuth } from "hono/bearer-auth";
 import { z } from "zod";
+import pkg from "../../package.json" with { type: "json" };
 import { clientIp, tooManyAttempts } from "../auth/ratelimit.ts";
 import { createSession, deleteSession, resolveSession } from "../auth/sessions.ts";
 import { setPassword, verifyPassword } from "../auth/users.ts";
@@ -37,7 +38,7 @@ const STREAM_PATH = /\/tracks\/\d+\/stream$/;
 export function apiRoutes({ db, library, downloader, transcoder, lyrics, config, loginLimiter }: Deps) {
   const api = new Hono<AppEnv>();
 
-  api.get("/server", (c) => c.json({ name: "Musika", apiVersion: API_VERSION }));
+  api.get("/server", (c) => c.json({ name: "Musika", version: pkg.version, apiVersion: API_VERSION }));
 
   api.post("/auth/login", async (c) => {
     const body = await parseJson(

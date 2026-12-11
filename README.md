@@ -123,6 +123,10 @@ No painel (`/admin/downloads`), busque pelo nome de uma música, álbum ou artis
 
 No app, a aba **Baixar** abre a página de um artista do Deezer (`GET /api/v1/downloads/artists/:id`) com as top músicas e os lançamentos separados em álbuns, EPs, singles e coletâneas. O que já existe na biblioteca é marcado pelo título (sem acentos, caixa ou sufixos como "(Deluxe Edition)").
 
+### Pastas
+
+Os downloads ficam em `Artista/Álbum/NN - Título.ext` (o artista é o principal do álbum; músicas avulsas também vão para a pasta do álbum delas). Para levar o que já está na biblioteca para esse formato, use **Organizar pastas** no painel (**Arquivos**, na raiz). Ele usa os metadados de cada música, mantém os ids das faixas (playlists, favoritos e histórico continuam valendo), leva o `.lrc` junto, copia a capa da pasta e apaga as pastas que ficam sem nada além da capa. Arquivos que não são música ficam onde estão. Enquanto ele roda, as varreduras esperam.
+
 ### Opus
 
 A imagem Docker traz um ffmpeg estático com libopus. Fora dela, instale o ffmpeg ou aponte `MUSIKA_FFMPEG_PATH`; sem ele, as opções de Opus ficam desligadas. Com a qualidade `opus`, o deemix baixa em FLAC (ou na melhor qualidade disponível) e cada faixa é convertida para `.opus` a `MUSIKA_OPUS_BITRATE` kbps. O que já está na biblioteca pode ser convertido pelo botão **Converter para Opus** no painel (**Arquivos**) e no app (menu da pasta), ou por `POST /api/v1/transcodes` com `{ path }`. A conversão troca o arquivo no lugar: o `.opus` herda as tags, a faixa mantém o id (playlists, favoritos e histórico continuam valendo), a letra `.lrc` continua associada, a capa embutida vai para `cover.jpg` na pasta (o Ogg não guarda a capa pelo ffmpeg) e **o original é apagado**.

@@ -425,9 +425,17 @@ export class Downloader {
         downloadLocation: `${this.library.root}/`,
         maxBitrate: format,
         queueConcurrency: 3,
-        createArtistFolder: false,
+        // Artista/Álbum/NN - Título.ext, o mesmo formato do "Organizar pastas" (organize.ts). Músicas
+        // avulsas também vão para a pasta do álbum, e discos múltiplos não ganham subpasta "CD 1".
+        createArtistFolder: true,
+        artistNameTemplate: "%artist%",
         createAlbumFolder: true,
-        createSingleFolder: false,
+        albumNameTemplate: "%album%",
+        createSingleFolder: true,
+        createCDFolder: false,
+        albumTracknameTemplate: "%tracknumber% - %title%",
+        padTracks: true,
+        paddingSize: 2,
         // Para Opus pedimos FLAC só como fonte: sem acesso a lossless na conta, o deemix cai para
         // 320/128 em vez de falhar a faixa. Nas outras qualidades, a escolhida é respeitada.
         fallbackBitrate: job.bitrate === "opus",

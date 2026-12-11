@@ -10,6 +10,7 @@ import { openDatabase } from "../src/db/index.ts";
 import { type DeezerApi, type DeezerSearchApi, Downloader } from "../src/downloader.ts";
 import { Library } from "../src/library/library.ts";
 import { type LrclibApi, LyricsFetcher } from "../src/library/lrclib.ts";
+import { Organizer } from "../src/library/organize.ts";
 import { Transcoder } from "../src/library/transcode.ts";
 
 /** WAV PCM 16-bit mono de silêncio. */
@@ -95,7 +96,17 @@ export async function setup(
     },
     lyrics,
   );
-  const app = createApp({ config, db, library, downloader, transcoder, lyrics, loginLimiter: new LoginLimiter() });
+  const organizer = new Organizer(db, library);
+  const app = createApp({
+    config,
+    db,
+    library,
+    downloader,
+    transcoder,
+    lyrics,
+    organizer,
+    loginLimiter: new LoginLimiter(),
+  });
 
   const writeFile = async (rel: string, data: Uint8Array) => {
     const abs = join(libraryDir, rel);
@@ -128,6 +139,7 @@ export async function setup(
     libraryDir,
     transcoder,
     lyrics,
+    organizer,
     writeFile,
     addUser,
     login,

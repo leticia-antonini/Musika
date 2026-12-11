@@ -8,6 +8,7 @@ import { openDatabase } from "./db/index.ts";
 import { Downloader } from "./downloader.ts";
 import { Library } from "./library/library.ts";
 import { LyricsFetcher, lrclibHttp } from "./library/lrclib.ts";
+import { Organizer } from "./library/organize.ts";
 import { Transcoder } from "./library/transcode.ts";
 
 const config = loadConfig();
@@ -40,7 +41,16 @@ if (userCount(db) === 0) {
   console.log(`Conta de administrador "${config.adminUsername}" criada.`);
 }
 
-const app = createApp({ config, db, library, downloader, transcoder, lyrics, loginLimiter: new LoginLimiter() });
+const app = createApp({
+  config,
+  db,
+  library,
+  downloader,
+  transcoder,
+  lyrics,
+  organizer: new Organizer(db, library),
+  loginLimiter: new LoginLimiter(),
+});
 
 const server = Bun.serve({
   port: config.port,
