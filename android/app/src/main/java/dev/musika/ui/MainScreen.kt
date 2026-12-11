@@ -19,6 +19,8 @@ import dev.musika.ui.offline.OfflineScreen
 import dev.musika.ui.components.LocalOfflineTracks
 import dev.musika.ui.playlists.AddToPlaylistSheet
 import dev.musika.ui.player.PlayerSheet
+import dev.musika.ui.deezer.DeezerScreen
+import dev.musika.ui.deezer.DeezerViewModel
 import dev.musika.ui.player.rememberPlayerSheetState
 import dev.musika.ui.nav.cardTransitionDecorator
 import dev.musika.ui.nav.popTransition
@@ -34,7 +36,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +53,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
@@ -64,7 +66,6 @@ import dev.musika.ui.album.AlbumViewModel
 import dev.musika.ui.artist.ArtistScreen
 import dev.musika.ui.artist.ArtistViewModel
 import dev.musika.ui.components.LocalTrackActions
-import dev.musika.ui.components.MessageState
 import dev.musika.ui.components.TrackActions
 import dev.musika.ui.favorites.FavoritesScreen
 import dev.musika.ui.favorites.FavoritesViewModel
@@ -168,6 +169,18 @@ fun MainScreen() {
             // Com o player aberto, o que fica atrás some para leitores de tela.
             Column(Modifier.fillMaxSize().then(if (sheet.isOpen) Modifier.clearAndSetSemantics {} else Modifier)) {
                 val holder = rememberSaveableStateHolder()
+                // Os decoradores de cada aba vivem aqui, fora da aba: assim trocar de aba mantém os
+                // ViewModels e o estado salvo das telas dela. Os ViewModels só são descartados num
+                // voltar de verdade (na aba visível) ou ao sair da conta.
+                val tabDecorators = Tab.entries.associateWith { tab ->
+                    listOf(
+                        rememberSaveableStateHolderNavEntryDecorator<NavKey>(),
+                        rememberViewModelStoreNavEntryDecorator<NavKey>(
+                            removeViewModelStoreOnPop = { tab == nav.tab || app.session.user == null },
+                        ),
+                        remember { cardTransitionDecorator<NavKey>() },
+                    )
+                }
                 // Trocar de aba: "fade through" do Material (a antiga some rápido, a nova cresce de leve).
                 AnimatedContent(
                     nav.tab,
@@ -179,7 +192,7 @@ fun MainScreen() {
                     modifier = Modifier.weight(1f),
                 ) { tab ->
                     holder.SaveableStateProvider(tab.name) {
-                        TabContent(nav, tab, app, actions)
+                        TabContent(nav, tab, tabDecorators.getValue(tab), app, actions)
                     }
                 }
                 AnimatedVisibility(
@@ -214,17 +227,13 @@ fun MainScreen() {
 }
 
 @Composable
-private fun TabContent(nav: Navigator, tab: Tab, app: AppContainer, actions: TrackActions) {
+private fun TabContent(nav: Navigator, tab: Tab, decorators: List<NavEntryDecorator<NavKey>>, app: AppContainer, actions: TrackActions) {
     val favorites by app.favorites.ids.collectAsStateWithLifecycle()
     val playingId by app.nowPlayingId.collectAsStateWithLifecycle()
     NavDisplay(
         backStack = nav.stackOf(tab),
         onBack = { nav.back() },
-        entryDecorators = listOf(
-            rememberSaveableStateHolderNavEntryDecorator(),
-            rememberViewModelStoreNavEntryDecorator(),
-            remember { cardTransitionDecorator() },
-        ),
+        entryDecorators = decorators,
         transitionSpec = pushTransition(),
         popTransitionSpec = popTransition(),
         predictivePopTransitionSpec = predictivePopTransition(),
@@ -233,9 +242,7 @@ private fun TabContent(nav: Navigator, tab: Tab, app: AppContainer, actions: Tra
             entry<LibraryRoute> { LibraryScreen(viewModel { LibraryViewModel(app) }, favorites, playingId, actions) }
             entry<SearchRoute> { SearchScreen(viewModel { SearchViewModel(app) }, favorites, playingId, actions) }
             entry<PlaylistsRoute> { PlaylistsScreen(viewModel { PlaylistsViewModel(app) }, app) }
-            entry<DeezerRoute> {
-                MessageState(Icons.Rounded.CloudDownload, "Baixar do Deezer", message = "Chega numa próxima etapa.")
-            }
+            entry<DeezerRoute> { DeezerScreen(viewModel { DeezerViewModel(app) }) }
             entry<AlbumRoute> { AlbumScreen(viewModel { AlbumViewModel(app, it.id) }, app) }
             entry<ArtistRoute> { ArtistScreen(viewModel { ArtistViewModel(app, it.id) }, app) }
             entry<FolderRoute> { r ->
