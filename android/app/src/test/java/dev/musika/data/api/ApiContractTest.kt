@@ -68,6 +68,38 @@ class ApiContractTest {
         assertEquals("album", results[0].type.wire)
     }
 
+    @Test fun deezerArtistPage() {
+        val page = MusikaJson.decodeFromString<DeezerArtistPage>(read("deezer-artist.json"))
+        assertEquals("Daft Punk", page.artist.name)
+        assertTrue(page.top[0].inLibrary)
+        assertEquals(DownloadKind.Track, page.top[1].type)
+        assertNull(page.top[1].coverUrl)
+        assertEquals(listOf(RecordType.Album, RecordType.Album, RecordType.Single, RecordType.Compilation), page.releases.map { it.recordType })
+        assertNull(page.releases[2].year)
+        assertEquals(13, page.releases[0].tracks)
+    }
+
+    @Test fun transcodes() {
+        val jobs = MusikaJson.decodeFromString(ListSerializer(TranscodeJob.serializer()), read("transcodes.json"))
+        assertEquals(TranscodeStatus.Running, jobs[0].status)
+        assertEquals(3, jobs[0].done)
+        assertEquals(TranscodeStatus.CompletedWithErrors, jobs[1].status)
+        assertNull(jobs[1].current)
+        assertEquals(
+            """{"path":"Daft Punk"}""",
+            MusikaJson.encodeToString(TranscodeRequest.serializer(), TranscodeRequest("Daft Punk")),
+        )
+    }
+
+    @Test fun downloadingAndTranscodingAreActive() {
+        val job = MusikaJson.decodeFromString<DownloadJob>(
+            """{"id":"1","type":"album","deezerId":"2","title":"X","bitrate":"opus","status":"transcoding",""" +
+                """"createdAt":0,"progress":95,"completedTracks":3,"failedTracks":0}""",
+        )
+        assertEquals(DownloadStatus.Transcoding, job.status)
+        assertTrue(job.status.active)
+    }
+
     @Test fun requestsEncodeLikeServerExpects() {
         assertEquals(
             """{"type":"album","id":"1","title":"X","bitrate":"flac"}""",

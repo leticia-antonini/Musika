@@ -93,4 +93,10 @@ interface MusikaApi {
     ): List<DownloadSearchResult>
 
     @POST("downloads") suspend fun enqueueDownload(@Body body: DownloadRequest): DownloadJob
+
+    @GET("downloads/artists/{id}") suspend fun deezerArtist(@Path("id") id: String): DeezerArtistPage
+
+    @GET("transcodes") suspend fun transcodes(): List<TranscodeJob>
+
+    @POST("transcodes") suspend fun transcode(@Body body: TranscodeRequest): TranscodeJob
 }

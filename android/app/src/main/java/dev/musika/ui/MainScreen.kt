@@ -21,6 +21,8 @@ import dev.musika.ui.playlists.AddToPlaylistSheet
 import dev.musika.ui.player.PlayerSheet
 import dev.musika.ui.deezer.DeezerScreen
 import dev.musika.ui.deezer.DeezerViewModel
+import dev.musika.ui.deezer.DeezerArtistScreen
+import dev.musika.ui.deezer.DeezerArtistViewModel
 import dev.musika.ui.player.rememberPlayerSheetState
 import dev.musika.ui.nav.cardTransitionDecorator
 import dev.musika.ui.nav.popTransition
@@ -78,6 +80,7 @@ import dev.musika.ui.library.LibraryViewModel
 import dev.musika.ui.nav.AlbumRoute
 import dev.musika.ui.nav.ArtistRoute
 import dev.musika.ui.nav.DeezerRoute
+import dev.musika.ui.nav.DeezerArtistRoute
 import dev.musika.ui.nav.FavoritesRoute
 import dev.musika.ui.nav.FolderRoute
 import dev.musika.ui.nav.HomeRoute
@@ -243,6 +246,7 @@ private fun TabContent(nav: Navigator, tab: Tab, decorators: List<NavEntryDecora
             entry<SearchRoute> { SearchScreen(viewModel { SearchViewModel(app) }, favorites, playingId, actions) }
             entry<PlaylistsRoute> { PlaylistsScreen(viewModel { PlaylistsViewModel(app) }, app) }
             entry<DeezerRoute> { DeezerScreen(viewModel { DeezerViewModel(app) }) }
+            entry<DeezerArtistRoute> { r -> DeezerArtistScreen(viewModel { DeezerArtistViewModel(app, r.id) }, r.name) }
             entry<AlbumRoute> { AlbumScreen(viewModel { AlbumViewModel(app, it.id) }, app) }
             entry<ArtistRoute> { ArtistScreen(viewModel { ArtistViewModel(app, it.id) }, app) }
             entry<FolderRoute> { r ->

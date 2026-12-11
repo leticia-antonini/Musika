@@ -17,6 +17,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object SearchRoute : Route
 @Serializable data object PlaylistsRoute : Route
 @Serializable data object DeezerRoute : Route
+/** Página de um artista do Deezer (aba Baixar); [name] aparece enquanto a página carrega. */
+@Serializable data class DeezerArtistRoute(val id: String, val name: String) : Route
 @Serializable data class AlbumRoute(val id: Long) : Route
 @Serializable data class ArtistRoute(val id: Long) : Route
 @Serializable data class FolderRoute(val path: String) : Route

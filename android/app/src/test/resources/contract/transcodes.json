@@ -1,0 +1,4 @@
+[
+  { "id": "m1-1", "path": "Daft Punk/Discovery", "status": "running", "createdAt": 1765400000000, "startedAt": 1765400000100, "total": 14, "done": 3, "failed": 0, "current": "Daft Punk/Discovery/04.flac" },
+  { "id": "m0-2", "path": "Soltas", "status": "completed_with_errors", "createdAt": 1765300000000, "finishedAt": 1765300009000, "total": 2, "done": 1, "failed": 1, "error": "Soltas/x.mp3: O ffmpeg falhou (código 1)." }
+]

@@ -175,12 +175,14 @@ data class DownloadRequest(val type: DownloadKind, val id: String, val title: St
 enum class DownloadStatus {
     @SerialName("queued") Queued,
     @SerialName("downloading") Downloading,
+    /** Baixou em FLAC e está convertendo para Opus no servidor. */
+    @SerialName("transcoding") Transcoding,
     @SerialName("completed") Completed,
     @SerialName("completed_with_errors") CompletedWithErrors,
     @SerialName("failed") Failed,
     ;
 
-    val active: Boolean get() = this == Queued || this == Downloading
+    val active: Boolean get() = this == Queued || this == Downloading || this == Transcoding
 }
 
 @Serializable
@@ -199,6 +201,78 @@ data class DownloadJob(
     val currentTrack: String? = null,
     val completedTracks: Int,
     val failedTracks: Int,
+    val error: String? = null,
+)
+
+@Serializable
+enum class RecordType {
+    @SerialName("album") Album,
+    @SerialName("ep") Ep,
+    @SerialName("single") Single,
+    @SerialName("compile") Compilation,
+}
+
+/** Lançamento na página de um artista do Deezer; [inLibrary] compara o título com a biblioteca. */
+@Serializable
+data class DeezerRelease(
+    val id: String,
+    val title: String,
+    val coverUrl: String? = null,
+    val recordType: RecordType,
+    val year: Int? = null,
+    val tracks: Int? = null,
+    val inLibrary: Boolean,
+)
+
+@Serializable
+data class DeezerTopTrack(
+    val type: DownloadKind,
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val coverUrl: String? = null,
+    val inLibrary: Boolean,
+)
+
+@Serializable
+data class DeezerArtist(
+    val id: String,
+    val name: String,
+    val pictureUrl: String? = null,
+    val albums: Int? = null,
+    val fans: Int? = null,
+)
+
+/** `GET /downloads/artists/:id`. */
+@Serializable
+data class DeezerArtistPage(val artist: DeezerArtist, val top: List<DeezerTopTrack>, val releases: List<DeezerRelease>)
+
+// Conversão para Opus do que já está na biblioteca: server/src/library/transcode.ts.
+
+@Serializable
+data class TranscodeRequest(val path: String)
+
+@Serializable
+enum class TranscodeStatus {
+    @SerialName("queued") Queued,
+    @SerialName("running") Running,
+    @SerialName("completed") Completed,
+    @SerialName("completed_with_errors") CompletedWithErrors,
+    @SerialName("failed") Failed,
+}
+
+@Serializable
+data class TranscodeJob(
+    val id: String,
+    val path: String,
+    val status: TranscodeStatus,
+    val createdAt: Long,
+    val startedAt: Long? = null,
+    val finishedAt: Long? = null,
+    val total: Int,
+    val done: Int,
+    val failed: Int,
+    val current: String? = null,
     val error: String? = null,
 )
 

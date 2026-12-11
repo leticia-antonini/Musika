@@ -10,6 +10,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -68,7 +71,6 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -92,17 +94,17 @@ import coil3.compose.AsyncImage
 import dev.musika.AppContainer
 import dev.musika.data.api.DownloadJob
 import dev.musika.data.api.DownloadKind
-import dev.musika.data.api.DownloadRequest
 import dev.musika.data.api.DownloadSearchResult
 import dev.musika.data.api.DownloadStatus
 import dev.musika.data.api.attempt
-import dev.musika.data.api.httpStatus
 import dev.musika.data.api.userMessage
 import dev.musika.ui.common.Load
 import dev.musika.ui.components.ErrorState
 import dev.musika.ui.components.LoadingState
 import dev.musika.ui.components.MessageState
 import dev.musika.ui.components.SectionTitle
+import dev.musika.ui.nav.DeezerArtistRoute
+import dev.musika.ui.nav.LocalNavigator
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -115,6 +117,9 @@ enum class Quality(val label: String, val wire: String?) {
     Mp3Low("MP3 128 kbps", "128"),
     Mp3High("MP3 320 kbps", "320"),
     Flac("FLAC", "flac"),
+
+    /** Baixa em FLAC e o servidor converte com o ffmpeg (bitrate definido lá). */
+    Opus("Opus", "opus"),
 }
 
 /** Estado do botão de baixar de um resultado. */
@@ -125,17 +130,13 @@ class DeezerViewModel(private val app: AppContainer) : ViewModel() {
         private set
     var kind by mutableStateOf<DownloadKind?>(null)
         private set
-    var quality by mutableStateOf(Quality.Default)
     var results by mutableStateOf<Load<List<DownloadSearchResult>>?>(null)
         private set
     var jobs by mutableStateOf<Load<List<DownloadJob>>>(Load.Loading)
         private set
 
-    /** Resultados já mandados para a fila nesta sessão da tela (chave "tipo:id"). */
-    val sent = mutableStateMapOf<String, SendState>()
-
-    /** Mensagem do servidor quando os downloads estão desligados (503). */
-    var disabledMessage by mutableStateOf<String?>(null)
+    /** Resultados já mandados para a fila nesta sessão da tela. */
+    val sender = DownloadSender(app, viewModelScope)
 
     private var searchJob: Job? = null
     private val kick = Channel<Unit>(Channel.CONFLATED)
@@ -168,20 +169,9 @@ class DeezerViewModel(private val app: AppContainer) : ViewModel() {
     }
 
     fun enqueue(item: DownloadSearchResult, onError: (String) -> Unit) {
-        val key = item.key
-        if (sent[key] != null) return
-        sent[key] = SendState.Sending
-        viewModelScope.launch {
-            attempt { app.api.enqueueDownload(DownloadRequest(item.type, item.id, item.title, quality.wire)) }
-                .onSuccess { job ->
-                    sent[key] = SendState.Sent
-                    jobs = Load.Ready(listOf(job) + (jobs as? Load.Ready)?.value.orEmpty().filter { it.id != job.id })
-                    kick.trySend(Unit)
-                }
-                .onFailure {
-                    sent.remove(key)
-                    if (it.httpStatus == 503) disabledMessage = it.userMessage() else onError(it.userMessage())
-                }
+        sender.enqueue(item.type, item.id, item.title, onError) { job ->
+            jobs = Load.Ready(listOf(job) + (jobs as? Load.Ready)?.value.orEmpty().filter { it.id != job.id })
+            kick.trySend(Unit)
         }
     }
 
@@ -205,11 +195,12 @@ class DeezerViewModel(private val app: AppContainer) : ViewModel() {
     }
 }
 
-private val DownloadSearchResult.key get() = "${type.wire}:$id"
+private val DownloadSearchResult.key get() = DownloadSender.key(type, id)
 
 @Composable
 fun DeezerScreen(vm: DeezerViewModel) {
     val context = LocalContext.current
+    val nav = LocalNavigator.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(vm, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.pollJobs() } }
     val focus = LocalFocusManager.current
@@ -241,7 +232,7 @@ fun DeezerScreen(vm: DeezerViewModel) {
             val results = vm.results
             if (results == null) {
                 // Sem busca: a fila de downloads.
-                item(key = "titulo-fila") { SectionTitle("Downloads", action = { QualityMenu(vm.quality) { vm.quality = it } }) }
+                item(key = "titulo-fila") { SectionTitle("Downloads", action = { QualityMenu() }) }
                 when (val state = vm.jobs) {
                     Load.Loading -> item { Box(Modifier.fillParentMaxHeight(0.5f)) { LoadingState() } }
                     is Load.Error -> item { Box(Modifier.fillParentMaxHeight(0.5f)) { ErrorState(state.message, vm::retryJobs) } }
@@ -267,7 +258,7 @@ fun DeezerScreen(vm: DeezerViewModel) {
                     items(active, key = { "ativo-" + it.id }) { JobRow(it, Modifier.animateItem()) }
                 }
                 item(key = "titulo-resultados") {
-                    SectionTitle("Resultados", action = { QualityMenu(vm.quality) { vm.quality = it } })
+                    SectionTitle("Resultados", action = { QualityMenu() })
                 }
                 when (results) {
                     Load.Loading -> item { Box(Modifier.fillParentMaxHeight(0.5f)) { LoadingState() } }
@@ -280,7 +271,12 @@ fun DeezerScreen(vm: DeezerViewModel) {
                         }
                     } else {
                         items(results.value, key = { it.key }) { item ->
-                            ResultRow(item, vm.sent[item.key]) { enqueue(item) }
+                            if (item.type == DownloadKind.Artist) {
+                                // Artista abre a página dele: escolher os álbuns em vez de baixar tudo às cegas.
+                                ResultRow(item, null, onOpen = { nav.open(DeezerArtistRoute(item.id, item.title)) }) {}
+                            } else {
+                                ResultRow(item, vm.sender.sent[item.key]) { enqueue(item) }
+                            }
                         }
                     }
                 }
@@ -288,13 +284,18 @@ fun DeezerScreen(vm: DeezerViewModel) {
         }
     }
 
-    vm.disabledMessage?.let { message ->
+    DisabledDialog(vm.sender)
+}
+
+@Composable
+internal fun DisabledDialog(sender: DownloadSender) {
+    sender.disabledMessage?.let { message ->
         AlertDialog(
-            onDismissRequest = { vm.disabledMessage = null },
+            onDismissRequest = { sender.disabledMessage = null },
             icon = { Icon(Icons.Rounded.CloudOff, null) },
             title = { Text("Downloads desligados") },
             text = { Text(message) },
-            confirmButton = { TextButton(onClick = { vm.disabledMessage = null }) { Text("Entendi") } },
+            confirmButton = { TextButton(onClick = { sender.disabledMessage = null }) { Text("Entendi") } },
         )
     }
 }
@@ -323,7 +324,9 @@ private fun KindFilter(selected: DownloadKind?, onSelect: (DownloadKind?) -> Uni
 }
 
 @Composable
-private fun QualityMenu(quality: Quality, onChange: (Quality) -> Unit) {
+internal fun QualityMenu() {
+    val quality = DownloadQuality.value
+    val onChange = { q: Quality -> DownloadQuality.value = q }
     var open by remember { mutableStateOf(false) }
     Box {
         TextButton(onClick = { open = true }) {
@@ -348,19 +351,37 @@ private fun kindLabel(kind: DownloadKind) = when (kind) {
     DownloadKind.Artist -> "Artista"
 }
 
-private fun kindIcon(kind: DownloadKind): ImageVector = when (kind) {
+internal fun kindIcon(kind: DownloadKind): ImageVector = when (kind) {
     DownloadKind.Track -> Icons.Rounded.MusicNote
     DownloadKind.Album -> Icons.Rounded.Album
     DownloadKind.Artist -> Icons.Rounded.Person
 }
 
+/**
+ * Linha de um item do Deezer. Com [onOpen], a linha toda abre o item (artista) e mostra um chevron; sem,
+ * mostra o botão de baixar. [inLibrary] acrescenta "Na biblioteca" ao subtítulo.
+ */
 @Composable
-private fun ResultRow(item: DownloadSearchResult, state: SendState?, onDownload: () -> Unit) {
+internal fun ResultRow(
+    item: DownloadSearchResult,
+    state: SendState?,
+    inLibrary: Boolean = false,
+    showKind: Boolean = true,
+    onOpen: (() -> Unit)? = null,
+    onDownload: () -> Unit,
+) {
     val shape = if (item.type == DownloadKind.Artist) CircleShape else RoundedCornerShape(12.dp)
     ListItem(
+        modifier = if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier,
         headlineContent = { Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
-            Text("${kindLabel(item.type)} · ${item.subtitle}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val parts = listOfNotNull(
+                // O servidor já começa o subtítulo de artista com "Artista · ".
+                kindLabel(item.type).takeIf { showKind && !item.subtitle.startsWith(it) },
+                item.subtitle.takeIf { it.isNotEmpty() },
+                "Na biblioteca".takeIf { inLibrary },
+            )
+            Text(parts.joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
         leadingContent = {
             Box(
@@ -375,31 +396,40 @@ private fun ResultRow(item: DownloadSearchResult, state: SendState?, onDownload:
             }
         },
         trailingContent = {
-            AnimatedContent(
-                state,
-                transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.6f)) togetherWith (fadeOut() + scaleOut(targetScale = 0.6f)) },
-                label = "baixar",
-            ) { s ->
-                when (s) {
-                    null -> FilledTonalIconButton(onClick = onDownload, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Rounded.Download, "Baixar ${item.title}")
-                    }
-                    SendState.Sending -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        LoadingIndicator(Modifier.size(36.dp))
-                    }
-                    SendState.Sent -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.DownloadDone, "Na fila", tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
+            if (onOpen != null) {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Abrir ${item.title}")
+            } else DownloadButton(state, item.title, onDownload)
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     )
 }
 
-/** "flac" → FLAC; "320" → MP3 320 kbps. */
+/** Botão de baixar que vira "enviando" e depois "na fila". */
+@Composable
+internal fun DownloadButton(state: SendState?, title: String, onDownload: () -> Unit) {
+    AnimatedContent(
+        state,
+        transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.6f)) togetherWith (fadeOut() + scaleOut(targetScale = 0.6f)) },
+        label = "baixar",
+    ) { s ->
+        when (s) {
+            null -> FilledTonalIconButton(onClick = onDownload, shapes = IconButtonDefaults.shapes()) {
+                Icon(Icons.Rounded.Download, "Baixar $title")
+            }
+            SendState.Sending -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                LoadingIndicator(Modifier.size(36.dp))
+            }
+            SendState.Sent -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.DownloadDone, "Na fila", tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+}
+
+/** "flac" → FLAC; "320" → MP3 320 kbps; "opus" → Opus. */
 fun bitrateLabel(bitrate: String): String = when {
     bitrate.equals("flac", ignoreCase = true) || bitrate == "9" -> "FLAC"
+    bitrate.equals("opus", ignoreCase = true) -> "Opus"
     bitrate.all { it.isDigit() } -> "MP3 $bitrate kbps"
     else -> bitrate.uppercase()
 }
@@ -408,6 +438,7 @@ fun bitrateLabel(bitrate: String): String = when {
 fun statusLabel(job: DownloadJob): String = when (job.status) {
     DownloadStatus.Queued -> "Na fila"
     DownloadStatus.Downloading -> "Baixando ${job.progress.toInt().coerceIn(0, 100)}%"
+    DownloadStatus.Transcoding -> "Convertendo para Opus"
     DownloadStatus.Completed -> when (job.completedTracks) {
         0 -> "Concluído"
         1 -> "Concluído · 1 música"
@@ -424,6 +455,7 @@ private fun JobRow(job: DownloadJob, modifier: Modifier = Modifier) {
     val (icon, container, content) = when (job.status) {
         DownloadStatus.Queued -> Triple(Icons.Rounded.Schedule, scheme.surfaceContainerHighest, scheme.onSurfaceVariant)
         DownloadStatus.Downloading -> Triple(kindIcon(job.type), scheme.primaryContainer, scheme.onPrimaryContainer)
+        DownloadStatus.Transcoding -> Triple(Icons.Rounded.Transform, scheme.primaryContainer, scheme.onPrimaryContainer)
         DownloadStatus.Completed -> Triple(Icons.Rounded.DownloadDone, scheme.secondaryContainer, scheme.onSecondaryContainer)
         DownloadStatus.CompletedWithErrors -> Triple(Icons.Rounded.Warning, scheme.tertiaryContainer, scheme.onTertiaryContainer)
         DownloadStatus.Failed -> Triple(Icons.Rounded.ErrorOutline, scheme.errorContainer, scheme.onErrorContainer)
@@ -438,7 +470,7 @@ private fun JobRow(job: DownloadJob, modifier: Modifier = Modifier) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                AnimatedVisibility(job.status == DownloadStatus.Downloading) {
+                AnimatedVisibility(job.status == DownloadStatus.Downloading || job.status == DownloadStatus.Transcoding) {
                     Column {
                         Spacer(Modifier.height(8.dp))
                         LinearWavyProgressIndicator(

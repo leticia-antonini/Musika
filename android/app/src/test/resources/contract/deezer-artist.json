@@ -1,0 +1,13 @@
+{
+  "artist": { "id": "27", "name": "Daft Punk", "pictureUrl": "https://cdn.example/p.jpg", "albums": 31, "fans": 4500000 },
+  "top": [
+    { "type": "track", "id": "3135556", "title": "Harder, Better, Faster, Stronger", "subtitle": "Daft Punk — Discovery", "coverUrl": "https://cdn.example/a.jpg", "inLibrary": true },
+    { "type": "track", "id": "67238735", "title": "Get Lucky", "subtitle": "Daft Punk — Random Access Memories", "inLibrary": false }
+  ],
+  "releases": [
+    { "id": "6575789", "title": "Random Access Memories", "coverUrl": "https://cdn.example/r.jpg", "recordType": "album", "year": 2013, "tracks": 13, "inLibrary": false },
+    { "id": "302127", "title": "Discovery", "recordType": "album", "year": 2001, "inLibrary": true },
+    { "id": "1", "title": "One More Time", "recordType": "single", "inLibrary": false },
+    { "id": "2", "title": "Alive 2007", "recordType": "compile", "year": 2007, "inLibrary": false }
+  ]
+}
