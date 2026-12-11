@@ -1,16 +1,20 @@
 package dev.musika.ui.player
 
-import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,11 +25,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -60,7 +62,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -68,98 +69,98 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.musika.data.api.Track
 import dev.musika.player.PlayerController
 import dev.musika.player.PlayerState
 import dev.musika.player.RepeatMode
-import dev.musika.ui.components.Cover
 import dev.musika.ui.components.LocalTrackActions
 import dev.musika.ui.nav.AlbumRoute
 import dev.musika.ui.nav.ArtistRoute
 import dev.musika.ui.nav.LocalNavigator
-import dev.musika.ui.theme.MusikaTheme
-import dev.musika.ui.theme.rememberCoverColor
-import kotlin.math.roundToInt
 
-/** Tela cheia do player, na cor da capa. Arrastar para baixo ou voltar fecha. */
+/**
+ * Conteúdo de "Tocando agora". Fundo, arrasto, voltar e a capa ficam com o [PlayerSheet]; aqui só
+ * há lugares vazios onde a capa deve pousar ([targets]).
+ */
 @Composable
-fun NowPlaying(state: PlayerState, player: PlayerController, favorite: Boolean, onClose: () -> Unit) {
+fun NowPlayingContent(
+    state: PlayerState,
+    player: PlayerController,
+    favorite: Boolean,
+    showLyrics: Boolean,
+    onShowLyrics: (Boolean) -> Unit,
+    onClose: () -> Unit,
+    targets: CoverTargets,
+    modifier: Modifier = Modifier,
+) {
     val track = state.current ?: return
-    val seed = rememberCoverColor(track.coverId)
-    var showLyrics by rememberSaveable { mutableStateOf(false) }
     var showQueue by rememberSaveable { mutableStateOf(false) }
-    var dragY by remember { mutableFloatStateOf(0f) }
-    val closeDistance = with(LocalDensity.current) { 160.dp.toPx() }
     val position by player.position.collectAsStateWithLifecycle()
-    BackHandler(onBack = onClose)
+    var root by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    fun Modifier.coverTarget(set: (Rect) -> Unit) = onGloballyPositioned { c -> root?.let { set(it.localBoundingBoxOf(c)) } }
 
-    MusikaTheme(seed = seed) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .offset { IntOffset(0, dragY.roundToInt()) }
-                .background(
-                    Brush.verticalGradient(
-                        listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.surfaceContainerLowest),
-                    ),
-                )
-                .draggable(
-                    rememberDraggableState { dragY = (dragY + it).coerceAtLeast(0f) },
-                    Orientation.Vertical,
-                    onDragStopped = { if (dragY > closeDistance) onClose() else dragY = 0f },
-                )
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Header(track, onClose)
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                AnimatedContent(showLyrics, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "letra") { lyrics ->
-                    if (lyrics) {
-                        LyricsView(track.id, { position }, player::seekTo, Modifier.fillMaxSize())
-                    } else {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Cover(
-                                track.coverId,
-                                Modifier.fillMaxWidth().aspectRatio(1f).clickable { showLyrics = true },
-                                RoundedCornerShape(48.dp),
-                            )
-                        }
+    Column(
+        modifier
+            .fillMaxSize()
+            .onPlaced { root = it }
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Header(track, onClose)
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            AnimatedContent(
+                showLyrics,
+                transitionSpec = {
+                    (fadeIn(tween(220, delayMillis = 90)) + scaleIn(tween(220, delayMillis = 90), initialScale = 0.96f)) togetherWith
+                        fadeOut(tween(90))
+                },
+                label = "letra",
+            ) { lyrics ->
+                if (lyrics) {
+                    LyricsView(track.id, { position }, player::seekTo, Modifier.fillMaxSize())
+                } else {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        // Só o lugar da capa: o PlayerSheet desenha a capa por cima.
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(1f)
+                                .coverTarget { targets.big = it }
+                                .clickable(onClickLabel = "Mostrar letra") { onShowLyrics(true) },
+                        )
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
-            TitleRow(track, favorite)
-            Spacer(Modifier.height(8.dp))
-            WavySeekBar(position, state.durationMs, state.playing, player::seekTo)
-            Spacer(Modifier.height(8.dp))
-            Controls(state, player)
-            Text(
-                audioInfo(track),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 12.dp),
-            )
-            HorizontalFloatingToolbar(
-                expanded = true,
-                colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
-                modifier = Modifier.padding(vertical = 16.dp),
-            ) {
-                FilledIconToggleButton(checked = showLyrics, onCheckedChange = { showLyrics = it }) { Icon(Icons.Rounded.Lyrics, "Letra") }
-                IconButton(onClick = { showQueue = true }) { Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Fila") }
-                val actions = LocalTrackActions.current
-                IconButton(onClick = { actions.download(listOf(track)) }) { Icon(Icons.Rounded.Download, "Baixar") }
-            }
         }
-        if (showQueue) QueueSheet(state, player) { showQueue = false }
+        Spacer(Modifier.height(16.dp))
+        TitleRow(track, favorite, showLyrics, Modifier.coverTarget { targets.small = it }) { onShowLyrics(false) }
+        Spacer(Modifier.height(8.dp))
+        WavySeekBar(position, state.durationMs, state.playing, player::seekTo)
+        Spacer(Modifier.height(8.dp))
+        Controls(state, player)
+        Text(
+            audioInfo(track),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+        HorizontalFloatingToolbar(
+            expanded = true,
+            colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
+            modifier = Modifier.padding(vertical = 16.dp),
+        ) {
+            FilledIconToggleButton(checked = showLyrics, onCheckedChange = onShowLyrics) { Icon(Icons.Rounded.Lyrics, "Letra") }
+            IconButton(onClick = { showQueue = true }) { Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Fila") }
+            val actions = LocalTrackActions.current
+            IconButton(onClick = { actions.download(listOf(track)) }) { Icon(Icons.Rounded.Download, "Baixar") }
+        }
     }
+    if (showQueue) QueueSheet(state, player) { showQueue = false }
 }
 
 @Composable
@@ -211,9 +212,23 @@ private fun Header(track: Track, onClose: () -> Unit) {
 }
 
 @Composable
-private fun TitleRow(track: Track, favorite: Boolean) {
+private fun TitleRow(track: Track, favorite: Boolean, showCover: Boolean, coverSlot: Modifier, onCoverClick: () -> Unit) {
     val actions = LocalTrackActions.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        // Com a letra aberta, a capa encolhe para cá (o PlayerSheet a desenha neste lugar).
+        AnimatedVisibility(
+            showCover,
+            enter = expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()),
+            exit = shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()),
+        ) {
+            Box(
+                Modifier
+                    .padding(end = 14.dp)
+                    .size(60.dp)
+                    .then(coverSlot)
+                    .clickable(onClickLabel = "Esconder letra", onClick = onCoverClick),
+            )
+        }
         Column(Modifier.weight(1f)) {
             Text(track.title, style = MaterialTheme.typography.headlineMediumEmphasized, maxLines = 1, modifier = Modifier.basicMarquee())
             Text(

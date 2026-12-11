@@ -10,18 +10,26 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import dev.musika.ui.player.MiniPlayer
 import dev.musika.ui.offline.OfflineScreen
 import dev.musika.ui.components.LocalOfflineTracks
 import dev.musika.ui.playlists.AddToPlaylistSheet
-import dev.musika.ui.player.NowPlaying
+import dev.musika.ui.player.PlayerSheet
+import dev.musika.ui.player.rememberPlayerSheetState
+import dev.musika.ui.nav.cardTransitionDecorator
+import dev.musika.ui.nav.popTransition
+import dev.musika.ui.nav.predictivePopTransition
+import dev.musika.ui.nav.pushTransition
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -105,14 +113,14 @@ fun MainScreen() {
     val playerState by player.state.collectAsStateWithLifecycle()
     val favorites by app.favorites.ids.collectAsStateWithLifecycle()
     val openRequest by app.openPlayer.collectAsStateWithLifecycle()
-    var showPlayer by rememberSaveable { mutableStateOf(false) }
+    val sheet = rememberPlayerSheetState()
     LaunchedEffect(openRequest) {
         if (openRequest) {
-            showPlayer = playerState.current != null
+            if (playerState.current != null) sheet.open()
             app.openPlayer.value = false
         }
     }
-    LaunchedEffect(playerState.current == null) { if (playerState.current == null) showPlayer = false }
+    LaunchedEffect(playerState.current == null) { if (playerState.current == null) sheet.snapClosed() }
 
     // A notificação do player precisa dessa permissão; pede na primeira vez que algo toca.
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -157,11 +165,21 @@ fun MainScreen() {
     val offline by app.offline.tracks.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalNavigator provides nav, LocalTrackActions provides actions, LocalOfflineTracks provides offline) {
         Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
+            // Com o player aberto, o que fica atrás some para leitores de tela.
+            Column(Modifier.fillMaxSize().then(if (sheet.isOpen) Modifier.clearAndSetSemantics {} else Modifier)) {
                 val holder = rememberSaveableStateHolder()
-                Box(Modifier.weight(1f)) {
-                    holder.SaveableStateProvider(nav.tab.name) {
-                        TabContent(nav, app, actions)
+                // Trocar de aba: "fade through" do Material (a antiga some rápido, a nova cresce de leve).
+                AnimatedContent(
+                    nav.tab,
+                    transitionSpec = {
+                        (fadeIn(tween(210, delayMillis = 90)) + scaleIn(tween(210, delayMillis = 90), initialScale = 0.96f)) togetherWith
+                            fadeOut(tween(90))
+                    },
+                    label = "aba",
+                    modifier = Modifier.weight(1f),
+                ) { tab ->
+                    holder.SaveableStateProvider(tab.name) {
+                        TabContent(nav, tab, app, actions)
                     }
                 }
                 AnimatedVisibility(
@@ -169,9 +187,12 @@ fun MainScreen() {
                     enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(),
                     exit = shrinkVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeOut(),
                 ) {
-                    MiniPlayer(playerState, player, onOpen = { showPlayer = true })
+                    MiniPlayer(playerState, player, sheet)
                 }
-                ShortNavigationBar {
+                // A barra desce enquanto o player abre.
+                ShortNavigationBar(
+                    Modifier.graphicsLayer { translationY = size.height * sheet.progress.value.coerceIn(0f, 1f) },
+                ) {
                     tabs.forEach { tab ->
                         ShortNavigationBarItem(
                             selected = nav.tab == tab,
@@ -182,13 +203,7 @@ fun MainScreen() {
                     }
                 }
             }
-            AnimatedVisibility(
-                showPlayer && playerState.current != null,
-                enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it / 3 } + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-                exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 3 } + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
-            ) {
-                NowPlaying(playerState, player, favorite = playerState.current?.id in favorites, onClose = { showPlayer = false })
-            }
+            PlayerSheet(sheet, playerState, player, favorite = playerState.current?.id in favorites)
             adding?.let { tracks ->
                 AddToPlaylistSheet(app, tracks, onDismiss = { adding = null }) {
                     Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
@@ -199,16 +214,20 @@ fun MainScreen() {
 }
 
 @Composable
-private fun TabContent(nav: Navigator, app: AppContainer, actions: TrackActions) {
+private fun TabContent(nav: Navigator, tab: Tab, app: AppContainer, actions: TrackActions) {
     val favorites by app.favorites.ids.collectAsStateWithLifecycle()
     val playingId by app.nowPlayingId.collectAsStateWithLifecycle()
     NavDisplay(
-        backStack = nav.stack,
+        backStack = nav.stackOf(tab),
         onBack = { nav.back() },
         entryDecorators = listOf(
             rememberSaveableStateHolderNavEntryDecorator(),
             rememberViewModelStoreNavEntryDecorator(),
+            remember { cardTransitionDecorator() },
         ),
+        transitionSpec = pushTransition(),
+        popTransitionSpec = popTransition(),
+        predictivePopTransitionSpec = predictivePopTransition(),
         entryProvider = entryProvider<NavKey> {
             entry<HomeRoute> { HomeScreen(viewModel { HomeViewModel(app) }, app) }
             entry<LibraryRoute> { LibraryScreen(viewModel { LibraryViewModel(app) }, favorites, playingId, actions) }
