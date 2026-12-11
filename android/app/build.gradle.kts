@@ -15,8 +15,8 @@ android {
         minSdk = 35
         targetSdk = 37
         // versionName acompanha a tag da release (vX.Y.Z); versionCode = X*10000 + Y*100 + Z.
-        versionCode = 1202
-        versionName = "0.12.2"
+        versionCode = 1203
+        versionName = "0.12.3"
     }
 
     // A keystore de release vem de variáveis de ambiente (secrets ANDROID_* no CI, ou
