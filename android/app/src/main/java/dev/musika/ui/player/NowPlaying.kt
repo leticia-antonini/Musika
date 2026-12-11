@@ -201,11 +201,14 @@ private fun Header(track: Track, onClose: () -> Unit) {
                     leadingIcon = { Icon(Icons.Rounded.Album, null) },
                     onClick = { menu = false; onClose(); nav.open(AlbumRoute(track.albumId)) },
                 )
-                DropdownMenuItem(
-                    text = { Text("Ir para o artista") },
-                    leadingIcon = { Icon(Icons.Rounded.Person, null) },
-                    onClick = { menu = false; onClose(); nav.open(ArtistRoute(track.artistId)) },
-                )
+                val artists = track.artistRefs
+                artists.forEach { artist ->
+                    DropdownMenuItem(
+                        text = { Text(if (artists.size == 1) "Ir para o artista" else "Ir para ${artist.name}") },
+                        leadingIcon = { Icon(Icons.Rounded.Person, null) },
+                        onClick = { menu = false; onClose(); nav.open(ArtistRoute(artist.id)) },
+                    )
+                }
             }
         }
     }

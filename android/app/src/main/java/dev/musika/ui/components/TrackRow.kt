@@ -151,7 +151,11 @@ fun TrackRow(
                 item("Adicionar à fila", Icons.AutoMirrored.Rounded.QueueMusic) { actions.enqueue(listOf(track)) }()
                 item("Adicionar à playlist", Icons.AutoMirrored.Rounded.PlaylistAdd) { actions.addToPlaylist(listOf(track)) }()
                 if (showAlbumLink) item("Ir para o álbum", Icons.Rounded.Album) { nav.open(AlbumRoute(track.albumId)) }()
-                item("Ir para o artista", Icons.Rounded.Person) { nav.open(ArtistRoute(track.artistId)) }()
+                val artists = track.artistRefs
+                artists.forEach { artist ->
+                    val label = if (artists.size == 1) "Ir para o artista" else "Ir para ${artist.name}"
+                    item(label, Icons.Rounded.Person) { nav.open(ArtistRoute(artist.id)) }()
+                }
                 if (offline == null || offline.status == OfflineStatus.Failed) {
                     item("Baixar", Icons.Rounded.Download) { actions.download(listOf(track)) }()
                 } else {

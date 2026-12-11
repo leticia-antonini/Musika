@@ -46,6 +46,14 @@ class ApiContractTest {
         val list = MusikaJson.decodeFromString(ListSerializer(Track.serializer()), read("random.json"))
         assertFalse(list.first().metadataLocked)
         assertEquals("audio/mpeg", list.first().mime)
+        assertEquals(listOf(ArtistRef(2, "Clara Mendes"), ArtistRef(1, "Os Ventania")), list.first().artistRefs)
+    }
+
+    @Test fun trackWithoutArtistsFallsBackToMainArtist() {
+        // Servidores antigos (e downloads offline antigos) não mandam `artists`.
+        val page = MusikaJson.decodeFromString<ArtistDetail>(read("artist.json"))
+        val track = page.tracks.first()
+        assertEquals(listOf(ArtistRef(track.artistId, track.artistName)), track.artistRefs)
     }
 
     @Test fun lyrics() {

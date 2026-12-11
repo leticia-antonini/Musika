@@ -21,7 +21,9 @@ function migrate(db: DB) {
   const current = row?.user_version ?? 0;
   for (let i = current; i < migrations.length; i++) {
     db.transaction(() => {
-      db.run(migrations[i] as string);
+      const migration = migrations[i] as string | ((db: DB) => void);
+      if (typeof migration === "string") db.run(migration);
+      else migration(db);
       db.run(`PRAGMA user_version = ${i + 1}`);
     })();
   }

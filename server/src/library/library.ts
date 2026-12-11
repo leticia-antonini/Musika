@@ -8,6 +8,8 @@ import {
   getOrCreateArtist,
   getTrack,
   pruneOrphans,
+  setTrackArtists,
+  splitArtists,
   type TrackDto,
   UNKNOWN_ARTIST,
 } from "./catalog.ts";
@@ -28,6 +30,7 @@ export class ScanAbortedError extends Error {}
 
 export interface MetadataEdit {
   title: string;
+  /** Um ou mais artistas, separados por ";" ou "/". */
   artist: string;
   album: string;
   albumArtist: string;
@@ -174,7 +177,8 @@ export class Library {
       }
       const tags = tagsFrom(meta, rel);
       this.db.transaction(() => {
-        const artistId = getOrCreateArtist(this.db, tags.artist);
+        const artistIds = tags.artists.map((name) => getOrCreateArtist(this.db, name));
+        const artistId = artistIds[0] as number;
         const albumArtistId = getOrCreateArtist(this.db, tags.albumArtist);
         const albumId = getOrCreateAlbum(this.db, tags.album, albumArtistId, tags.year, coverId);
         const params = {
@@ -198,16 +202,19 @@ export class Library {
                WHERE path = $path`,
             )
             .run(params);
+          setTrackArtists(this.db, existing.id, artistIds);
           result.updated++;
         } else {
-          this.db
-            .query(
+          const inserted = this.db
+            .query<{ id: number }, typeof params>(
               `INSERT INTO tracks (path, folder, title, artist_id, album_id, track_no, disc_no, year, genre, duration,
                  bitrate, mime, size, mtime, cover_id, added_at, updated_at)
                VALUES ($path, $folder, $title, $artistId, $albumId, $trackNo, $discNo, $year, $genre, $duration,
-                 $bitrate, $mime, $size, $mtime, $coverId, $now, $now)`,
+                 $bitrate, $mime, $size, $mtime, $coverId, $now, $now)
+               RETURNING id`,
             )
-            .run(params);
+            .get(params) as { id: number };
+          setTrackArtists(this.db, inserted.id, artistIds);
           result.added++;
         }
       })();
@@ -225,11 +232,12 @@ export class Library {
     const current = getTrack(this.db, id);
     if (!current) throw new Error("Faixa não encontrada.");
     const abs = toAbsolute(this.root, current.path);
+    const artists = splitArtists([edit.artist]);
     let writtenToFile = false;
     try {
       await updateFile(abs, {
         title: edit.title,
-        artist: edit.artist,
+        artist: artists.join("; "),
         album: edit.album,
         albumArtist: edit.albumArtist,
         year: edit.year,
@@ -243,8 +251,9 @@ export class Library {
     }
     const st = await stat(abs);
     this.db.transaction(() => {
-      const artistId = getOrCreateArtist(this.db, edit.artist);
-      const albumArtistId = getOrCreateArtist(this.db, edit.albumArtist || edit.artist);
+      const artistIds = artists.map((name) => getOrCreateArtist(this.db, name));
+      const artistId = artistIds[0] as number;
+      const albumArtistId = getOrCreateArtist(this.db, splitArtists([edit.albumArtist || edit.artist])[0] as string);
       const albumId = getOrCreateAlbum(this.db, edit.album, albumArtistId, edit.year, current.coverId);
       this.db
         .query(
@@ -266,6 +275,7 @@ export class Library {
           mtime: Math.floor(st.mtimeMs),
           now: Date.now(),
         });
+      setTrackArtists(this.db, id, artistIds);
       pruneOrphans(this.db);
     })();
     return { track: getTrack(this.db, id) as TrackDto, writtenToFile };
@@ -346,11 +356,17 @@ function tagsFrom(meta: IAudioMetadata, rel: string) {
   const c = meta.common;
   const fileName = basename(rel, extname(rel));
   const folderName = basename(parentOf(rel)) || "Sem álbum";
-  const artist = c.artist?.trim() || c.albumArtist?.trim() || UNKNOWN_ARTIST;
+  // `artists` vem de tags com vários valores; senão, o texto de `artist` é separado em nomes.
+  const credited = c.artists?.length ? c.artists : [c.artist ?? ""];
+  let artists = splitArtists(credited);
+  const albumArtists = splitArtists(c.albumArtists?.length ? c.albumArtists : [c.albumArtist ?? ""]);
+  const hasAlbumArtist = albumArtists[0] !== UNKNOWN_ARTIST;
+  if (artists[0] === UNKNOWN_ARTIST && hasAlbumArtist) artists = albumArtists;
   return {
     title: c.title?.trim() || fileName,
-    artist,
-    albumArtist: c.albumArtist?.trim() || artist,
+    artists,
+    // O álbum fica com um artista só (o primeiro), para não repartir o mesmo disco.
+    albumArtist: (hasAlbumArtist ? albumArtists[0] : artists[0]) as string,
     album: c.album?.trim() || folderName,
     year: firstNumber(c.year),
     trackNo: firstNumber(c.trackNumber),

@@ -1,8 +1,11 @@
+import { splitExistingArtists } from "../library/catalog.ts";
+import type { DB } from "./index.ts";
+
 /**
  * Migrações em ordem. Nunca edite uma migração já publicada: adicione uma nova no fim.
- * A versão aplicada fica em PRAGMA user_version.
+ * A versão aplicada fica em PRAGMA user_version. Uma migração é SQL ou uma função que recebe o banco.
  */
-export const migrations: string[] = [
+export const migrations: (string | ((db: DB) => void))[] = [
   `
   CREATE TABLE users (
     id INTEGER PRIMARY KEY,
@@ -93,4 +96,20 @@ export const migrations: string[] = [
   );
   CREATE INDEX plays_user_time ON plays(user_id, played_at DESC);
   `,
+  // Vários artistas por faixa. `tracks.artist_id` continua sendo o principal (o primeiro da lista).
+  `
+  CREATE TABLE track_artists (
+    track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+    artist_id INTEGER NOT NULL REFERENCES artists(id),
+    position INTEGER NOT NULL,
+    PRIMARY KEY (track_id, position)
+  );
+  CREATE INDEX track_artists_artist ON track_artists(artist_id, track_id);
+  INSERT INTO track_artists (track_id, artist_id, position) SELECT id, artist_id, 0 FROM tracks;
+  -- Força a releitura das tags na próxima varredura: arquivos com vários valores de ARTIST
+  -- só tinham o primeiro guardado.
+  UPDATE tracks SET mtime = 0 WHERE metadata_locked = 0;
+  `,
+  // Separa artistas que foram criados com o nome junto ("A/B", "A; B"), inclusive em faixas travadas.
+  splitExistingArtists,
 ];

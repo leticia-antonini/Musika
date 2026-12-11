@@ -3,7 +3,17 @@
         "id": 8,
         "title": "Lareira",
         "artistId": 2,
-        "artistName": "Clara Mendes",
+        "artistName": "Clara Mendes, Os Ventania",
+        "artists": [
+            {
+                "id": 2,
+                "name": "Clara Mendes"
+            },
+            {
+                "id": 1,
+                "name": "Os Ventania"
+            }
+        ],
         "albumId": 2,
         "albumTitle": "Jardim de Inverno",
         "albumArtistName": "Clara Mendes",

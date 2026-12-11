@@ -2,12 +2,54 @@ import type { DB } from "../db/index.ts";
 
 export const UNKNOWN_ARTIST = "Artista desconhecido";
 
+/**
+ * Nomes de artista que têm um separador mas são um artista só. Sem isso, "AC/DC" viraria
+ * "AC" e "DC". Comparação sem diferenciar maiúsculas.
+ */
+const SINGLE_ARTIST_NAMES = ["AC/DC"];
+
+/**
+ * Separa os créditos de artista de uma faixa em nomes individuais, na ordem, sem repetir.
+ * Tags com vários valores já chegam como lista; o resto vem junto num texto só ("A/B", "A; B"),
+ * que é como o ffmpeg grava vários artistas ao converter para Opus.
+ */
+export function splitArtists(values: readonly string[]): string[] {
+  const names: string[] = [];
+  const seen = new Set<string>();
+  for (const value of values) {
+    let masked = value;
+    const kept: string[] = [];
+    for (const name of SINGLE_ARTIST_NAMES) {
+      const re = new RegExp(name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&"), "gi");
+      masked = masked.replace(re, (m) => `\uE000${kept.push(m) - 1}\uE001`);
+    }
+    for (const part of masked.split(/\s*[;/]\s*/)) {
+      const name = part.replace(/\uE000(\d+)\uE001/g, (_, i: string) => kept[Number(i)] ?? "").trim();
+      const key = name.toLowerCase();
+      if (name && !seen.has(key)) {
+        seen.add(key);
+        names.push(name);
+      }
+    }
+  }
+  return names.length ? names : [UNKNOWN_ARTIST];
+}
+
+export interface ArtistRefDto {
+  id: number;
+  name: string;
+}
+
 /** Formato de faixa exposto pela API (plano, fácil de mapear no app). */
 export interface TrackDto {
   id: number;
   title: string;
+  /** Artista principal (o primeiro de `artists`). */
   artistId: number;
+  /** Todos os artistas da faixa juntos, para exibir ("A, B"). */
   artistName: string;
+  /** Artistas da faixa, na ordem das tags. */
+  artists: ArtistRefDto[];
   albumId: number;
   albumTitle: string;
   albumArtistName: string;
@@ -45,7 +87,13 @@ export interface ArtistDto {
 }
 
 const TRACK_SELECT = `
-  SELECT t.id, t.title, t.artist_id AS artistId, ar.name AS artistName,
+  SELECT t.id, t.title, t.artist_id AS artistId,
+         COALESCE((SELECT group_concat(name, ', ') FROM (
+           SELECT a.name FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
+           WHERE ta.track_id = t.id ORDER BY ta.position)), ar.name) AS artistName,
+         (SELECT json_group_array(json_object('id', id, 'name', name)) FROM (
+           SELECT a.id, a.name FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
+           WHERE ta.track_id = t.id ORDER BY ta.position)) AS artists,
          t.album_id AS albumId, al.title AS albumTitle, aar.name AS albumArtistName,
          t.track_no AS trackNo, t.disc_no AS discNo, t.year, t.genre, t.duration, t.bitrate,
          t.mime, t.size, COALESCE(t.cover_id, al.cover_id) AS coverId, t.path, t.folder,
@@ -64,12 +112,24 @@ const ALBUM_SELECT = `
 const ARTIST_SELECT = `
   SELECT ar.id, ar.name,
          (SELECT COUNT(*) FROM albums al WHERE al.artist_id = ar.id) AS albumCount,
-         (SELECT COUNT(*) FROM tracks t WHERE t.artist_id = ar.id) AS trackCount,
-         (SELECT al.cover_id FROM albums al WHERE al.artist_id = ar.id AND al.cover_id IS NOT NULL LIMIT 1) AS coverId
+         (SELECT COUNT(*) FROM track_artists ta WHERE ta.artist_id = ar.id) AS trackCount,
+         COALESCE(
+           (SELECT al.cover_id FROM albums al WHERE al.artist_id = ar.id AND al.cover_id IS NOT NULL LIMIT 1),
+           (SELECT COALESCE(t.cover_id, al.cover_id) FROM track_artists ta JOIN tracks t ON t.id = ta.track_id
+              JOIN albums al ON al.id = t.album_id
+            WHERE ta.artist_id = ar.id AND COALESCE(t.cover_id, al.cover_id) IS NOT NULL LIMIT 1)
+         ) AS coverId
   FROM artists ar`;
 
-type Row = Omit<TrackDto, "metadataLocked"> & { metadataLocked: number };
-const toTrack = (r: Row): TrackDto => ({ ...r, metadataLocked: r.metadataLocked === 1 });
+type Row = Omit<TrackDto, "metadataLocked" | "artists"> & { metadataLocked: number; artists: string | null };
+const toTrack = (r: Row): TrackDto => {
+  const artists = JSON.parse(r.artists ?? "[]") as ArtistRefDto[];
+  return {
+    ...r,
+    artists: artists.length ? artists : [{ id: r.artistId, name: r.artistName }],
+    metadataLocked: r.metadataLocked === 1,
+  };
+};
 
 export type Page = {
   limit: number;
@@ -118,11 +178,72 @@ export function getOrCreateAlbum(
   ).id;
 }
 
+/** Liga a faixa aos artistas (ids na ordem) e aponta `tracks.artist_id` para o primeiro. */
+export function setTrackArtists(db: DB, trackId: number, artistIds: readonly number[]) {
+  const ids = [...new Set(artistIds)];
+  if (ids.length === 0) throw new Error("Uma faixa precisa de pelo menos um artista.");
+  db.query("DELETE FROM track_artists WHERE track_id = $trackId").run({ trackId });
+  const insert = db.query(
+    "INSERT INTO track_artists (track_id, artist_id, position) VALUES ($trackId, $artistId, $position)",
+  );
+  ids.forEach((artistId, position) => {
+    insert.run({ trackId, artistId, position });
+  });
+  db.query("UPDATE tracks SET artist_id = $artistId WHERE id = $trackId").run({ trackId, artistId: ids[0] as number });
+}
+
+/**
+ * Corrige artistas criados com vários nomes juntos ("A/B"): as faixas passam a apontar para cada
+ * um e os álbuns para o primeiro. Usado na migração; também vale para faixas travadas, que a
+ * varredura não relê.
+ */
+export function splitExistingArtists(db: DB) {
+  const joined = db
+    .query<{ id: number; name: string }, []>("SELECT id, name FROM artists")
+    .all()
+    .filter((a) => splitArtists([a.name]).length > 1);
+  if (joined.length === 0) return;
+  const ids = new Set(joined.map((a) => a.id));
+
+  const trackIds = db
+    .query<{ track_id: number }, []>(
+      `SELECT DISTINCT track_id FROM track_artists WHERE artist_id IN (${[...ids].join(",")})`,
+    )
+    .all()
+    .map((r) => r.track_id);
+  const linked = db.query<{ name: string }, { trackId: number }>(
+    `SELECT a.name FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
+     WHERE ta.track_id = $trackId ORDER BY ta.position`,
+  );
+  for (const trackId of trackIds) {
+    const names = splitArtists(linked.all({ trackId }).map((r) => r.name));
+    setTrackArtists(
+      db,
+      trackId,
+      names.map((name) => getOrCreateArtist(db, name)),
+    );
+  }
+
+  const albums = db
+    .query<{ id: number; title: string; name: string; year: number | null; cover_id: string | null }, []>(
+      `SELECT al.id, al.title, ar.name, al.year, al.cover_id FROM albums al JOIN artists ar ON ar.id = al.artist_id
+       WHERE al.artist_id IN (${[...ids].join(",")})`,
+    )
+    .all();
+  for (const album of albums) {
+    const artistId = getOrCreateArtist(db, splitArtists([album.name])[0] as string);
+    const target = getOrCreateAlbum(db, album.title, artistId, album.year, album.cover_id);
+    db.query("UPDATE tracks SET album_id = $target WHERE album_id = $id").run({ target, id: album.id });
+  }
+  pruneOrphans(db);
+}
+
 /** Remove álbuns e artistas que ficaram sem faixas. */
 export function pruneOrphans(db: DB) {
   db.run("DELETE FROM albums WHERE id NOT IN (SELECT DISTINCT album_id FROM tracks)");
   db.run(
     `DELETE FROM artists WHERE id NOT IN (SELECT DISTINCT artist_id FROM tracks)
+       AND id NOT IN (SELECT DISTINCT artist_id FROM track_artists)
        AND id NOT IN (SELECT DISTINCT artist_id FROM albums)`,
   );
 }
@@ -151,7 +272,7 @@ export function listTracks(
     params.albumId = filter.albumId;
   }
   if (filter.artistId !== undefined) {
-    where.push("t.artist_id = $artistId");
+    where.push("EXISTS (SELECT 1 FROM track_artists ta WHERE ta.track_id = t.id AND ta.artist_id = $artistId)");
     params.artistId = filter.artistId;
   }
   if (filter.folder !== undefined) {
@@ -186,7 +307,7 @@ export function getAlbum(db: DB, id: number): AlbumDto | null {
 export function listArtists(db: DB, page: Page): ArtistDto[] {
   return db
     .query<ArtistDto, Page>(
-      `${ARTIST_SELECT} WHERE EXISTS (SELECT 1 FROM tracks t WHERE t.artist_id = ar.id)
+      `${ARTIST_SELECT} WHERE EXISTS (SELECT 1 FROM track_artists ta WHERE ta.artist_id = ar.id)
           OR EXISTS (SELECT 1 FROM albums al WHERE al.artist_id = ar.id)
        ORDER BY ar.name COLLATE NOCASE LIMIT $limit OFFSET $offset`,
     )
@@ -206,8 +327,9 @@ export function search(db: DB, q: string, limit: number) {
   return {
     tracks: db
       .query<Row, { pattern: string; limit: number }>(
-        `${TRACK_SELECT} WHERE t.title LIKE $pattern ESCAPE '\\' OR ar.name LIKE $pattern ESCAPE '\\'
-           OR al.title LIKE $pattern ESCAPE '\\'
+        `${TRACK_SELECT} WHERE t.title LIKE $pattern ESCAPE '\\' OR al.title LIKE $pattern ESCAPE '\\'
+           OR EXISTS (SELECT 1 FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
+                      WHERE ta.track_id = t.id AND a.name LIKE $pattern ESCAPE '\\')
          ORDER BY t.title COLLATE NOCASE LIMIT $limit`,
       )
       .all({ pattern, limit })
@@ -258,7 +380,8 @@ export function albumTitlesByArtist(db: DB, name: string): string[] {
     .query<{ title: string }, { name: string }>(
       `SELECT al.title FROM albums al JOIN artists ar ON ar.id = al.artist_id WHERE ar.name = $name
        UNION
-       SELECT al.title FROM tracks t JOIN artists ar ON ar.id = t.artist_id JOIN albums al ON al.id = t.album_id
+       SELECT al.title FROM track_artists ta JOIN artists ar ON ar.id = ta.artist_id
+         JOIN tracks t ON t.id = ta.track_id JOIN albums al ON al.id = t.album_id
        WHERE ar.name = $name`,
     )
     .all({ name })
@@ -269,7 +392,8 @@ export function albumTitlesByArtist(db: DB, name: string): string[] {
 export function trackTitlesByArtist(db: DB, name: string): string[] {
   return db
     .query<{ title: string }, { name: string }>(
-      "SELECT DISTINCT t.title FROM tracks t JOIN artists ar ON ar.id = t.artist_id WHERE ar.name = $name",
+      `SELECT DISTINCT t.title FROM track_artists ta JOIN artists ar ON ar.id = ta.artist_id
+         JOIN tracks t ON t.id = ta.track_id WHERE ar.name = $name`,
     )
     .all({ name })
     .map((row) => row.title);

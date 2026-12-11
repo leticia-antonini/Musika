@@ -21,11 +21,18 @@ data class LoginRequest(val username: String, val password: String, val deviceNa
 data class LoginResponse(val token: String, val user: User)
 
 @Serializable
+data class ArtistRef(val id: Long, val name: String)
+
+@Serializable
 data class Track(
     val id: Long,
     val title: String,
+    /** Artista principal (o primeiro de [artists]). */
     val artistId: Long,
+    /** Todos os artistas juntos, para exibir ("A, B"). */
     val artistName: String,
+    /** Artistas da faixa, na ordem; vazio em downloads offline feitos antes de existir o campo. */
+    val artists: List<ArtistRef> = emptyList(),
     val albumId: Long,
     val albumTitle: String,
     val albumArtistName: String,
@@ -43,7 +50,10 @@ data class Track(
     val path: String,
     val folder: String,
     val metadataLocked: Boolean = false,
-)
+) {
+    /** Artistas para navegar até a página de cada um. */
+    val artistRefs: List<ArtistRef> get() = artists.ifEmpty { listOf(ArtistRef(artistId, artistName)) }
+}
 
 @Serializable
 data class Album(

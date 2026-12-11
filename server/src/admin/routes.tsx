@@ -682,8 +682,15 @@ export function adminRoutes({ db, library, config, downloader, transcoder, login
         <form class="card grid-form" method="post" action={`/admin/tracks/${t.id}`}>
           <label for="title">Título</label>
           <input id="title" name="title" value={t.title} required />
-          <label for="artist">Artista</label>
-          <input id="artist" name="artist" value={t.artistName} required />
+          <label for="artist">Artistas</label>
+          <input
+            id="artist"
+            name="artist"
+            value={t.artists.map((a) => a.name).join("; ")}
+            title="Separe vários artistas com ;"
+            placeholder="Artista 1; Artista 2"
+            required
+          />
           <label for="album">Álbum</label>
           <input id="album" name="album" value={t.albumTitle} required />
           <label for="albumArtist">Artista do álbum</label>
