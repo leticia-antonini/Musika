@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -70,6 +74,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.musika.data.api.Track
@@ -138,7 +143,7 @@ fun NowPlayingContent(
             }
         }
         Spacer(Modifier.height(16.dp))
-        TitleRow(track, favorite, showLyrics, Modifier.coverTarget { targets.small = it }) { onShowLyrics(false) }
+        TitleRow(track, favorite, showLyrics, Modifier.coverTarget { targets.small = it }, onClose) { onShowLyrics(false) }
         Spacer(Modifier.height(8.dp))
         WavySeekBar(position, state.durationMs, state.playing, player::seekTo)
         Spacer(Modifier.height(8.dp))
@@ -215,8 +220,16 @@ private fun Header(track: Track, onClose: () -> Unit) {
 }
 
 @Composable
-private fun TitleRow(track: Track, favorite: Boolean, showCover: Boolean, coverSlot: Modifier, onCoverClick: () -> Unit) {
+private fun TitleRow(
+    track: Track,
+    favorite: Boolean,
+    showCover: Boolean,
+    coverSlot: Modifier,
+    onClose: () -> Unit,
+    onCoverClick: () -> Unit,
+) {
     val actions = LocalTrackActions.current
+    val nav = LocalNavigator.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         // Com a letra aberta, a capa encolhe para cá (o PlayerSheet a desenha neste lugar).
         AnimatedVisibility(
@@ -234,12 +247,28 @@ private fun TitleRow(track: Track, favorite: Boolean, showCover: Boolean, coverS
         }
         Column(Modifier.weight(1f)) {
             Text(track.title, style = MaterialTheme.typography.headlineMediumEmphasized, maxLines = 1, modifier = Modifier.basicMarquee())
-            Text(
-                track.artistName,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
+            // Um pill por artista, cada um leva à página dele.
+            Row(
+                Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                track.artistRefs.forEach { artist ->
+                    Surface(
+                        onClick = { onClose(); nav.open(ArtistRoute(artist.id)) },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ) {
+                        Text(
+                            artist.name,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
         }
         FilledTonalIconToggleButton(checked = favorite, onCheckedChange = { actions.toggleFavorite(track) }) {
             Icon(

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,7 +20,8 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -88,34 +88,38 @@ val MiniCoverSize = 48.dp
 fun MiniPlayerContent(state: PlayerState, player: PlayerController, cover: @Composable () -> Unit, modifier: Modifier = Modifier) {
     val track = state.current ?: return
     val position by player.position.collectAsStateWithLifecycle()
-    Column(modifier) {
-        Row(Modifier.padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            cover()
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(track.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    track.artistName,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.alpha(0.8f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            FilledIconButton(onClick = player::togglePlay, shapes = IconButtonDefaults.shapes()) {
-                Icon(if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.playing) "Pausar" else "Tocar")
-            }
-            IconButton(onClick = player::next, enabled = state.index < state.queue.lastIndex) {
-                Icon(Icons.Rounded.SkipNext, "Próxima")
-            }
+    Row(modifier.padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        cover()
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(track.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                track.artistName,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.alpha(0.8f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        Box(Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp)) {
-            LinearProgressIndicator(
+        // O progresso da música é o anel em volta do play.
+        Box(Modifier.size(MiniCoverSize), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(
                 progress = { if (state.durationMs > 0) (position.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f },
-                modifier = Modifier.fillMaxWidth().height(3.dp),
-                drawStopIndicator = {},
+                modifier = Modifier.matchParentSize(),
+                strokeWidth = 3.dp,
+                trackColor = LocalContentColor.current.copy(alpha = 0.15f),
                 gapSize = 0.dp,
             )
+            FilledIconButton(
+                onClick = player::togglePlay,
+                shapes = IconButtonDefaults.shapes(),
+                modifier = Modifier.size(38.dp),
+            ) {
+                Icon(if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.playing) "Pausar" else "Tocar")
+            }
+        }
+        IconButton(onClick = player::next, enabled = state.index < state.queue.lastIndex) {
+            Icon(Icons.Rounded.SkipNext, "Próxima")
         }
     }
 }
