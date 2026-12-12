@@ -13,7 +13,7 @@ import { Library } from "../src/library/library.ts";
 import { type LrclibApi, LyricsFetcher } from "../src/library/lrclib.ts";
 import { Organizer } from "../src/library/organize.ts";
 import { Transcoder } from "../src/library/transcode.ts";
-import { type DeeplApi, LyricsTranslator } from "../src/library/translate.ts";
+import { LyricsTranslator, type TranslateApi } from "../src/library/translate.ts";
 import { Upgrader, type UpgradeSources } from "../src/library/upgrade.ts";
 
 /** WAV PCM 16-bit mono de silêncio. */
@@ -68,8 +68,8 @@ export async function setup(
     coverSources?: Partial<CoverSources>;
     /** Deezer falso para "Baixar de novo em 320". */
     upgradeSources?: Partial<UpgradeSources>;
-    /** DeepL falso; sem ele, a tradução de letras fica desligada. */
-    deeplApi?: DeeplApi;
+    /** Tradutor falso; sem ele, a tradução de letras fica desligada. */
+    translateApi?: TranslateApi;
   } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), "musika-test-"));
@@ -105,7 +105,7 @@ export async function setup(
     },
     lyrics,
   );
-  const translator = new LyricsTranslator(dataDir, options.deeplApi ?? null);
+  const translator = new LyricsTranslator(dataDir, options.translateApi ?? null);
   const organizer = new Organizer(db, library);
   const upgrader = new Upgrader(db, library, transcoder, {
     trackByIsrc: offline,

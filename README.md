@@ -113,7 +113,15 @@ Coloque um arquivo `.lrc` com o mesmo nome da música na mesma pasta (ex.: `Band
 
 ### Tradução
 
-Com `MUSIKA_DEEPL_API_KEY` configurada (crie uma chave grátis em [deepl.com/pro-api](https://www.deepl.com/pro-api); o plano Free dá 500 mil caracteres por mês), o botão **Traduzir** na letra do app mostra a tradução para português brasileiro embaixo de cada linha. Nada é traduzido sem alguém pedir. Cada letra é traduzida uma vez só, linha por linha (com a letra inteira como contexto e sem repetir o refrão), e a tradução fica guardada em `MUSIKA_DATA_DIR/translations` para todas as contas; se o `.lrc` mudar, ela é refeita. Letras que já estão em português não são traduzidas.
+O botão **Traduzir** na letra do app mostra a tradução para português brasileiro embaixo de cada linha. Quem traduz é um modelo de linguagem no [Ollama](https://ollama.com), que pode rodar em outro computador com placa de vídeo (pela rede local ou pelo Tailscale). Nada é traduzido sem alguém pedir. Cada letra é traduzida uma vez só, com a letra inteira como contexto e sem repetir o refrão, e a tradução fica guardada em `MUSIKA_DATA_DIR/translations` para todas as contas, mesmo com aquele computador desligado depois. Se o `.lrc` mudar, ela é refeita. Letras que já estão em português não são traduzidas.
+
+No computador com a placa de vídeo:
+
+1. Instale o Ollama e baixe o modelo: `ollama pull qwen3:8b` (cerca de 5 GB; cabe em placas de 8 GB).
+2. Faça o Ollama escutar no IP do Tailscale (ou da rede local), não em `0.0.0.0` exposto à internet: `OLLAMA_HOST=100.x.y.z:11434`. O Ollama não tem senha.
+3. No servidor do Musika, defina `MUSIKA_OLLAMA_URL=http://100.x.y.z:11434` (e `MUSIKA_OLLAMA_MODEL`, se usar outro modelo).
+
+Com placa de vídeo, cada letra leva poucos segundos (a primeira, um pouco mais, enquanto o modelo carrega). Se o computador estiver desligado, o app avisa e só as letras já traduzidas aparecem.
 
 ## App Android
 
@@ -161,7 +169,7 @@ Base `/api/v1`, autenticação `Authorization: Bearer <token>` obtido em `POST /
 | GET | `/tracks`, `/tracks/random`, `/tracks/:id` | Faixas (`limit`, `offset`, `albumId`, `artistId`) |
 | GET | `/tracks/:id/stream` | Áudio, com suporte a `Range` |
 | GET | `/tracks/:id/lyrics` | Letra do `.lrc` da música (`{ synced, lines: [{ timeMs, text }] }`), 404 se não houver |
-| POST | `/tracks/:id/lyrics/translation` | Tradução da letra para pt-BR pelo DeepL (`{ sourceLanguage, sameLanguage, lines }`), 503 sem chave |
+| POST | `/tracks/:id/lyrics/translation` | Tradução da letra para pt-BR pelo Ollama (`{ sourceLanguage, sameLanguage, lines }`), 503 sem Ollama ou com ele fora do ar |
 | GET | `/albums`, `/albums/recent`, `/albums/:id` | Álbuns (detalhe inclui faixas) |
 | GET | `/artists`, `/artists/:id` | Artistas (detalhe inclui álbuns e faixas) |
 | GET | `/search?q=` | Busca em faixas, álbuns e artistas |

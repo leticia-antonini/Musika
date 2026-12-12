@@ -4,17 +4,15 @@ import { join } from "node:path";
 import pkg from "../../package.json" with { type: "json" };
 import type { LyricLine, Lyrics } from "./lyrics.ts";
 
-/** Idioma de destino de todas as traduções. */
-export const TARGET_LANGUAGE = "PT-BR";
-
-export interface DeeplResult {
-  text: string;
-  /** Idioma detectado do original, ex.: "EN", "PT". */
-  detectedSourceLanguage: string;
+export interface TranslateResult {
+  /** Idioma da letra original (código ISO 639-1, ex.: "EN"). */
+  sourceLanguage: string;
+  /** Uma tradução por texto pedido, na mesma ordem. */
+  texts: string[];
 }
 
-/** Traduz um lote de textos para pt-BR. `context` ajuda a traduzir cada linha (não é cobrado). Injetável nos testes. */
-export type DeeplApi = (texts: string[], context: string) => Promise<DeeplResult[]>;
+/** Traduz as linhas de uma letra para português brasileiro. Injetável nos testes. */
+export type TranslateApi = (lines: string[]) => Promise<TranslateResult>;
 
 export interface LyricsTranslation {
   /** Idioma detectado da letra original. */
@@ -27,60 +25,98 @@ export interface LyricsTranslation {
 
 export class TranslationUnavailableError extends Error {
   constructor() {
-    super("Tradução de letras desligada: configure MUSIKA_DEEPL_API_KEY no servidor.");
+    super("Tradução de letras desligada: configure MUSIKA_OLLAMA_URL no servidor.");
   }
 }
 
-/** Falha do DeepL (cota, chave inválida, fora do ar). A mensagem vai para o app. */
+/** Falha ao traduzir (computador desligado, modelo ausente, resposta ruim). A mensagem vai para o app. */
 export class TranslationError extends Error {}
 
-/** O DeepL aceita até 50 textos por requisição. */
-const BATCH = 50;
-/** O contexto não é cobrado, mas tem limite de tamanho da requisição. */
-const MAX_CONTEXT = 8_000;
+const PROMPT = `Você traduz letras de música para português brasileiro.
+Recebe um JSON com "lines": as linhas distintas de uma letra, em ordem. Responda com:
+- "sourceLanguage": o código ISO 639-1 do idioma da letra (ex.: "en", "es", "pt");
+- "translations": exatamente uma tradução para cada linha, na mesma ordem e com a mesma quantidade.
+Traduza o sentido, não palavra por palavra: adapte gírias e expressões para o português do Brasil e use a letra inteira como contexto. Mantenha nomes próprios. Não junte, divida, pule nem comente linhas.`;
 
-export function deeplHttp(apiKey: string): DeeplApi {
-  // Chaves do plano Free terminam em ":fx" e usam outro endereço.
-  const base = apiKey.endsWith(":fx") ? "https://api-free.deepl.com" : "https://api.deepl.com";
-  return async (texts, context) => {
-    const res = await fetch(`${base}/v2/translate`, {
-      method: "POST",
-      headers: {
-        Authorization: `DeepL-Auth-Key ${apiKey}`,
-        "Content-Type": "application/json",
-        "User-Agent": `Musika/${pkg.version}`,
-      },
-      body: JSON.stringify({ text: texts, target_lang: TARGET_LANGUAGE, context, preserve_formatting: true }),
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!res.ok) {
-      const reason =
-        res.status === 403
-          ? "A chave do DeepL foi recusada."
-          : res.status === 456
-            ? "A cota mensal do DeepL acabou."
-            : res.status === 429
-              ? "Muitas traduções seguidas; tente de novo em instantes."
-              : `O DeepL respondeu ${res.status}.`;
-      throw new TranslationError(reason);
+/**
+ * Tradução por um modelo no Ollama (ex.: num computador com placa de vídeo, pela rede local ou
+ * Tailscale). A resposta é forçada num JSON com uma tradução por linha, para a letra continuar
+ * sincronizada.
+ */
+export function ollamaTranslate(baseUrl: string, model: string): TranslateApi {
+  const base = baseUrl.replace(/\/+$/, "");
+  const format = {
+    type: "object",
+    properties: {
+      sourceLanguage: { type: "string" },
+      translations: { type: "array", items: { type: "string" } },
+    },
+    required: ["sourceLanguage", "translations"],
+  };
+
+  const ask = async (lines: string[]): Promise<TranslateResult> => {
+    let res: Response;
+    try {
+      res = await fetch(`${base}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "User-Agent": `Musika/${pkg.version}` },
+        body: JSON.stringify({
+          model,
+          stream: false,
+          think: false,
+          format,
+          options: { temperature: 0.2, num_ctx: 8192 },
+          messages: [
+            { role: "system", content: PROMPT },
+            { role: "user", content: JSON.stringify({ lines }) },
+          ],
+        }),
+        // A primeira tradução carrega o modelo na placa de vídeo, o que pode demorar.
+        signal: AbortSignal.timeout(180_000),
+      });
+    } catch {
+      throw new TranslationError("O computador de tradução não respondeu. Ele está ligado e com o Ollama aberto?");
     }
-    const body = (await res.json()) as { translations: { text: string; detected_source_language: string }[] };
-    return body.translations.map((t) => ({ text: t.text, detectedSourceLanguage: t.detected_source_language }));
+    if (res.status === 404) {
+      throw new TranslationError(`O modelo ${model} não está instalado no Ollama (rode "ollama pull ${model}").`);
+    }
+    if (!res.ok) throw new TranslationError(`O Ollama respondeu ${res.status}.`);
+    const body = (await res.json()) as { message?: { content?: string } };
+    let parsed: { sourceLanguage?: unknown; translations?: unknown };
+    try {
+      parsed = JSON.parse(body.message?.content ?? "");
+    } catch {
+      throw new TranslationError("O modelo devolveu uma resposta inválida; tente de novo.");
+    }
+    const texts = Array.isArray(parsed.translations) ? parsed.translations.map((t) => String(t ?? "")) : [];
+    return { sourceLanguage: String(parsed.sourceLanguage ?? "").toUpperCase(), texts };
+  };
+
+  return async (lines) => {
+    // Modelos às vezes pulam ou juntam linhas: tenta de novo antes de desistir.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await ask(lines);
+      if (result.texts.length === lines.length) return result;
+    }
+    throw new TranslationError("O modelo não devolveu uma tradução por linha; tente de novo.");
   };
 }
 
 /**
  * Traduz letras para pt-BR sob demanda (só quando o app pede) e guarda o resultado em
  * `MUSIKA_DATA_DIR/translations/<sha1 da letra>.json`: cada letra é traduzida uma vez, vale para
- * todas as contas e, se o .lrc mudar, a chave muda e a tradução é refeita.
+ * todas as contas (mesmo com o computador de tradução desligado depois) e, se o .lrc mudar, a chave
+ * muda e a tradução é refeita.
  */
 export class LyricsTranslator {
   private readonly dir: string;
   private readonly running = new Map<string, Promise<LyricsTranslation>>();
+  /** Uma tradução por vez: o computador de tradução tem uma placa de vídeo só. */
+  private tail: Promise<unknown> = Promise.resolve();
 
   constructor(
     dataDir: string,
-    private readonly api: DeeplApi | null,
+    private readonly api: TranslateApi | null,
   ) {
     this.dir = join(dataDir, "translations");
   }
@@ -102,31 +138,22 @@ export class LyricsTranslator {
     // Dois pedidos da mesma letra ao mesmo tempo usam uma tradução só.
     let pending = this.running.get(key);
     if (!pending) {
-      pending = this.fetch(lyrics, key).finally(() => this.running.delete(key));
+      const run = this.tail.then(() => this.fetch(lyrics, key));
+      this.tail = run.catch(() => {});
+      pending = run.finally(() => this.running.delete(key));
       this.running.set(key, pending);
     }
     return pending;
   }
 
   private async fetch(lyrics: Lyrics, key: string): Promise<LyricsTranslation> {
-    const api = this.api as DeeplApi;
-    // Refrões se repetem: cada texto distinto é traduzido uma vez só (economiza a cota).
+    const api = this.api as TranslateApi;
+    // Refrões se repetem: cada texto distinto é traduzido uma vez só.
     const unique = [...new Set(lyrics.lines.map((l) => l.text.trim()).filter(Boolean))];
-    const context = unique.join("\n").slice(0, MAX_CONTEXT);
-    const translated = new Map<string, string>();
-    const languages = new Map<string, number>();
-    for (let i = 0; i < unique.length; i += BATCH) {
-      const batch = unique.slice(i, i + BATCH);
-      const results = await api(batch, context);
-      batch.forEach((text, j) => {
-        const r = results[j];
-        if (!r) return;
-        translated.set(text, r.text);
-        languages.set(r.detectedSourceLanguage, (languages.get(r.detectedSourceLanguage) ?? 0) + 1);
-      });
-    }
-    const sourceLanguage = [...languages.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
-    const sameLanguage = sourceLanguage.toUpperCase().startsWith("PT");
+    const result = unique.length > 0 ? await api(unique) : { sourceLanguage: "", texts: [] };
+    const translated = new Map(unique.map((text, i) => [text, result.texts[i] ?? ""]));
+    const sourceLanguage = result.sourceLanguage;
+    const sameLanguage = sourceLanguage.startsWith("PT");
     const texts = sameLanguage ? [] : lyrics.lines.map((l) => translated.get(l.text.trim()) ?? "");
     await mkdir(this.dir, { recursive: true });
     await Bun.write(join(this.dir, `${key}.json`), JSON.stringify({ sourceLanguage, sameLanguage, texts }));

@@ -214,7 +214,7 @@ export function apiRoutes(deps: Deps) {
     return c.json(lyrics ?? notFound("Esta música não tem letra."));
   });
 
-  // Tradução da letra para pt-BR pelo DeepL, só quando o app pede; fica guardada para as próximas vezes.
+  // Tradução da letra para pt-BR (Ollama), só quando o app pede; fica guardada para as próximas vezes.
   api.post("/tracks/:id/lyrics/translation", async (c) => {
     const track = catalog.getTrack(db, idParam(c)) ?? notFound();
     const lyrics = (await readLyrics(toAbsolute(library.root, track.path))) ?? notFound("Esta música não tem letra.");
