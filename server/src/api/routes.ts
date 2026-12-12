@@ -24,6 +24,7 @@ import { LyricsUnavailableError } from "../library/lrclib.ts";
 import { readLyrics } from "../library/lyrics.ts";
 import { toAbsolute } from "../library/paths.ts";
 import { TranscoderUnavailableError } from "../library/transcode.ts";
+import { TranslationError, TranslationUnavailableError } from "../library/translate.ts";
 import * as userdata from "../userdata.ts";
 import { adminApiRoutes } from "./admin.ts";
 import { fileResponse } from "./stream.ts";
@@ -37,7 +38,7 @@ const STREAM_PATH = /\/tracks\/\d+\/stream$/;
  * Autenticação: `Authorization: Bearer <token>` obtido em POST /auth/login.
  */
 export function apiRoutes(deps: Deps) {
-  const { db, library, downloader, transcoder, lyrics, config, loginLimiter } = deps;
+  const { db, library, downloader, transcoder, lyrics, translator, config, loginLimiter } = deps;
   const api = new Hono<AppEnv>();
 
   api.get("/server", (c) => c.json({ name: "Musika", version: pkg.version, apiVersion: API_VERSION }));
@@ -211,6 +212,20 @@ export function apiRoutes(deps: Deps) {
     const track = catalog.getTrack(db, idParam(c)) ?? notFound();
     const lyrics = await readLyrics(toAbsolute(library.root, track.path));
     return c.json(lyrics ?? notFound("Esta música não tem letra."));
+  });
+
+  // Tradução da letra para pt-BR pelo DeepL, só quando o app pede; fica guardada para as próximas vezes.
+  api.post("/tracks/:id/lyrics/translation", async (c) => {
+    const track = catalog.getTrack(db, idParam(c)) ?? notFound();
+    const lyrics = (await readLyrics(toAbsolute(library.root, track.path))) ?? notFound("Esta música não tem letra.");
+    try {
+      return c.json(await translator.translate(lyrics));
+    } catch (error) {
+      if (error instanceof TranslationUnavailableError || error instanceof TranslationError) {
+        return c.json({ error: error.message }, 503);
+      }
+      throw error;
+    }
   });
 
   api.get("/albums", (c) =>

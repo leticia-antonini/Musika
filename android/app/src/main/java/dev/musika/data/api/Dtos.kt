@@ -157,6 +157,13 @@ data class LyricLine(val timeMs: Long, val text: String)
 @Serializable
 data class Lyrics(val synced: Boolean, val lines: List<LyricLine>)
 
+/**
+ * Tradução para pt-BR (server/src/library/translate.ts): as mesmas linhas da letra, na mesma ordem.
+ * `sameLanguage` = a letra já está em português e `lines` vem vazio.
+ */
+@Serializable
+data class LyricsTranslation(val sourceLanguage: String, val sameLanguage: Boolean, val lines: List<LyricLine>)
+
 // Aba Baixar (só admin): server/src/downloader.ts.
 
 @Serializable

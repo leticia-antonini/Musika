@@ -69,6 +69,12 @@ class ApiContractTest {
         assertEquals(12_500L, l.lines[1].timeMs)
     }
 
+    @Test fun lyricsTranslation() {
+        val t = MusikaJson.decodeFromString<LyricsTranslation>(read("lyrics-translation.json"))
+        assertEquals("EN", t.sourceLanguage)
+        assertEquals(listOf("Olá", "", "Mundo"), t.lines.map { it.text })
+    }
+
     @Test fun downloads() {
         val jobs = MusikaJson.decodeFromString(ListSerializer(DownloadJob.serializer()), read("downloads.json"))
         assertEquals(DownloadStatus.Downloading, jobs[0].status)

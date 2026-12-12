@@ -36,6 +36,8 @@ interface MusikaApi {
 
     @GET("tracks/{id}/lyrics") suspend fun lyrics(@Path("id") id: Long): Lyrics
 
+    @POST("tracks/{id}/lyrics/translation") suspend fun translateLyrics(@Path("id") id: Long): LyricsTranslation
+
     @GET("albums") suspend fun albums(
         @Query("limit") limit: Int = 100,
         @Query("offset") offset: Int = 0,

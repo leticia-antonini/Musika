@@ -18,6 +18,8 @@ export interface Config {
   opusBitrate: number;
   /** Servidor do LRCLIB para buscar letras; vazio desliga a busca. */
   lrclibUrl: string;
+  /** Chave da API do DeepL para traduzir letras; sem ela, a tradução fica desligada. */
+  deeplApiKey: string | undefined;
   trustProxy: boolean;
 }
 
@@ -44,6 +46,7 @@ export function loadConfig(env: Record<string, string | undefined> = Bun.env): C
     ffmpegPath: env.MUSIKA_FFMPEG_PATH?.trim() || "ffmpeg",
     opusBitrate: Math.min(Math.max(int(env.MUSIKA_OPUS_BITRATE, 128), 32), 256),
     lrclibUrl: (env.MUSIKA_LRCLIB_URL ?? "https://lrclib.net").trim(),
+    deeplApiKey: env.MUSIKA_DEEPL_API_KEY?.trim() || undefined,
     trustProxy: ["1", "true", "yes"].includes((env.MUSIKA_TRUST_PROXY ?? "").toLowerCase()),
   };
 }

@@ -11,6 +11,7 @@ import { Library } from "./library/library.ts";
 import { LyricsFetcher, lrclibHttp } from "./library/lrclib.ts";
 import { Organizer } from "./library/organize.ts";
 import { Transcoder } from "./library/transcode.ts";
+import { deeplHttp, LyricsTranslator } from "./library/translate.ts";
 import { Upgrader } from "./library/upgrade.ts";
 
 const config = loadConfig();
@@ -19,6 +20,7 @@ const library = new Library(db, config.libraryDir, config.dataDir);
 const transcoder = new Transcoder(library, { ffmpegPath: config.ffmpegPath, opusBitrate: config.opusBitrate });
 if (!transcoder.available) console.warn(`ffmpeg não encontrado (${config.ffmpegPath}): conversão para Opus desligada.`);
 const lyrics = new LyricsFetcher(db, library, config.lrclibUrl ? lrclibHttp(config.lrclibUrl) : null);
+const translator = new LyricsTranslator(config.dataDir, config.deeplApiKey ? deeplHttp(config.deeplApiKey) : null);
 const downloader = new Downloader(
   library,
   {
@@ -50,6 +52,7 @@ const app = createApp({
   downloader,
   transcoder,
   lyrics,
+  translator,
   organizer: new Organizer(db, library),
   upgrader: new Upgrader(db, library, transcoder, {
     trackByIsrc: deezerTrackByIsrc,
