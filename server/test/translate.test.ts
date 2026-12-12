@@ -68,6 +68,71 @@ describe("tradução de letras", () => {
   });
 });
 
+describe("traduzir todas as letras", () => {
+  let env: TestEnv;
+  afterEach(() => env.cleanup());
+
+  test("traduz só as que faltam, pula as sem letra e acompanha pela API admin", async () => {
+    const fake = fakeTranslator();
+    env = await setup({ translateApi: fake.api });
+    for (const [file, title] of [
+      ["Banda/01.wav", "Um"],
+      ["Banda/02.wav", "Dois"],
+      ["Outra/01.wav", "Três"],
+    ] as const) {
+      await env.writeFile(file, await makeTaggedWav({ title, artist: "Banda", album: "Disco" }));
+    }
+    await env.writeFile("Banda/01.lrc", new TextEncoder().encode("[00:01.00]Hello"));
+    await env.writeFile("Outra/01.lrc", new TextEncoder().encode("[00:01.00]Bye"));
+    await env.library.scan();
+    await env.addUser("adm", "admin");
+    const token = await env.login("adm");
+
+    const first = await env.api(token, "/admin/jobs/translate", {
+      method: "POST",
+      body: JSON.stringify({ path: "Banda" }),
+    });
+    expect(first.status).toBe(202);
+    await env.translator.idle();
+    const [job] = (await (await env.api(token, "/admin/jobs")).json()) as Record<string, unknown>[];
+    expect(job).toMatchObject({
+      kind: "translate",
+      path: "Banda",
+      status: "completed",
+      total: 2,
+      translated: 1,
+      skipped: 1,
+    });
+    expect(fake.calls).toEqual([["Hello"]]);
+
+    // A biblioteca toda: "Banda/01" já está guardada, só "Outra/01" vai para o modelo.
+    await env.api(token, "/admin/jobs/translate", { method: "POST", body: "{}" });
+    await env.translator.idle();
+    expect(env.translator.listJobs()[0]).toMatchObject({ path: "", total: 3, translated: 1, skipped: 2 });
+    expect(fake.calls).toEqual([["Hello"], ["Bye"]]);
+  });
+
+  test("para na primeira música quando o computador de tradução está desligado", async () => {
+    env = await setup({ translateApi: ollamaTranslate("http://127.0.0.1:9", "qwen3:8b") });
+    for (const n of ["01", "02"]) {
+      await env.writeFile(`Banda/${n}.wav`, await makeTaggedWav({ title: n, artist: "Banda", album: "Disco" }));
+      await env.writeFile(`Banda/${n}.lrc`, new TextEncoder().encode("[00:01.00]Hello"));
+    }
+    await env.library.scan();
+    env.translator.start();
+    await env.translator.idle();
+    expect(env.translator.listJobs()[0]).toMatchObject({ status: "failed", done: 0 });
+    expect(env.translator.listJobs()[0]?.error).toContain("não respondeu");
+  });
+
+  test("sem Ollama a API admin responde 503", async () => {
+    env = await setup();
+    await env.addUser("adm", "admin");
+    const res = await env.api(await env.login("adm"), "/admin/jobs/translate", { method: "POST", body: "{}" });
+    expect(res.status).toBe(503);
+  });
+});
+
 describe("ollamaTranslate", () => {
   test("pede JSON estruturado e tenta de novo quando faltam linhas", async () => {
     const requests: { model: string; format: unknown; messages: { content: string }[] }[] = [];

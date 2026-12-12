@@ -2,7 +2,10 @@ import { createHash } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import pkg from "../../package.json" with { type: "json" };
-import type { LyricLine, Lyrics } from "./lyrics.ts";
+import type { DB } from "../db/index.ts";
+import type { Library } from "./library.ts";
+import { type LyricLine, type Lyrics, readLyrics } from "./lyrics.ts";
+import { normalizeRel, toAbsolute } from "./paths.ts";
 
 export interface TranslateResult {
   /** Idioma da letra original (código ISO 639-1, ex.: "EN"). */
@@ -31,6 +34,31 @@ export class TranslationUnavailableError extends Error {
 
 /** Falha ao traduzir (computador desligado, modelo ausente, resposta ruim). A mensagem vai para o app. */
 export class TranslationError extends Error {}
+
+/** O computador de tradução não respondeu: a tarefa em lote para em vez de falhar música por música. */
+export class TranslationOfflineError extends TranslationError {}
+
+export type TranslationJobStatus = "queued" | "running" | "completed" | "completed_with_errors" | "failed";
+
+/** "Traduzir todas as letras" de uma pasta ("" = biblioteca toda). */
+export interface TranslationJob {
+  id: string;
+  path: string;
+  status: TranslationJobStatus;
+  createdAt: number;
+  startedAt?: number;
+  finishedAt?: number;
+  /** Músicas da pasta (com ou sem letra). */
+  total: number;
+  done: number;
+  /** Letras traduzidas agora. */
+  translated: number;
+  /** Sem letra, já traduzidas antes ou já em português. */
+  skipped: number;
+  failed: number;
+  current?: string;
+  error?: string;
+}
 
 const PROMPT = `Você traduz letras de música para português brasileiro.
 Recebe um JSON com "lines": as linhas distintas de uma letra, em ordem. Responda com:
@@ -75,7 +103,9 @@ export function ollamaTranslate(baseUrl: string, model: string): TranslateApi {
         signal: AbortSignal.timeout(180_000),
       });
     } catch {
-      throw new TranslationError("O computador de tradução não respondeu. Ele está ligado e com o Ollama aberto?");
+      throw new TranslationOfflineError(
+        "O computador de tradução não respondeu. Ele está ligado e com o Ollama aberto?",
+      );
     }
     if (res.status === 404) {
       throw new TranslationError(`O modelo ${model} não está instalado no Ollama (rode "ollama pull ${model}").`);
@@ -113,8 +143,13 @@ export class LyricsTranslator {
   private readonly running = new Map<string, Promise<LyricsTranslation>>();
   /** Uma tradução por vez: o computador de tradução tem uma placa de vídeo só. */
   private tail: Promise<unknown> = Promise.resolve();
+  private readonly jobs = new Map<string, TranslationJob>();
+  private jobsTail: Promise<void> = Promise.resolve();
+  private sequence = 0;
 
   constructor(
+    private readonly db: DB,
+    private readonly library: Library,
     dataDir: string,
     private readonly api: TranslateApi | null,
   ) {
@@ -126,13 +161,96 @@ export class LyricsTranslator {
   }
 
   async translate(lyrics: Lyrics): Promise<LyricsTranslation> {
+    return (await this.translateWithSource(lyrics)).translation;
+  }
+
+  /** Traduz todas as letras de uma pasta ("" = biblioteca toda) que ainda não foram traduzidas. */
+  start(path = ""): TranslationJob {
+    if (!this.api) throw new TranslationUnavailableError();
+    const rel = normalizeRel(path);
+    const pending = this.listJobs().find((j) => j.path === rel && (j.status === "queued" || j.status === "running"));
+    if (pending) return pending;
+    const job: TranslationJob = {
+      id: `${Date.now().toString(36)}-${(++this.sequence).toString(36)}`,
+      path: rel,
+      status: "queued",
+      createdAt: Date.now(),
+      total: 0,
+      done: 0,
+      translated: 0,
+      skipped: 0,
+      failed: 0,
+    };
+    this.jobs.set(job.id, job);
+    this.jobsTail = this.jobsTail.then(() => this.run(job));
+    return job;
+  }
+
+  listJobs(): TranslationJob[] {
+    return [...this.jobs.values()].sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  getJob(id: string) {
+    return this.jobs.get(id);
+  }
+
+  idle() {
+    return this.jobsTail;
+  }
+
+  private async run(job: TranslationJob) {
+    job.status = "running";
+    job.startedAt = Date.now();
+    const errors: string[] = [];
+    try {
+      const tracks = this.db
+        .query<{ path: string; title: string }, { prefix: string; all: number }>(
+          `SELECT path, title FROM tracks
+           WHERE $all = 1 OR path LIKE $prefix ESCAPE '\\'
+           ORDER BY path`,
+        )
+        .all({ all: job.path ? 0 : 1, prefix: `${job.path.replace(/[\\%_]/g, "\\$&")}/%` });
+      job.total = tracks.length;
+      for (const track of tracks) {
+        job.current = track.title || track.path;
+        try {
+          const lyrics = await readLyrics(toAbsolute(this.library.root, track.path));
+          if (!lyrics) job.skipped++;
+          else if ((await this.translateWithSource(lyrics)).fromCache) job.skipped++;
+          else job.translated++;
+        } catch (error) {
+          // Computador desligado: não adianta tentar as outras músicas.
+          if (error instanceof TranslationOfflineError) throw error;
+          job.failed++;
+          if (errors.length < 5)
+            errors.push(`${job.current}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        job.done++;
+      }
+      job.status = job.failed === 0 ? "completed" : job.done > job.failed ? "completed_with_errors" : "failed";
+      if (errors.length) job.error = errors.join(" · ");
+    } catch (error) {
+      job.status = "failed";
+      job.error = error instanceof Error ? error.message : String(error);
+    } finally {
+      job.current = undefined;
+      job.finishedAt = Date.now();
+      const finished = this.listJobs().filter((j) => j.status !== "queued" && j.status !== "running");
+      for (const old of finished.slice(20)) this.jobs.delete(old.id);
+    }
+  }
+
+  private async translateWithSource(lyrics: Lyrics): Promise<{ translation: LyricsTranslation; fromCache: boolean }> {
     const key = createHash("sha1")
       .update(JSON.stringify(lyrics.lines.map((l) => l.text)))
       .digest("hex");
     const file = Bun.file(join(this.dir, `${key}.json`));
     if (await file.exists()) {
       const cached = (await file.json()) as { sourceLanguage: string; sameLanguage: boolean; texts: string[] };
-      return this.apply(lyrics, cached.sourceLanguage, cached.sameLanguage, cached.texts);
+      return {
+        translation: this.apply(lyrics, cached.sourceLanguage, cached.sameLanguage, cached.texts),
+        fromCache: true,
+      };
     }
     if (!this.api) throw new TranslationUnavailableError();
     // Dois pedidos da mesma letra ao mesmo tempo usam uma tradução só.
@@ -143,7 +261,7 @@ export class LyricsTranslator {
       pending = run.finally(() => this.running.delete(key));
       this.running.set(key, pending);
     }
-    return pending;
+    return { translation: await pending, fromCache: false };
   }
 
   private async fetch(lyrics: Lyrics, key: string): Promise<LyricsTranslation> {

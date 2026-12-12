@@ -8,7 +8,7 @@ import { createFolder, deletePath, movePath, saveUploads } from "../library/file
 import { parentOf } from "../library/paths.ts";
 
 /** Tarefas de manutenção da biblioteca que o app acompanha por polling. */
-export const ADMIN_JOB_KINDS = ["organize", "covers", "upgrade"] as const;
+export const ADMIN_JOB_KINDS = ["organize", "covers", "upgrade", "translate"] as const;
 type AdminJobKind = (typeof ADMIN_JOB_KINDS)[number];
 
 const nullableInt = z.number().int().min(0).max(9999).nullable().optional();
@@ -18,7 +18,7 @@ const nullableInt = z.number().int().min(0).max(9999).nullable().optional();
  * e pastas, organizar pastas, corrigir capas, baixar de novo em 320 e contas. Montado em
  * `/api/v1/admin`, atrás do mesmo Bearer do resto da API.
  */
-export function adminApiRoutes({ db, library, config, organizer, covers, upgrader }: Deps) {
+export function adminApiRoutes({ db, library, config, organizer, covers, upgrader, translator }: Deps) {
   const admin = new Hono<AppEnv>();
   admin.use("*", (c, next) => {
     if (c.get("user").role !== "admin") forbidden("Só administradores podem fazer isso.");
@@ -95,9 +95,12 @@ export function adminApiRoutes({ db, library, config, organizer, covers, upgrade
     });
   });
 
-  // Tarefas: organizar pastas, corrigir capas e baixar de novo em 320.
+  // Tarefas: organizar pastas, corrigir capas, baixar de novo em 320 e traduzir letras.
   const jobsOf = (kind: AdminJobKind) =>
-    (kind === "organize" ? organizer : kind === "covers" ? covers : upgrader).list().map((job) => ({ kind, ...job }));
+    (kind === "translate"
+      ? translator.listJobs()
+      : (kind === "organize" ? organizer : kind === "covers" ? covers : upgrader).list()
+    ).map((job) => ({ kind, ...job }));
   admin.get("/jobs", (c) => c.json(ADMIN_JOB_KINDS.flatMap(jobsOf).sort((a, b) => b.createdAt - a.createdAt)));
   admin.get("/jobs/:kind/:id", (c) => {
     const kind = ADMIN_JOB_KINDS.find((k) => k === c.req.param("kind")) ?? notFound();
@@ -109,6 +112,15 @@ export function adminApiRoutes({ db, library, config, organizer, covers, upgrade
     const body = await parseJson(c, z.object({ path: z.string().max(4096).default("") }));
     try {
       return c.json({ kind: "upgrade", ...upgrader.start(body.path) }, 202);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : String(error) }, 503);
+    }
+  });
+
+  admin.post("/jobs/translate", async (c) => {
+    const body = await parseJson(c, z.object({ path: z.string().max(4096).default("") }));
+    try {
+      return c.json({ kind: "translate", ...translator.start(body.path) }, 202);
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : String(error) }, 503);
     }

@@ -123,12 +123,18 @@ class ApiContractTest {
 
     @Test fun adminJobs() {
         val jobs = MusikaJson.decodeFromString(ListSerializer(AdminJob.serializer()), read("admin-jobs.json"))
-        assertEquals(listOf(AdminJobKind.Upgrade, AdminJobKind.Covers, AdminJobKind.Organize), jobs.map { it.kind })
-        assertTrue(jobs[0].active)
-        assertEquals(2, jobs[0].upgraded)
-        assertEquals(3, jobs[1].found)
-        assertEquals(TranscodeStatus.Failed, jobs[2].status)
-        assertEquals("Biblioteca ocupada.", jobs[2].error)
+        assertEquals(
+            listOf(AdminJobKind.Translate, AdminJobKind.Upgrade, AdminJobKind.Covers, AdminJobKind.Organize),
+            jobs.map { it.kind },
+        )
+        assertEquals(25, jobs[0].translated)
+        assertEquals(14, jobs[0].skipped)
+        assertEquals(TranscodeStatus.CompletedWithErrors, jobs[0].status)
+        assertTrue(jobs[1].active)
+        assertEquals(2, jobs[1].upgraded)
+        assertEquals(3, jobs[2].found)
+        assertEquals(TranscodeStatus.Failed, jobs[3].status)
+        assertEquals("Biblioteca ocupada.", jobs[3].error)
     }
 
     @Test fun adminUsersAndUpload() {

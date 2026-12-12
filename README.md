@@ -121,6 +121,8 @@ No computador com a placa de vídeo:
 2. Faça o Ollama escutar no IP do Tailscale (ou da rede local), não em `0.0.0.0` exposto à internet: `OLLAMA_HOST=100.x.y.z:11434`. O Ollama não tem senha.
 3. No servidor do Musika, defina `MUSIKA_OLLAMA_URL=http://100.x.y.z:11434` (e `MUSIKA_OLLAMA_MODEL`, se usar outro modelo).
 
+Para deixar tudo traduzido enquanto aquele computador está ligado, use **Traduzir letras** no painel (**Arquivos**, vale para a pasta aberta) ou **Ferramentas › Traduzir todas as letras** no app. Só vão para o modelo as letras que ainda não têm tradução; se o computador desligar no meio, a tarefa para e pode ser começada de novo depois.
+
 Com placa de vídeo, cada letra leva poucos segundos (a primeira, um pouco mais, enquanto o modelo carrega). Se o computador estiver desligado, o app avisa e só as letras já traduzidas aparecem.
 
 ## App Android
@@ -184,5 +186,5 @@ Base `/api/v1`, autenticação `Authorization: Bearer <token>` obtido em `POST /
 | POST | `/admin/scan` | Varredura completa (admin) |
 | PUT / POST | `/admin/tracks/:id`, `/admin/tracks/:id/unlock` | Edita as tags de uma faixa ou destrava (admin) |
 | POST | `/admin/files/folders`, `/admin/files/move`, `/admin/files/delete`, `/admin/files/upload` | Pastas e arquivos da biblioteca (admin) |
-| GET / POST | `/admin/jobs`, `/admin/jobs/:kind/:id`, `/admin/jobs/organize`, `/admin/jobs/covers`, `/admin/jobs/upgrade` | Organizar pastas, corrigir capas e baixar de novo em 320 (admin) |
+| GET / POST | `/admin/jobs`, `/admin/jobs/:kind/:id`, `/admin/jobs/organize`, `/admin/jobs/covers`, `/admin/jobs/upgrade`, `/admin/jobs/translate` | Organizar pastas, corrigir capas, baixar de novo em 320 e traduzir todas as letras (admin) |
 | GET / POST / PATCH / DELETE | `/admin/users`, `/admin/users/:id` | Contas (admin) |

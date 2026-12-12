@@ -51,6 +51,7 @@ export function adminRoutes({
   organizer,
   covers,
   upgrader,
+  translator,
   loginLimiter,
 }: Deps) {
   const admin = new Hono<AppEnv>();
@@ -307,6 +308,21 @@ export function adminRoutes({
               </button>
             </form>
           )}
+          {translator.available && (
+            <form
+              class="inline"
+              method="post"
+              action="/admin/library/translate"
+              onsubmit={confirmSubmit(
+                `Traduzir para português as letras ${path ? "desta pasta" : "da biblioteca toda"} que ainda não foram traduzidas? O computador com o Ollama precisa ficar ligado até terminar.`,
+              )}
+            >
+              <input type="hidden" name="path" value={path} />
+              <button class="secondary" type="submit" title="Deixa as traduções prontas para o botão Traduzir do app">
+                Traduzir letras {path ? "da pasta" : "de tudo"}
+              </button>
+            </form>
+          )}
         </div>
         {!path && organizer.list().length > 0 && (
           <div class="card">
@@ -319,6 +335,30 @@ export function adminRoutes({
                     <td>
                       {job.done}/{job.total} · {job.moved} movida(s)
                       {job.failed ? ` · ${job.failed} com erro` : ""}
+                      {job.current && <div class="muted">{job.current}</div>}
+                    </td>
+                    <td>{job.error ?? ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {translator.listJobs().length > 0 && (
+          <div class="card">
+            <h2>Tradução das letras</h2>
+            <table>
+              <tbody>
+                {translator.listJobs().map((job) => (
+                  <tr>
+                    <td>{TRANSCODE_LABELS[job.status].replace("Convertendo", "Traduzindo")}</td>
+                    <td>
+                      <a href={libraryAt(job.path)}>{job.path || "Biblioteca"}</a>
+                      <div class="muted">
+                        {job.done}/{job.total} música(s) · {job.translated} traduzida(s) · {job.skipped} sem letra ou já
+                        traduzida(s)
+                        {job.failed ? ` · ${job.failed} com erro` : ""}
+                      </div>
                       {job.current && <div class="muted">{job.current}</div>}
                     </td>
                     <td>{job.error ?? ""}</td>
@@ -562,6 +602,17 @@ export function adminRoutes({
   admin.post("/library/organize", (c) => {
     organizer.start();
     return back(c, libraryAt(""), "ok", "Organização das pastas adicionada à fila. Atualize a página para acompanhar.");
+  });
+
+  admin.post("/library/translate", async (c) => {
+    const body = await c.req.parseBody();
+    const path = String(body.path ?? "");
+    try {
+      translator.start(path);
+    } catch (error) {
+      return back(c, libraryAt(path), "err", error instanceof Error ? error.message : String(error));
+    }
+    return back(c, libraryAt(path), "ok", "Tradução das letras adicionada à fila. Atualize a página para acompanhar.");
   });
 
   admin.post("/library/covers", (c) => {

@@ -105,7 +105,7 @@ export async function setup(
     },
     lyrics,
   );
-  const translator = new LyricsTranslator(dataDir, options.translateApi ?? null);
+  const translator = new LyricsTranslator(db, library, dataDir, options.translateApi ?? null);
   const organizer = new Organizer(db, library);
   const upgrader = new Upgrader(db, library, transcoder, {
     trackByIsrc: offline,
@@ -162,6 +162,7 @@ export async function setup(
     organizer,
     covers,
     upgrader,
+    translator,
     writeFile,
     addUser,
     login,

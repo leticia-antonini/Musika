@@ -21,6 +21,8 @@ const transcoder = new Transcoder(library, { ffmpegPath: config.ffmpegPath, opus
 if (!transcoder.available) console.warn(`ffmpeg não encontrado (${config.ffmpegPath}): conversão para Opus desligada.`);
 const lyrics = new LyricsFetcher(db, library, config.lrclibUrl ? lrclibHttp(config.lrclibUrl) : null);
 const translator = new LyricsTranslator(
+  db,
+  library,
   config.dataDir,
   config.ollamaUrl ? ollamaTranslate(config.ollamaUrl, config.ollamaModel) : null,
 );

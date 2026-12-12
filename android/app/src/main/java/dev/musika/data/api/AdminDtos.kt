@@ -52,9 +52,10 @@ enum class AdminJobKind {
     @SerialName("organize") Organize,
     @SerialName("covers") Covers,
     @SerialName("upgrade") Upgrade,
+    @SerialName("translate") Translate,
 }
 
-/** Organizar pastas, corrigir capas ou baixar de novo em 320; os contadores que não se aplicam vêm 0. */
+/** Organizar pastas, corrigir capas, baixar de novo em 320 ou traduzir letras; os contadores que não se aplicam vêm 0. */
 @Serializable
 data class AdminJob(
     val kind: AdminJobKind,
@@ -69,6 +70,8 @@ data class AdminJob(
     val moved: Int = 0,
     val found: Int = 0,
     val upgraded: Int = 0,
+    val translated: Int = 0,
+    val skipped: Int = 0,
     val notFound: Int = 0,
     val current: String? = null,
     val error: String? = null,

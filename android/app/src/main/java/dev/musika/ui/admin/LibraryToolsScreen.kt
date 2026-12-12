@@ -14,6 +14,7 @@ import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -113,6 +114,7 @@ class LibraryToolsViewModel(private val app: AppContainer) : ViewModel() {
                     AdminJobKind.Organize -> app.api.organize()
                     AdminJobKind.Covers -> app.api.fixCovers()
                     AdminJobKind.Upgrade -> app.api.upgrade(PathRequest(""))
+                    AdminJobKind.Translate -> app.api.translateAll(PathRequest(""))
                 }
             }
                 .onSuccess { poll() }
@@ -145,6 +147,14 @@ private val TOOLS = listOf(
         Icons.Rounded.HighQuality,
         "As músicas abaixo de 320 kbps (ou convertidas de um original ruim) são baixadas de novo do Deezer e convertidas para " +
             "Opus. Pode demorar bastante e usa a conta do Deezer do servidor.",
+    ),
+    Tool(
+        AdminJobKind.Translate,
+        "Traduzir todas as letras",
+        "Deixa pronta a tradução para português de todas as letras",
+        Icons.Rounded.Translate,
+        "As letras que ainda não foram traduzidas vão para o computador com o Ollama, uma por vez. O computador precisa " +
+            "ficar ligado até terminar; se ele desligar, a tarefa para e pode ser começada de novo depois.",
     ),
 )
 
@@ -212,6 +222,7 @@ private fun title(kind: AdminJobKind) = when (kind) {
     AdminJobKind.Organize -> "Organizar pastas"
     AdminJobKind.Covers -> "Corrigir capas"
     AdminJobKind.Upgrade -> "Baixar de novo em 320"
+    AdminJobKind.Translate -> "Traduzir letras"
 }
 
 /** Resumo de uma tarefa terminada. */
@@ -222,6 +233,7 @@ fun jobSummary(job: AdminJob): String {
         AdminJobKind.Organize -> plural(job.moved, "arquivo movido", "arquivos movidos")
         AdminJobKind.Covers -> plural(job.found, "capa trocada", "capas trocadas")
         AdminJobKind.Upgrade -> plural(job.upgraded, "música melhorada", "músicas melhoradas")
+        AdminJobKind.Translate -> plural(job.translated, "letra traduzida", "letras traduzidas")
     }
     return buildString {
         append(main)

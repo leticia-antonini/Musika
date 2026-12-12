@@ -140,6 +140,8 @@ interface MusikaApi {
 
     @POST("admin/jobs/upgrade") suspend fun upgrade(@Body body: PathRequest): AdminJob
 
+    @POST("admin/jobs/translate") suspend fun translateAll(@Body body: PathRequest): AdminJob
+
     @GET("admin/users") suspend fun users(): List<User>
 
     @POST("admin/users") suspend fun createUser(@Body body: CreateUserRequest): User
