@@ -51,7 +51,7 @@ A imagem do servidor é publicada a cada release em `ghcr.io/leticia-antonini/mu
 
 **Backup:** copie a pasta de músicas e o volume `musika-data` (ex.: `docker run --rm -v musika_musika-data:/data -v "$PWD":/backup alpine tar czf /backup/musika-data.tgz -C /data .`).
 
-**Acesso fora de casa:** coloque o servidor atrás de um proxy reverso com HTTPS (Caddy, Nginx, Traefik) ou de uma VPN como Tailscale. O app aceita `http://` na rede local, mas use `https://` quando o servidor estiver exposto à internet. Atrás de um proxy, defina `MUSIKA_TRUST_PROXY=true` para o limite de tentativas de login usar o IP real de quem acessa (`X-Forwarded-For`) e o cookie do painel sair com `Secure`. Sem proxy, deixe desligado: senão qualquer cliente pode forjar o IP.
+**Acesso fora de casa:** coloque o servidor atrás de um proxy reverso com HTTPS (Caddy, Nginx, Traefik) ou de uma VPN como Tailscale. O app aceita `http://` na rede local, mas use `https://` quando o servidor estiver exposto à internet. Atrás de um proxy, defina `MUSIKA_TRUST_PROXY=true` para o limite de tentativas de login usar o IP real de quem acessa (`X-Forwarded-For`) e o cookie do painel sair com `Secure`. Sem proxy, deixe desligado: senão qualquer cliente pode forjar o IP. O progresso das tarefas (downloads, letras, tradução, Opus etc.) chega ao app e ao painel por WebSocket (`/api/v1/events` e `/admin/events`): o proxy precisa repassar o upgrade (Caddy e Traefik fazem isso sozinhos; no Nginx, `proxy_http_version 1.1` e os cabeçalhos `Upgrade` e `Connection`). Sem isso, o app cai para uma leitura a cada poucos segundos e o painel fica sem atualizar sozinho.
 
 ### Rodando a partir do código
 
@@ -186,5 +186,6 @@ Base `/api/v1`, autenticação `Authorization: Bearer <token>` obtido em `POST /
 | POST | `/admin/scan` | Varredura completa (admin) |
 | PUT / POST | `/admin/tracks/:id`, `/admin/tracks/:id/unlock` | Edita as tags de uma faixa ou destrava (admin) |
 | POST | `/admin/files/folders`, `/admin/files/move`, `/admin/files/delete`, `/admin/files/upload` | Pastas e arquivos da biblioteca (admin) |
+| WebSocket | `/events` | Progresso ao vivo de todas as tarefas (admin): a 1ª mensagem traz `{ downloads, transcodes, lyrics, tasks }` e as seguintes só as listas que mudaram, cada uma inteira. O estado fica no servidor, então reconectar mostra tudo de novo |
 | GET / POST | `/admin/jobs`, `/admin/jobs/:kind/:id`, `/admin/jobs/organize`, `/admin/jobs/covers`, `/admin/jobs/upgrade`, `/admin/jobs/translate` | Organizar pastas, corrigir capas, baixar de novo em 320 e traduzir todas as letras (admin) |
 | GET / POST / PATCH / DELETE | `/admin/users`, `/admin/users/:id` | Contas (admin) |

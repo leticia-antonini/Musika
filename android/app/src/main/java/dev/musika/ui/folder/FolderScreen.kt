@@ -47,6 +47,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,7 +64,6 @@ import dev.musika.data.api.TranscodeStatus
 import dev.musika.data.api.attempt
 import dev.musika.data.api.userMessage
 import dev.musika.ui.common.plural
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import android.content.ContentResolver
 import android.net.Uri
@@ -87,13 +87,12 @@ class FolderViewModel(private val app: AppContainer, val path: String) : LoadVie
     /** Converter para Opus reescreve arquivos da biblioteca compartilhada: só admin. */
     val canConvert = app.session.user?.isAdmin == true
 
-    /** Conversão desta pasta em andamento (acompanhada enquanto a tela existe). */
-    var converting by mutableStateOf<TranscodeJob?>(null)
-        private set
+    /** Tarefas do servidor ao vivo: a conversão e a busca de letras desta pasta saem daqui. */
+    val live = app.jobs.state
 
-    /** Busca de letras desta pasta em andamento. */
-    var searchingLyrics by mutableStateOf<LyricsJob?>(null)
-        private set
+    private fun converting() = live.value?.transcodes?.firstOrNull { it.active && it.path == path }
+
+    private fun searchingLyrics() = live.value?.lyrics?.firstOrNull { it.active && it.path == path }
 
     /** Envio de arquivos em andamento (quantos). */
     var uploading by mutableStateOf<Int?>(null)
@@ -156,20 +155,12 @@ class FolderViewModel(private val app: AppContainer, val path: String) : LoadVie
     }
 
     fun convertToOpus(onMessage: (String) -> Unit) {
-        if (converting != null) return
+        if (converting() != null) return
         viewModelScope.launch {
             val started = attempt { app.api.transcode(TranscodeRequest(path)) }
                 .getOrElse { onMessage(it.userMessage()); return@launch }
-            converting = started
-            var job = started
-            while (job.status == TranscodeStatus.Queued || job.status == TranscodeStatus.Running) {
-                delay(2_000)
-                attempt { app.api.transcodes() }.getOrNull()?.find { it.id == started.id }?.let {
-                    job = it
-                    converting = it
-                }
-            }
-            converting = null
+            app.jobs.put { it.copy(transcodes = listOf(started) + it.transcodes.filter { t -> t.id != started.id }) }
+            val job = app.jobs.awaitFinished({ it.transcodes.find { t -> t.id == started.id } }) { it.active }
             onMessage(transcodeSummary(job))
             refresh()
         }
@@ -177,11 +168,9 @@ class FolderViewModel(private val app: AppContainer, val path: String) : LoadVie
 
 
     fun searchLyrics(onMessage: (String) -> Unit) {
-        if (searchingLyrics != null) return
+        if (searchingLyrics() != null) return
         viewModelScope.launch {
-            val result = searchLyrics(app.api, path) { searchingLyrics = it }
-            searchingLyrics = null
-            onMessage(result.fold(::lyricsSummary) { it.userMessage() })
+            onMessage(searchLyrics(app, path).fold(::lyricsSummary) { it.userMessage() })
         }
     }
 }
@@ -196,6 +185,9 @@ fun transcodeSummary(job: TranscodeJob): String = when {
 
 @Composable
 fun FolderScreen(vm: FolderViewModel, open: (String) -> Unit, favorites: Set<Long>, playingId: Long?, actions: TrackActions) {
+    val live by vm.live.collectAsStateWithLifecycle()
+    val converting = live?.transcodes?.firstOrNull { it.active && it.path == vm.path }
+    val searchingLyrics = live?.lyrics?.firstOrNull { it.active && it.path == vm.path }
     val name = vm.path.substringAfterLast('/').ifEmpty { "Pastas" }
     val parent = vm.path.substringBeforeLast('/', "").takeIf { vm.path.contains('/') }
     val context = LocalContext.current
@@ -243,13 +235,13 @@ fun FolderScreen(vm: FolderViewModel, open: (String) -> Unit, favorites: Set<Lon
                         DropdownMenuItem(
                             text = { Text("Converter para Opus") },
                             leadingIcon = { Icon(Icons.Rounded.Transform, null) },
-                            enabled = vm.converting == null,
+                            enabled = converting == null,
                             onClick = { menu = false; confirm = true },
                         )
                         DropdownMenuItem(
                             text = { Text("Buscar letras") },
                             leadingIcon = { Icon(Icons.Rounded.Lyrics, null) },
-                            enabled = vm.searchingLyrics == null,
+                            enabled = searchingLyrics == null,
                             onClick = {
                                 menu = false
                                 vm.searchLyrics { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
@@ -269,8 +261,8 @@ fun FolderScreen(vm: FolderViewModel, open: (String) -> Unit, favorites: Set<Lon
                 }
             }
         }
-        vm.converting?.let { job -> item(key = "convertendo") { ConvertingRow(job) } }
-        vm.searchingLyrics?.let { job -> item(key = "letras") { LyricsSearchRow(job) } }
+        converting?.let { job -> item(key = "convertendo") { ConvertingRow(job) } }
+        searchingLyrics?.let { job -> item(key = "letras") { LyricsSearchRow(job) } }
         folderItems(vm.state, vm::retry, open, favorites, playingId, actions)
     }
     when (dialog) {

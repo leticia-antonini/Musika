@@ -1,5 +1,7 @@
 package dev.musika.data.api
 
+import dev.musika.data.jobs.Jobs
+import dev.musika.data.jobs.JobsUpdate
 import kotlinx.serialization.builtins.ListSerializer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -135,6 +137,22 @@ class ApiContractTest {
         assertEquals(3, jobs[2].found)
         assertEquals(TranscodeStatus.Failed, jobs[3].status)
         assertEquals("Biblioteca ocupada.", jobs[3].error)
+    }
+
+    @Test fun jobEvents() {
+        val first = MusikaJson.decodeFromString(JobsUpdate.serializer(), read("events.json"))
+        val jobs = Jobs().merge(first)
+        assertEquals(42.0, jobs.downloads.single().progress.toDouble(), 0.0)
+        assertEquals(30, jobs.lyrics.single().done)
+        assertEquals(AdminJobKind.Translate, jobs.tasks.single().kind)
+        assertEquals(setOf("d:k1", "l:l1", "Translate:t1"), jobs.activeKeys)
+
+        // As mensagens seguintes trazem só as listas que mudaram.
+        val next = MusikaJson.decodeFromString(JobsUpdate.serializer(), """{"lyrics":[]}""")
+        val merged = jobs.merge(next)
+        assertTrue(merged.lyrics.isEmpty())
+        assertEquals(jobs.downloads, merged.downloads)
+        assertEquals(jobs.tasks, merged.tasks)
     }
 
     @Test fun adminUsersAndUpload() {

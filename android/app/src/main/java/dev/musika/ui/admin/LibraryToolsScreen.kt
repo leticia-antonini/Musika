@@ -33,11 +33,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dev.musika.AppContainer
 import dev.musika.data.api.AdminJob
 import dev.musika.data.api.AdminJobKind
-import dev.musika.data.api.LyricsJob
 import dev.musika.data.api.PathRequest
 import dev.musika.data.api.TranscodeStatus
 import dev.musika.data.api.attempt
@@ -47,38 +47,13 @@ import dev.musika.ui.common.lyricsSummary
 import dev.musika.ui.common.plural
 import dev.musika.ui.common.searchLyrics
 import dev.musika.ui.components.ListPage
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class LibraryToolsViewModel(private val app: AppContainer) : ViewModel() {
-    var jobs by mutableStateOf<List<AdminJob>>(emptyList())
-        private set
+    /** Tarefas do servidor ao vivo (WebSocket): continuam aparecendo ao sair e voltar para a tela. */
+    val live = app.jobs.state
     var scanning by mutableStateOf(false)
         private set
-    var lyrics by mutableStateOf<LyricsJob?>(null)
-        private set
-    private var polling: Job? = null
-
-    init {
-        poll()
-    }
-
-    /** Acompanha as tarefas enquanto alguma estiver na fila ou rodando. */
-    private fun poll() {
-        polling?.cancel()
-        polling = viewModelScope.launch {
-            var wasActive = false
-            while (true) {
-                attempt { app.api.adminJobs() }.onSuccess { jobs = it }
-                val active = jobs.any { it.active }
-                if (wasActive && !active) app.libraryChanged()
-                wasActive = active
-                if (!active) break
-                delay(2_000)
-            }
-        }
-    }
 
     fun scan(onMessage: (String) -> Unit) {
         if (scanning) return
@@ -99,11 +74,9 @@ class LibraryToolsViewModel(private val app: AppContainer) : ViewModel() {
     }
 
     fun searchLyrics(onMessage: (String) -> Unit) {
-        if (lyrics != null) return
+        if (live.value?.lyrics?.any { it.active && it.path == "" } == true) return
         viewModelScope.launch {
-            val result = searchLyrics(app.api, "") { lyrics = it }
-            lyrics = null
-            onMessage(result.fold(::lyricsSummary) { it.userMessage() })
+            onMessage(searchLyrics(app, "").fold(::lyricsSummary) { it.userMessage() })
         }
     }
 
@@ -117,7 +90,9 @@ class LibraryToolsViewModel(private val app: AppContainer) : ViewModel() {
                     AdminJobKind.Translate -> app.api.translateAll(PathRequest(""))
                 }
             }
-                .onSuccess { poll() }
+                .onSuccess { job ->
+                    app.jobs.put { it.copy(tasks = listOf(job) + it.tasks.filter { t -> t.kind != job.kind || t.id != job.id }) }
+                }
                 .onFailure { onMessage(it.userMessage()) }
         }
     }
@@ -163,6 +138,9 @@ fun LibraryToolsScreen(vm: LibraryToolsViewModel) {
     val context = LocalContext.current
     val toast = { msg: String -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
     var confirming by remember { mutableStateOf<Tool?>(null) }
+    val live by vm.live.collectAsStateWithLifecycle()
+    val tasks = live?.tasks.orEmpty()
+    val lyrics = live?.lyrics?.firstOrNull { it.active && it.path == "" }
     ListPage("Ferramentas") {
         item {
             ListItem(
@@ -175,13 +153,18 @@ fun LibraryToolsScreen(vm: LibraryToolsViewModel) {
         item {
             ListItem(
                 headlineContent = { Text("Buscar letras") },
-                supportingContent = { Text(vm.lyrics?.let(::lyricsProgress) ?: "Procura no LRCLIB as letras que faltam") },
+                supportingContent = {
+                    Column {
+                        Text(lyrics?.let(::lyricsProgress) ?: "Procura no LRCLIB as letras que faltam")
+                        lyrics?.let { JobProgress(it.total, it.done) }
+                    }
+                },
                 leadingContent = { Icon(Icons.Rounded.Lyrics, null) },
-                modifier = Modifier.clickable(enabled = vm.lyrics == null) { vm.searchLyrics(toast) },
+                modifier = Modifier.clickable(enabled = lyrics == null) { vm.searchLyrics(toast) },
             )
         }
         items(TOOLS, key = { it.kind }) { tool ->
-            val running = vm.jobs.any { it.kind == tool.kind && it.active }
+            val running = tasks.any { it.kind == tool.kind && it.active }
             ListItem(
                 headlineContent = { Text(tool.title) },
                 supportingContent = { Text(if (running) "Em andamento…" else tool.description) },
@@ -189,7 +172,7 @@ fun LibraryToolsScreen(vm: LibraryToolsViewModel) {
                 modifier = Modifier.clickable(enabled = !running) { confirming = tool },
             )
         }
-        if (vm.jobs.isNotEmpty()) {
+        if (tasks.isNotEmpty()) {
             item {
                 Text(
                     "Tarefas recentes",
@@ -198,7 +181,7 @@ fun LibraryToolsScreen(vm: LibraryToolsViewModel) {
                     modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 4.dp),
                 )
             }
-            items(vm.jobs, key = { it.kind.name + it.id }) { JobRow(it) }
+            items(tasks, key = { it.kind.name + it.id }) { JobRow(it) }
         }
     }
     confirming?.let { tool ->
@@ -250,14 +233,7 @@ private fun JobRow(job: AdminJob) {
             if (job.active && job.total > 0) "${title(job.kind)} · ${job.done} de ${job.total}" else title(job.kind),
             style = MaterialTheme.typography.titleSmall,
         )
-        if (job.active) {
-            Spacer(Modifier.height(8.dp))
-            if (job.total == 0) {
-                LinearWavyProgressIndicator(Modifier.fillMaxWidth())
-            } else {
-                LinearWavyProgressIndicator(progress = { job.done.toFloat() / job.total }, modifier = Modifier.fillMaxWidth())
-            }
-        }
+        if (job.active) JobProgress(job.total, job.done)
         Text(
             if (job.active) job.current?.substringAfterLast('/') ?: "Na fila…" else jobSummary(job),
             style = MaterialTheme.typography.bodySmall,
@@ -266,5 +242,16 @@ private fun JobRow(job: AdminJob) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp),
         )
+    }
+}
+
+/** Barra de progresso de uma tarefa rodando (indeterminada enquanto o total não é conhecido). */
+@Composable
+private fun JobProgress(total: Int, done: Int) {
+    Spacer(Modifier.height(8.dp))
+    if (total == 0) {
+        LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+    } else {
+        LinearWavyProgressIndicator(progress = { done.toFloat() / total }, modifier = Modifier.fillMaxWidth())
     }
 }

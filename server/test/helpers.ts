@@ -8,6 +8,8 @@ import { createUser, type Role } from "../src/auth/users.ts";
 import { loadConfig } from "../src/config.ts";
 import { openDatabase } from "../src/db/index.ts";
 import { type DeezerApi, type DeezerSearchApi, Downloader } from "../src/downloader.ts";
+import { JobEvents } from "../src/events.ts";
+import type { Deps } from "../src/http.ts";
 import { CoverFetcher, type CoverSources } from "../src/library/covers.ts";
 import { Library } from "../src/library/library.ts";
 import { type LrclibApi, LyricsFetcher } from "../src/library/lrclib.ts";
@@ -15,6 +17,7 @@ import { Organizer } from "../src/library/organize.ts";
 import { Transcoder } from "../src/library/transcode.ts";
 import { LyricsTranslator, type TranslateApi } from "../src/library/translate.ts";
 import { Upgrader, type UpgradeSources } from "../src/library/upgrade.ts";
+import { type WsData, websocketHandlers } from "../src/ws.ts";
 
 /** WAV PCM 16-bit mono de silêncio. */
 export function makeWav(seconds = 1, sampleRate = 8000): Uint8Array {
@@ -114,7 +117,7 @@ export async function setup(
     ...options.upgradeSources,
   });
   const covers = new CoverFetcher(db, library, { searchAlbums: offline, download: offline, ...options.coverSources });
-  const app = createApp({
+  const deps: Omit<Deps, "events"> = {
     config,
     db,
     library,
@@ -126,7 +129,20 @@ export async function setup(
     covers,
     upgrader,
     loginLimiter: new LoginLimiter(),
-  });
+  };
+  // Intervalo curto para os testes de WebSocket não esperarem.
+  const events = JobEvents.fromDeps(deps, 20);
+  const app = createApp({ ...deps, events });
+
+  /** Sobe o app numa porta de verdade (para WebSocket); devolve a URL base e como parar. */
+  const serve = () => {
+    const server = Bun.serve<WsData>({
+      port: 0,
+      fetch: (req, srv) => app.fetch(req, { server: srv }),
+      websocket: websocketHandlers,
+    });
+    return { url: server.url.href.replace(/\/$/, ""), stop: () => server.stop(true) };
+  };
 
   const writeFile = async (rel: string, data: Uint8Array) => {
     const abs = join(libraryDir, rel);
@@ -163,6 +179,8 @@ export async function setup(
     covers,
     upgrader,
     translator,
+    events,
+    serve,
     writeFile,
     addUser,
     login,

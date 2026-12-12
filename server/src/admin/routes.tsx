@@ -8,7 +8,7 @@ import { clientIp, tooManyAttempts } from "../auth/ratelimit.ts";
 import { createSession, deleteSession, resolveSession } from "../auth/sessions.ts";
 import { createUser, deleteUser, listUsers, type Role, setPassword, setRole, verifyPassword } from "../auth/users.ts";
 import { DOWNLOAD_KINDS, type DownloadKind, type DownloadSearchResult } from "../downloader.ts";
-import type { AppEnv, Deps } from "../http.ts";
+import { type AppEnv, type Deps, forbidden, notFound } from "../http.ts";
 import * as catalog from "../library/catalog.ts";
 import { createFolder, deletePath, listFolder, movePath, saveUploads } from "../library/files.ts";
 import { COVER_ID_RE } from "../library/library.ts";
@@ -16,6 +16,7 @@ import type { LyricsJob } from "../library/lrclib.ts";
 import { readLyrics } from "../library/lyrics.ts";
 import { audioMime, normalizeRel, parentOf, toAbsolute } from "../library/paths.ts";
 import type { TranscodeStatus } from "../library/transcode.ts";
+import { upgradeWebSocket } from "../ws.ts";
 import { confirmSubmit, formatBytes, formatDuration, Page } from "./layout.tsx";
 
 const COOKIE = "musika_admin";
@@ -53,6 +54,7 @@ export function adminRoutes({
   upgrader,
   translator,
   loginLimiter,
+  events,
 }: Deps) {
   const admin = new Hono<AppEnv>();
   admin.use("*", csrf());
@@ -64,6 +66,199 @@ export function adminRoutes({
     return c.redirect(url.pathname + url.search, 303);
   };
   const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+  /** Barra de progresso de uma tarefa rodando. */
+  const Bar = ({ job }: { job: { status: string; total: number; done: number } }) =>
+    job.status === "running" && job.total > 0 ? <progress max={job.total} value={job.done} /> : null;
+
+  /** Tarefas da biblioteca (organizar, capas, 320, letras, tradução, Opus); redesenhadas ao vivo pelo /admin/events. */
+  const LibraryJobs = ({ path }: { path: string }) => (
+    <>
+      {!path && organizer.list().length > 0 && (
+        <div class="card">
+          <h2>Organização das pastas</h2>
+          <table>
+            <tbody>
+              {organizer.list().map((job) => (
+                <tr>
+                  <td>{TRANSCODE_LABELS[job.status].replace("Convertendo", "Organizando")}</td>
+                  <td>
+                    {job.done}/{job.total} · {job.moved} movida(s)
+                    {job.failed ? ` · ${job.failed} com erro` : ""}
+                    {job.current && <div class="muted">{job.current}</div>}
+                    <Bar job={job} />
+                  </td>
+                  <td>{job.error ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {translator.listJobs().length > 0 && (
+        <div class="card">
+          <h2>Tradução das letras</h2>
+          <table>
+            <tbody>
+              {translator.listJobs().map((job) => (
+                <tr>
+                  <td>{TRANSCODE_LABELS[job.status].replace("Convertendo", "Traduzindo")}</td>
+                  <td>
+                    <a href={libraryAt(job.path)}>{job.path || "Biblioteca"}</a>
+                    <div class="muted">
+                      {job.done}/{job.total} música(s) · {job.translated} traduzida(s) · {job.skipped} sem letra ou já
+                      traduzida(s)
+                      {job.failed ? ` · ${job.failed} com erro` : ""}
+                    </div>
+                    {job.current && <div class="muted">{job.current}</div>}
+                    <Bar job={job} />
+                  </td>
+                  <td>{job.error ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {!path && covers.list().length > 0 && (
+        <div class="card">
+          <h2>Correção de capas (Deezer)</h2>
+          <table>
+            <tbody>
+              {covers.list().map((job) => (
+                <tr>
+                  <td>{TRANSCODE_LABELS[job.status].replace("Convertendo", "Buscando")}</td>
+                  <td>
+                    {job.done}/{job.total} álbum(ns) · {job.found} corrigido(s) · {job.notFound} não encontrado(s)
+                    {job.failed ? ` · ${job.failed} com erro` : ""}
+                    {job.current && <div class="muted">{job.current}</div>}
+                    <Bar job={job} />
+                  </td>
+                  <td>{job.error ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {upgrader.list().length > 0 && (
+        <div class="card">
+          <h2>Baixar de novo em 320</h2>
+          <table>
+            <tbody>
+              {upgrader.list().map((job) => (
+                <tr>
+                  <td>{TRANSCODE_LABELS[job.status].replace("Convertendo", "Baixando")}</td>
+                  <td>
+                    <a href={libraryAt(job.path)}>{job.path || "Biblioteca"}</a>
+                    <div class="muted">
+                      {job.done}/{job.total} · {job.upgraded} trocada(s) · {job.notFound} não encontrada(s) no Deezer
+                      {job.failed ? ` · ${job.failed} com erro` : ""}
+                    </div>
+                    {job.current && <div class="muted">{job.current}</div>}
+                    <Bar job={job} />
+                  </td>
+                  <td>{job.error ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {lyrics.list().length > 0 && (
+        <div class="card">
+          <h2>Busca de letras (LRCLIB)</h2>
+          <table>
+            <tbody>
+              {lyrics.list().map((job) => (
+                <tr>
+                  <td>{LYRICS_LABELS[job.status]}</td>
+                  <td>
+                    {job.path || "Biblioteca"}
+                    {job.current && <div class="muted">{job.current}</div>}
+                    <Bar job={job} />
+                  </td>
+                  <td class="muted">
+                    {job.done}/{job.total} · {job.found} encontrada(s)
+                    {job.notFound ? ` · ${job.notFound} sem letra` : ""}
+                    {job.failed ? ` · ${job.failed} com erro` : ""}
+                  </td>
+                  <td>{job.error ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {transcoder.list().length > 0 && (
+        <div class="card">
+          <h2>Conversões para Opus</h2>
+          <table>
+            <tbody>
+              {transcoder.list().map((job) => (
+                <tr>
+                  <td>{TRANSCODE_LABELS[job.status]}</td>
+                  <td>
+                    {job.path || "Biblioteca"}
+                    {job.current && <div class="muted">{job.current}</div>}
+                    <Bar job={job} />
+                  </td>
+                  <td class="muted">
+                    {job.done}/{job.total}
+                    {job.failed ? ` · ${job.failed} com erro` : ""}
+                  </td>
+                  <td>{job.error ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+
+  /** Fila de downloads; redesenhada ao vivo pelo /admin/events. */
+  const DownloadQueue = () => (
+    <div class="card">
+      <h2>Fila</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Status</th>
+            <th>Item</th>
+            <th>Bitrate</th>
+            <th>Data</th>
+            <th>Erro</th>
+          </tr>
+        </thead>
+        <tbody>
+          {downloader.list().map((job) => (
+            <tr>
+              <td>
+                {job.status}
+                {job.status === "downloading" ? ` · ${job.progress}%` : ""}
+                {job.status === "downloading" && <progress max={100} value={job.progress} />}
+              </td>
+              <td>
+                {job.currentTrack ?? job.title}
+                <div class="muted">{KIND_LABELS[job.type]}</div>
+              </td>
+              <td>{job.bitrate}</td>
+              <td>{new Date(job.createdAt).toLocaleString("pt-BR")}</td>
+              <td>{job.error ?? ""}</td>
+            </tr>
+          ))}
+          {downloader.list().length === 0 && (
+            <tr>
+              <td colspan={5} class="muted">
+                Nenhum download.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
 
   admin.get("/login", (c) =>
     c.html(
@@ -111,6 +306,34 @@ export function adminRoutes({
     c.set("user", user);
     c.set("token", token as string);
     await next();
+  });
+
+  // Tarefas da página aberta, redesenhadas no servidor e mandadas ao vivo (o script está em layout.tsx).
+  admin.get("/events", (c) => {
+    // O cookie vai em qualquer WebSocket para cá, até de outro site: só a própria página pode abrir.
+    const origin = c.req.header("origin");
+    if (!origin || URL.parse(origin)?.host !== new URL(c.req.url).host) forbidden("Origem não permitida.");
+    const view = c.req.query("view");
+    const path = normalizeRel(c.req.query("path") ?? "");
+    const render =
+      view === "downloads"
+        ? () => <DownloadQueue />
+        : view === "library"
+          ? () => <LibraryJobs path={path} />
+          : notFound();
+    return upgradeWebSocket(c, (send) => {
+      let last: string | undefined;
+      return events.subscribe(async () => {
+        try {
+          const html = String(await render().toString());
+          if (html === last) return;
+          last = html;
+          send(JSON.stringify({ html }));
+        } catch (error) {
+          console.error("Falha ao redesenhar as tarefas:", error);
+        }
+      });
+    });
   });
 
   admin.post("/logout", (c) => {
@@ -324,140 +547,9 @@ export function adminRoutes({
             </form>
           )}
         </div>
-        {!path && organizer.list().length > 0 && (
-          <div class="card">
-            <h2>Organização das pastas</h2>
-            <table>
-              <tbody>
-                {organizer.list().map((job) => (
-                  <tr>
-                    <td>{TRANSCODE_LABELS[job.status].replace("Convertendo", "Organizando")}</td>
-                    <td>
-                      {job.done}/{job.total} · {job.moved} movida(s)
-                      {job.failed ? ` · ${job.failed} com erro` : ""}
-                      {job.current && <div class="muted">{job.current}</div>}
-                    </td>
-                    <td>{job.error ?? ""}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {translator.listJobs().length > 0 && (
-          <div class="card">
-            <h2>Tradução das letras</h2>
-            <table>
-              <tbody>
-                {translator.listJobs().map((job) => (
-                  <tr>
-                    <td>{TRANSCODE_LABELS[job.status].replace("Convertendo", "Traduzindo")}</td>
-                    <td>
-                      <a href={libraryAt(job.path)}>{job.path || "Biblioteca"}</a>
-                      <div class="muted">
-                        {job.done}/{job.total} música(s) · {job.translated} traduzida(s) · {job.skipped} sem letra ou já
-                        traduzida(s)
-                        {job.failed ? ` · ${job.failed} com erro` : ""}
-                      </div>
-                      {job.current && <div class="muted">{job.current}</div>}
-                    </td>
-                    <td>{job.error ?? ""}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {!path && covers.list().length > 0 && (
-          <div class="card">
-            <h2>Correção de capas (Deezer)</h2>
-            <table>
-              <tbody>
-                {covers.list().map((job) => (
-                  <tr>
-                    <td>{TRANSCODE_LABELS[job.status].replace("Convertendo", "Buscando")}</td>
-                    <td>
-                      {job.done}/{job.total} álbum(ns) · {job.found} corrigido(s) · {job.notFound} não encontrado(s)
-                      {job.failed ? ` · ${job.failed} com erro` : ""}
-                      {job.current && <div class="muted">{job.current}</div>}
-                    </td>
-                    <td>{job.error ?? ""}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {upgrader.list().length > 0 && (
-          <div class="card">
-            <h2>Baixar de novo em 320</h2>
-            <table>
-              <tbody>
-                {upgrader.list().map((job) => (
-                  <tr>
-                    <td>{TRANSCODE_LABELS[job.status].replace("Convertendo", "Baixando")}</td>
-                    <td>
-                      <a href={libraryAt(job.path)}>{job.path || "Biblioteca"}</a>
-                      <div class="muted">
-                        {job.done}/{job.total} · {job.upgraded} trocada(s) · {job.notFound} não encontrada(s) no Deezer
-                        {job.failed ? ` · ${job.failed} com erro` : ""}
-                      </div>
-                      {job.current && <div class="muted">{job.current}</div>}
-                    </td>
-                    <td>{job.error ?? ""}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {lyrics.list().length > 0 && (
-          <div class="card">
-            <h2>Busca de letras (LRCLIB)</h2>
-            <table>
-              <tbody>
-                {lyrics.list().map((job) => (
-                  <tr>
-                    <td>{LYRICS_LABELS[job.status]}</td>
-                    <td>
-                      {job.path || "Biblioteca"}
-                      {job.current && <div class="muted">{job.current}</div>}
-                    </td>
-                    <td class="muted">
-                      {job.done}/{job.total} · {job.found} encontrada(s)
-                      {job.notFound ? ` · ${job.notFound} sem letra` : ""}
-                      {job.failed ? ` · ${job.failed} com erro` : ""}
-                    </td>
-                    <td>{job.error ?? ""}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {transcoder.list().length > 0 && (
-          <div class="card">
-            <h2>Conversões para Opus</h2>
-            <table>
-              <tbody>
-                {transcoder.list().map((job) => (
-                  <tr>
-                    <td>{TRANSCODE_LABELS[job.status]}</td>
-                    <td>
-                      {job.path || "Biblioteca"}
-                      {job.current && <div class="muted">{job.current}</div>}
-                    </td>
-                    <td class="muted">
-                      {job.done}/{job.total}
-                      {job.failed ? ` · ${job.failed} com erro` : ""}
-                    </td>
-                    <td>{job.error ?? ""}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <div data-live={`view=library&path=${encodeURIComponent(path)}`}>
+          <LibraryJobs path={path} />
+        </div>
         <div class="card">
           <table>
             <thead>
@@ -601,7 +693,7 @@ export function adminRoutes({
 
   admin.post("/library/organize", (c) => {
     organizer.start();
-    return back(c, libraryAt(""), "ok", "Organização das pastas adicionada à fila. Atualize a página para acompanhar.");
+    return back(c, libraryAt(""), "ok", "Organização das pastas adicionada à fila. O progresso aparece abaixo.");
   });
 
   admin.post("/library/translate", async (c) => {
@@ -612,12 +704,12 @@ export function adminRoutes({
     } catch (error) {
       return back(c, libraryAt(path), "err", error instanceof Error ? error.message : String(error));
     }
-    return back(c, libraryAt(path), "ok", "Tradução das letras adicionada à fila. Atualize a página para acompanhar.");
+    return back(c, libraryAt(path), "ok", "Tradução das letras adicionada à fila. O progresso aparece abaixo.");
   });
 
   admin.post("/library/covers", (c) => {
     covers.start();
-    return back(c, libraryAt(""), "ok", "Correção de capas adicionada à fila. Atualize a página para acompanhar.");
+    return back(c, libraryAt(""), "ok", "Correção de capas adicionada à fila. O progresso aparece abaixo.");
   });
 
   admin.post("/library/upgrade", async (c) => {
@@ -625,7 +717,7 @@ export function adminRoutes({
     const path = String(body.path ?? "");
     try {
       upgrader.start(path);
-      return back(c, libraryAt(path), "ok", "Adicionado à fila. Atualize a página para acompanhar.");
+      return back(c, libraryAt(path), "ok", "Adicionado à fila. O progresso aparece abaixo.");
     } catch (e) {
       return back(c, libraryAt(path), "err", errMsg(e));
     }
@@ -784,43 +876,8 @@ export function adminRoutes({
             </table>
           </div>
         )}
-        <div class="card">
-          <h2>Fila</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Status</th>
-                <th>Item</th>
-                <th>Bitrate</th>
-                <th>Data</th>
-                <th>Erro</th>
-              </tr>
-            </thead>
-            <tbody>
-              {downloader.list().map((job) => (
-                <tr>
-                  <td>
-                    {job.status}
-                    {job.status === "downloading" ? ` · ${job.progress}%` : ""}
-                  </td>
-                  <td>
-                    {job.currentTrack ?? job.title}
-                    <div class="muted">{KIND_LABELS[job.type]}</div>
-                  </td>
-                  <td>{job.bitrate}</td>
-                  <td>{new Date(job.createdAt).toLocaleString("pt-BR")}</td>
-                  <td>{job.error ?? ""}</td>
-                </tr>
-              ))}
-              {downloader.list().length === 0 && (
-                <tr>
-                  <td colspan={5} class="muted">
-                    Nenhum download.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+        <div data-live="view=downloads">
+          <DownloadQueue />
         </div>
       </Page>,
     );

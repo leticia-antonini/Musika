@@ -70,7 +70,6 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -87,10 +86,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import coil3.compose.AsyncImage
 import dev.musika.AppContainer
@@ -110,10 +108,12 @@ import dev.musika.ui.components.SectionTitle
 import dev.musika.ui.nav.DeezerArtistRoute
 import dev.musika.ui.nav.LocalNavigator
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** Qualidade pedida ao servidor; [wire] nulo usa o padrão configurado lá. */
 enum class Quality(val label: String, val wire: String?) {
@@ -136,14 +136,15 @@ class DeezerViewModel(private val app: AppContainer) : ViewModel() {
         private set
     var results by mutableStateOf<Load<List<DownloadSearchResult>>?>(null)
         private set
-    var jobs by mutableStateOf<Load<List<DownloadJob>>>(Load.Loading)
-        private set
+    /** A fila de downloads, ao vivo pelo WebSocket do servidor. */
+    val jobs: StateFlow<Load<List<DownloadJob>>> = app.jobs.state
+        .map { live -> live?.let { Load.Ready(it.downloads) } ?: Load.Loading }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Load.Loading)
 
     /** Resultados já mandados para a fila nesta sessão da tela. */
     val sender = DownloadSender(app, viewModelScope)
 
     private var searchJob: Job? = null
-    private val kick = Channel<Unit>(Channel.CONFLATED)
 
     fun onQuery(text: String) {
         query = text
@@ -173,10 +174,7 @@ class DeezerViewModel(private val app: AppContainer) : ViewModel() {
     }
 
     fun enqueue(item: DownloadSearchResult, onError: (String) -> Unit) {
-        sender.enqueue(item.type, item.id, item.title, onError) { job ->
-            jobs = Load.Ready(listOf(job) + (jobs as? Load.Ready)?.value.orEmpty().filter { it.id != job.id })
-            kick.trySend(Unit)
-        }
+        sender.enqueue(item.type, item.id, item.title, onError)
     }
 
     /** Jobs com erro sendo reenviados agora (pelo id do job antigo). */
@@ -189,32 +187,13 @@ class DeezerViewModel(private val app: AppContainer) : ViewModel() {
         viewModelScope.launch {
             attempt { app.api.enqueueDownload(DownloadRequest(job.type, job.deezerId, job.title, job.bitrate)) }
                 .onSuccess { new ->
-                    jobs = Load.Ready(listOf(new) + (jobs as? Load.Ready)?.value.orEmpty().filter { it.id != new.id })
-                    kick.trySend(Unit)
+                    app.jobs.put { it.copy(downloads = listOf(new) + it.downloads.filter { d -> d.id != new.id }) }
                 }
                 .onFailure { if (it.httpStatus == 503) sender.disabledMessage = it.userMessage() else onError(it.userMessage()) }
             retrying.remove(job.id)
         }
     }
 
-    fun retryJobs() {
-        jobs = Load.Loading
-        kick.trySend(Unit)
-    }
-
-    /**
-     * Atualiza a fila enquanto a tela está visível: a cada 2 s se algum job está na fila ou
-     * baixando; parado, só quando algo novo é pedido (ou ao voltar para a tela).
-     */
-    suspend fun pollJobs() {
-        while (true) {
-            attempt { app.api.downloads() }
-                .onSuccess { jobs = Load.Ready(it) }
-                .onFailure { if (jobs !is Load.Ready) jobs = Load.Error(it.userMessage()) }
-            val active = (jobs as? Load.Ready)?.value?.any { it.status.active } == true
-            if (active) withTimeoutOrNull(2_000) { kick.receive() } else kick.receive()
-        }
-    }
 }
 
 private val DownloadSearchResult.key get() = DownloadSender.key(type, id)
@@ -223,8 +202,7 @@ private val DownloadSearchResult.key get() = DownloadSender.key(type, id)
 fun DeezerScreen(vm: DeezerViewModel) {
     val context = LocalContext.current
     val nav = LocalNavigator.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(vm, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.pollJobs() } }
+    val jobsState by vm.jobs.collectAsStateWithLifecycle()
     val focus = LocalFocusManager.current
     val toast = { message: String -> Toast.makeText(context, message, Toast.LENGTH_LONG).show() }
     val enqueue = { item: DownloadSearchResult -> vm.enqueue(item, toast) }
@@ -251,15 +229,15 @@ fun DeezerScreen(vm: DeezerViewModel) {
         )
         KindFilter(vm.kind, vm::onKind, Modifier.padding(horizontal = 16.dp))
 
-        val jobs = (vm.jobs as? Load.Ready)?.value.orEmpty()
+        val jobs = (jobsState as? Load.Ready)?.value.orEmpty()
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             val results = vm.results
             if (results == null) {
                 // Sem busca: a fila de downloads.
                 item(key = "titulo-fila") { SectionTitle("Downloads", action = { QualityMenu() }) }
-                when (val state = vm.jobs) {
+                when (val state = jobsState) {
                     Load.Loading -> item { Box(Modifier.fillParentMaxHeight(0.5f)) { LoadingState() } }
-                    is Load.Error -> item { Box(Modifier.fillParentMaxHeight(0.5f)) { ErrorState(state.message, vm::retryJobs) } }
+                    is Load.Error -> Unit // a fila vem do WebSocket, que reconecta sozinho
                     is Load.Ready -> if (state.value.isEmpty()) {
                         item {
                             Box(Modifier.fillParentMaxHeight(0.6f)) {

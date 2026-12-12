@@ -35,6 +35,24 @@ form.inline { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
 img.cover { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; background: var(--border); }
 .login { max-width: 360px; margin: 12vh auto; }
 .login input { width: 100%; margin-bottom: 10px; }
+progress { display: block; width: 100%; height: 6px; margin-top: 6px; accent-color: var(--accent); }
+`;
+
+/**
+ * Mantém atualizados os blocos marcados com data-live (tarefas da biblioteca, fila de downloads): o
+ * servidor manda o HTML novo pelo WebSocket /admin/events sempre que algo muda. Reconecta sozinho.
+ */
+const LIVE_SCRIPT = `
+for (const el of document.querySelectorAll("[data-live]")) {
+  let wait = 1000;
+  const connect = () => {
+    const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/admin/events?" + el.dataset.live);
+    ws.onopen = () => { wait = 1000; };
+    ws.onmessage = (e) => { const m = JSON.parse(e.data); if (typeof m.html === "string") el.innerHTML = m.html; };
+    ws.onclose = () => { setTimeout(connect, wait); wait = Math.min(wait * 2, 30000); };
+  };
+  connect();
+}
 `;
 
 export function Page(props: { title: string; user?: User; flash?: { ok?: string; err?: string }; children?: Child }) {
@@ -75,6 +93,7 @@ export function Page(props: { title: string; user?: User; flash?: { ok?: string;
             Musika {pkg.version}
           </p>
         </main>
+        {props.user && <script dangerouslySetInnerHTML={{ __html: LIVE_SCRIPT }} />}
       </body>
     </html>
   );

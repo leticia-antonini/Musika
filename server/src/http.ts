@@ -6,6 +6,7 @@ import type { User } from "./auth/users.ts";
 import type { Config } from "./config.ts";
 import type { DB } from "./db/index.ts";
 import type { Downloader } from "./downloader.ts";
+import type { JobEvents } from "./events.ts";
 import type { CoverFetcher } from "./library/covers.ts";
 import type { Library } from "./library/library.ts";
 import type { LyricsFetcher } from "./library/lrclib.ts";
@@ -13,6 +14,7 @@ import type { Organizer } from "./library/organize.ts";
 import type { Transcoder } from "./library/transcode.ts";
 import type { LyricsTranslator } from "./library/translate.ts";
 import type { Upgrader } from "./library/upgrade.ts";
+import type { MusikaServer } from "./ws.ts";
 
 export interface Deps {
   config: Config;
@@ -26,11 +28,13 @@ export interface Deps {
   covers: CoverFetcher;
   upgrader: Upgrader;
   loginLimiter: LoginLimiter;
+  /** Avisos de progresso das tarefas para os WebSockets (`/api/v1/events` e `/admin/events`). */
+  events: JobEvents;
 }
 
 export type AppEnv = {
   /** Preenchido em index.ts com o IP da conexão (Bun `server.requestIP`). */
-  Bindings: { ip?: string };
+  Bindings: { ip?: string; server?: MusikaServer };
   Variables: { user: User; token: string };
 };
 

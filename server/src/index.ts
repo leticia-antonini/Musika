@@ -6,6 +6,8 @@ import { createUser, userCount } from "./auth/users.ts";
 import { loadConfig } from "./config.ts";
 import { openDatabase } from "./db/index.ts";
 import { Downloader, deezerTrackByIsrc, defaultDeezerApi } from "./downloader.ts";
+import { JobEvents } from "./events.ts";
+import type { Deps } from "./http.ts";
 import { CoverFetcher, httpCoverDownload } from "./library/covers.ts";
 import { Library } from "./library/library.ts";
 import { LyricsFetcher, lrclibHttp } from "./library/lrclib.ts";
@@ -13,6 +15,7 @@ import { Organizer } from "./library/organize.ts";
 import { Transcoder } from "./library/transcode.ts";
 import { LyricsTranslator, ollamaTranslate } from "./library/translate.ts";
 import { Upgrader } from "./library/upgrade.ts";
+import { type WsData, websocketHandlers } from "./ws.ts";
 
 const config = loadConfig();
 const db = openDatabase(join(config.dataDir, "musika.db"));
@@ -50,7 +53,7 @@ if (userCount(db) === 0) {
   console.log(`Conta de administrador "${config.adminUsername}" criada.`);
 }
 
-const app = createApp({
+const deps: Omit<Deps, "events"> = {
   config,
   db,
   library,
@@ -69,11 +72,13 @@ const app = createApp({
     download: httpCoverDownload,
   }),
   loginLimiter: new LoginLimiter(),
-});
+};
+const app = createApp({ ...deps, events: JobEvents.fromDeps(deps) });
 
-const server = Bun.serve({
+const server = Bun.serve<WsData>({
   port: config.port,
-  fetch: (req, srv) => app.fetch(req, { ip: srv.requestIP(req)?.address }),
+  fetch: (req, srv) => app.fetch(req, { ip: srv.requestIP(req)?.address, server: srv }),
+  websocket: websocketHandlers,
   maxRequestBodySize: config.maxUploadBytes,
   // Streams longos de áudio não devem ser cortados pelo timeout ocioso padrão.
   idleTimeout: 0,

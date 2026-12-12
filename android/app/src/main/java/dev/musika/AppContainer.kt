@@ -3,6 +3,7 @@ package dev.musika
 import android.content.Context
 import dev.musika.data.api.ApiClient
 import dev.musika.data.api.attempt
+import dev.musika.data.jobs.JobsRepository
 import dev.musika.data.repo.FavoritesRepository
 import dev.musika.data.repo.PlaylistsRepository
 import dev.musika.data.session.SessionStore
@@ -46,6 +47,9 @@ class AppContainer(context: Context) {
     val libraryVersion = MutableStateFlow(0)
 
     fun libraryChanged() = libraryVersion.update { it + 1 }
+
+    /** Progresso das tarefas do servidor, ao vivo (só admin). */
+    val jobs = JobsRepository(client, session, scope) { libraryChanged() }
 
     /** Pedido para abrir "Tocando agora" (ex.: toque na notificação). */
     val openPlayer = MutableStateFlow(false)

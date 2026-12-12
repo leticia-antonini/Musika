@@ -199,7 +199,7 @@ fun SettingsScreen(app: AppContainer) {
             item {
                 ListItem(
                     headlineContent = { Text("Ferramentas da biblioteca") },
-                    supportingContent = { Text("Varrer, letras, organizar pastas, capas, baixar de novo em 320") },
+                    supportingContent = { Text("Varrer, letras, tradução, organizar pastas, capas, baixar de novo em 320") },
                     leadingContent = { Icon(Icons.Rounded.Build, null) },
                     modifier = Modifier.clickable { nav.open(LibraryToolsRoute) },
                 )

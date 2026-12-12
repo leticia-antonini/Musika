@@ -291,7 +291,9 @@ data class TranscodeJob(
     val failed: Int,
     val current: String? = null,
     val error: String? = null,
-)
+) {
+    val active: Boolean get() = status == TranscodeStatus.Queued || status == TranscodeStatus.Running
+}
 
 // Busca de letras no LRCLIB: server/src/library/lrclib.ts. Os estados são os mesmos da conversão.
 

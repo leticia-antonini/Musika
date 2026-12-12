@@ -26,6 +26,7 @@ import { toAbsolute } from "../library/paths.ts";
 import { TranscoderUnavailableError } from "../library/transcode.ts";
 import { TranslationError, TranslationUnavailableError } from "../library/translate.ts";
 import * as userdata from "../userdata.ts";
+import { upgradeWebSocket } from "../ws.ts";
 import { adminApiRoutes } from "./admin.ts";
 import { fileResponse } from "./stream.ts";
 
@@ -92,6 +93,13 @@ export function apiRoutes(deps: Deps) {
   api.get("/me", (c) => c.json(c.get("user")));
 
   api.route("/admin", adminApiRoutes(deps));
+
+  // Progresso de todas as tarefas (downloads, Opus, letras, organizar, capas, 320, tradução), ao vivo.
+  // A 1ª mensagem traz todas as listas; as seguintes, só as que mudaram, cada uma inteira.
+  api.get("/events", (c) => {
+    if (c.get("user").role !== "admin") forbidden("Só administradores acompanham as tarefas.");
+    return upgradeWebSocket(c, (send) => deps.events.subscribe((changed) => send(JSON.stringify(changed))));
+  });
 
   // Downloads são executados dentro do processo Musika pela biblioteca deemix. Como gravam na
   // biblioteca compartilhada, só contas admin podem usar (e ver a fila).

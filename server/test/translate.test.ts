@@ -108,7 +108,7 @@ describe("traduzir todas as letras", () => {
     // A biblioteca toda: "Banda/01" já está guardada, só "Outra/01" vai para o modelo.
     await env.api(token, "/admin/jobs/translate", { method: "POST", body: "{}" });
     await env.translator.idle();
-    expect(env.translator.listJobs()[0]).toMatchObject({ path: "", total: 3, translated: 1, skipped: 2 });
+    expect(env.translator.listJobs().find((j) => j.path === "")).toMatchObject({ total: 3, translated: 1, skipped: 2 });
     expect(fake.calls).toEqual([["Hello"], ["Bye"]]);
   });
 

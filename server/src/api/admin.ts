@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { createUser, deleteUser, getUser, listUsers, setPassword, setRole } from "../auth/users.ts";
+import { adminTasks } from "../events.ts";
 import { type AppEnv, type Deps, forbidden, idParam, notFound, parseJson } from "../http.ts";
 import { getTrack } from "../library/catalog.ts";
 import { createFolder, deletePath, movePath, saveUploads } from "../library/files.ts";
@@ -9,7 +10,6 @@ import { parentOf } from "../library/paths.ts";
 
 /** Tarefas de manutenção da biblioteca que o app acompanha por polling. */
 export const ADMIN_JOB_KINDS = ["organize", "covers", "upgrade", "translate"] as const;
-type AdminJobKind = (typeof ADMIN_JOB_KINDS)[number];
 
 const nullableInt = z.number().int().min(0).max(9999).nullable().optional();
 
@@ -96,15 +96,13 @@ export function adminApiRoutes({ db, library, config, organizer, covers, upgrade
   });
 
   // Tarefas: organizar pastas, corrigir capas, baixar de novo em 320 e traduzir letras.
-  const jobsOf = (kind: AdminJobKind) =>
-    (kind === "translate"
-      ? translator.listJobs()
-      : (kind === "organize" ? organizer : kind === "covers" ? covers : upgrader).list()
-    ).map((job) => ({ kind, ...job }));
-  admin.get("/jobs", (c) => c.json(ADMIN_JOB_KINDS.flatMap(jobsOf).sort((a, b) => b.createdAt - a.createdAt)));
+  admin.get("/jobs", (c) => c.json(adminTasks({ organizer, covers, upgrader, translator })));
   admin.get("/jobs/:kind/:id", (c) => {
     const kind = ADMIN_JOB_KINDS.find((k) => k === c.req.param("kind")) ?? notFound();
-    return c.json(jobsOf(kind).find((j) => j.id === c.req.param("id")) ?? notFound());
+    const job = adminTasks({ organizer, covers, upgrader, translator }).find(
+      (j) => j.kind === kind && j.id === c.req.param("id"),
+    );
+    return c.json(job ?? notFound());
   });
   admin.post("/jobs/organize", (c) => c.json({ kind: "organize", ...organizer.start() }, 202));
   admin.post("/jobs/covers", (c) => c.json({ kind: "covers", ...covers.start() }, 202));

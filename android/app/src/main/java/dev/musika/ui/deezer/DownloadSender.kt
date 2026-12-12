@@ -45,6 +45,7 @@ class DownloadSender(private val app: AppContainer, private val scope: Coroutine
             attempt { app.api.enqueueDownload(DownloadRequest(type, id, title, DownloadQuality.value.wire)) }
                 .onSuccess { job ->
                     sent[key] = SendState.Sent
+                    app.jobs.put { it.copy(downloads = listOf(job) + it.downloads.filter { d -> d.id != job.id }) }
                     onQueued(job)
                 }
                 .onFailure {
