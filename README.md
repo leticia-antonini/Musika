@@ -121,7 +121,9 @@ No computador com a placa de vídeo:
 2. Faça o Ollama escutar no IP do Tailscale (ou da rede local), não em `0.0.0.0` exposto à internet: `OLLAMA_HOST=100.x.y.z:11434`. O Ollama não tem senha.
 3. No servidor do Musika, defina `MUSIKA_OLLAMA_URL=http://100.x.y.z:11434` (e `MUSIKA_OLLAMA_MODEL`, se usar outro modelo).
 
-Para deixar tudo traduzido enquanto aquele computador está ligado, use **Traduzir letras** no painel (**Arquivos**, vale para a pasta aberta) ou **Ferramentas › Traduzir todas as letras** no app. Só vão para o modelo as letras que ainda não têm tradução; se o computador desligar no meio, a tarefa para e pode ser começada de novo depois.
+Mais de um computador com placa de vídeo ajuda: liste todos separados por vírgula, como `MUSIKA_OLLAMA_URL=http://100.x.y.z:11434,http://100.a.b.c:11434`, cada um com o mesmo modelo instalado. O "Traduzir todas" manda uma letra para cada computador ao mesmo tempo, os pedidos do app vão para o que estiver livre e, se um estiver desligado, os outros continuam.
+
+Para deixar tudo traduzido enquanto aquele computador está ligado, use **Traduzir letras** no painel (**Arquivos**, vale para a pasta aberta) ou **Ferramentas › Traduzir todas as letras** no app. Só vão para o modelo as letras que ainda não têm tradução; se todos os computadores desligarem no meio, a tarefa para e pode ser começada de novo depois, continuando de onde parou.
 
 Com placa de vídeo, cada letra leva poucos segundos (a primeira, um pouco mais, enquanto o modelo carrega). Se o computador estiver desligado, o app avisa e só as letras já traduzidas aparecem.
 

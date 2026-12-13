@@ -141,6 +141,51 @@ describe("traduzir todas as letras", () => {
     expect(fake.calls).toEqual([["Linha 01"], ["Linha 02"]]);
   });
 
+  test("com dois computadores traduz duas ao mesmo tempo e segue quando um desliga", async () => {
+    let active = 0;
+    let peak = 0;
+    const used: string[] = [];
+    const worker =
+      (name: string): TranslateApi =>
+      async (lines) => {
+        active++;
+        peak = Math.max(peak, active);
+        await Bun.sleep(20);
+        active--;
+        used.push(name);
+        return { sourceLanguage: "EN", texts: lines.map((t) => `PT:${t}`) };
+      };
+    env = await setup({ translateApi: [worker("a"), worker("b")] });
+    for (const n of ["01", "02", "03", "04"]) {
+      await env.writeFile(`Banda/${n}.wav`, await makeTaggedWav({ title: n, artist: "Banda", album: "Disco" }));
+      await env.writeFile(`Banda/${n}.lrc`, new TextEncoder().encode(`[00:01.00]Linha ${n}`));
+    }
+    await env.library.scan();
+    const job = env.translator.start();
+    await env.translator.idle();
+    expect(env.translator.getJob(job.id)).toMatchObject({ status: "completed", translated: 4 });
+    expect(peak).toBe(2);
+    expect(new Set(used)).toEqual(new Set(["a", "b"]));
+
+    // Um desligado: o outro faz tudo, sem a tarefa falhar.
+    const fake = fakeTranslator();
+    const off = ollamaTranslate("http://127.0.0.1:9", "qwen3:8b");
+    const env2 = await setup({ translateApi: [off, fake.api] });
+    try {
+      for (const n of ["01", "02", "03"]) {
+        await env2.writeFile(`Banda/${n}.wav`, await makeTaggedWav({ title: n, artist: "Banda", album: "Disco" }));
+        await env2.writeFile(`Banda/${n}.lrc`, new TextEncoder().encode(`[00:01.00]Outra ${n}`));
+      }
+      await env2.library.scan();
+      const second = env2.translator.start();
+      await env2.translator.idle();
+      expect(env2.translator.getJob(second.id)).toMatchObject({ status: "completed", translated: 3, failed: 0 });
+      expect(fake.calls).toHaveLength(3);
+    } finally {
+      env2.cleanup();
+    }
+  });
+
   test("sem Ollama a API admin responde 503", async () => {
     env = await setup();
     await env.addUser("adm", "admin");
@@ -155,6 +200,7 @@ describe("ollamaTranslate", () => {
     const server = Bun.serve({
       port: 0,
       async fetch(req) {
+        if (new URL(req.url).pathname === "/api/version") return Response.json({ version: "0.0.0" });
         const body = (await req.json()) as (typeof requests)[number];
         requests.push(body);
         // Na primeira vez "esquece" uma linha; na segunda acerta.

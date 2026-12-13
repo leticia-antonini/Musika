@@ -73,7 +73,7 @@ export async function setup(
     /** Deezer falso para "Baixar de novo em 320". */
     upgradeSources?: Partial<UpgradeSources>;
     /** Tradutor falso; sem ele, a tradução de letras fica desligada. */
-    translateApi?: TranslateApi;
+    translateApi?: TranslateApi | TranslateApi[];
   } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), "musika-test-"));

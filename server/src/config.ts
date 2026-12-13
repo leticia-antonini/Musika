@@ -19,7 +19,8 @@ export interface Config {
   /** Servidor do LRCLIB para buscar letras; vazio desliga a busca. */
   lrclibUrl: string;
   /** Ollama que traduz as letras (ex.: http://pc:11434); sem ele, a tradução fica desligada. */
-  ollamaUrl: string | undefined;
+  /** Um ou mais computadores com Ollama (separados por vírgula): cada um traduz uma letra por vez. */
+  ollamaUrls: string[];
   ollamaModel: string;
   trustProxy: boolean;
 }
@@ -47,7 +48,10 @@ export function loadConfig(env: Record<string, string | undefined> = Bun.env): C
     ffmpegPath: env.MUSIKA_FFMPEG_PATH?.trim() || "ffmpeg",
     opusBitrate: Math.min(Math.max(int(env.MUSIKA_OPUS_BITRATE, 128), 32), 256),
     lrclibUrl: (env.MUSIKA_LRCLIB_URL ?? "https://lrclib.net").trim(),
-    ollamaUrl: env.MUSIKA_OLLAMA_URL?.trim() || undefined,
+    ollamaUrls: (env.MUSIKA_OLLAMA_URL ?? "")
+      .split(",")
+      .map((u) => u.trim())
+      .filter(Boolean),
     ollamaModel: env.MUSIKA_OLLAMA_MODEL?.trim() || "qwen3:8b",
     trustProxy: ["1", "true", "yes"].includes((env.MUSIKA_TRUST_PROXY ?? "").toLowerCase()),
   };

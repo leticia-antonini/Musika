@@ -28,7 +28,7 @@ const translator = new LyricsTranslator(
   db,
   library,
   config.dataDir,
-  config.ollamaUrl ? ollamaTranslate(config.ollamaUrl, config.ollamaModel) : null,
+  config.ollamaUrls.length ? config.ollamaUrls.map((url) => ollamaTranslate(url, config.ollamaModel)) : null,
 );
 const downloader = new Downloader(
   library,

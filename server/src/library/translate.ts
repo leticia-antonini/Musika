@@ -39,6 +39,13 @@ interface CachedTranslation {
   texts: string[];
 }
 
+interface Worker {
+  api: TranslateApi;
+  busy: boolean;
+  /** Não respondeu: fica de lado até esse horário (ms), enquanto houver outro computador. */
+  offlineUntil: number;
+}
+
 export class TranslationUnavailableError extends Error {
   constructor() {
     super("Tradução de letras desligada: configure MUSIKA_OLLAMA_URL no servidor.");
@@ -86,6 +93,20 @@ Traduza o sentido, não palavra por palavra: adapte gírias e expressões para o
  */
 export function ollamaTranslate(baseUrl: string, model: string): TranslateApi {
   const base = baseUrl.replace(/\/+$/, "");
+  /**
+   * Um computador desligado no Tailscale não recusa a conexão, só não responde: sem esta checagem
+   * rápida, cada pedido ficaria preso até o tempo limite da tradução.
+   */
+  const reachable = async () => {
+    try {
+      await fetch(`${base}/api/version`, { signal: AbortSignal.timeout(5_000) });
+    } catch {
+      throw new TranslationOfflineError(
+        "O computador de tradução não respondeu. Ele está ligado e com o Ollama aberto?",
+      );
+    }
+  };
+
   const ask = async (lines: string[]): Promise<TranslateResult> => {
     // As linhas vão numeradas e a resposta é forçada a ter uma tradução para cada número: com uma
     // lista simples, o modelo às vezes juntava ou pulava linhas e a letra inteira era descartada.
@@ -148,6 +169,7 @@ export function ollamaTranslate(baseUrl: string, model: string): TranslateApi {
 
   return async (lines) => {
     // Modelos às vezes pulam ou juntam linhas: tenta de novo antes de desistir.
+    await reachable();
     for (let attempt = 0; attempt < 2; attempt++) {
       const result = await ask(lines);
       if (result.texts.length === lines.length) return result;
@@ -165,8 +187,10 @@ export function ollamaTranslate(baseUrl: string, model: string): TranslateApi {
 export class LyricsTranslator {
   private readonly dir: string;
   private readonly running = new Map<string, Promise<LyricsTranslation>>();
-  /** Uma tradução por vez: o computador de tradução tem uma placa de vídeo só. */
-  private tail: Promise<unknown> = Promise.resolve();
+  /** Um por computador de tradução: cada um traduz uma letra por vez (uma placa de vídeo cada). */
+  private readonly workers: Worker[];
+  /** Pedidos esperando um computador livre. */
+  private waiting: (() => void)[] = [];
   private readonly jobs = new Map<string, TranslationJob>();
   private jobsTail: Promise<void> = Promise.resolve();
   private sequence = 0;
@@ -177,9 +201,14 @@ export class LyricsTranslator {
     private readonly db: DB,
     private readonly library: Library,
     dataDir: string,
-    private readonly api: TranslateApi | null,
+    api: TranslateApi | TranslateApi[] | null,
   ) {
     this.dir = join(dataDir, "translations");
+    this.workers = (api === null ? [] : Array.isArray(api) ? api : [api]).map((a) => ({
+      api: a,
+      busy: false,
+      offlineUntil: 0,
+    }));
   }
 
   /**
@@ -211,7 +240,7 @@ export class LyricsTranslator {
   }
 
   get available() {
-    return this.api !== null;
+    return this.workers.length > 0;
   }
 
   async translate(lyrics: Lyrics): Promise<LyricsTranslation> {
@@ -220,7 +249,7 @@ export class LyricsTranslator {
 
   /** Traduz todas as letras de uma pasta ("" = biblioteca toda) que ainda não foram traduzidas. */
   start(path = ""): TranslationJob {
-    if (!this.api) throw new TranslationUnavailableError();
+    if (!this.available) throw new TranslationUnavailableError();
     const rel = normalizeRel(path);
     const pending = this.listJobs().find((j) => j.path === rel && (j.status === "queued" || j.status === "running"));
     if (pending) return pending;
@@ -265,22 +294,33 @@ export class LyricsTranslator {
         )
         .all({ all: job.path ? 0 : 1, prefix: `${job.path.replace(/[\\%_]/g, "\\$&")}/%` });
       job.total = tracks.length;
-      for (const track of tracks) {
-        job.current = track.title || track.path;
-        try {
-          const lyrics = await readLyrics(toAbsolute(this.library.root, track.path));
-          if (!lyrics) job.skipped++;
-          else if ((await this.translateWithSource(lyrics)).fromCache) job.skipped++;
-          else job.translated++;
-        } catch (error) {
-          // Computador desligado: não adianta tentar as outras músicas.
-          if (error instanceof TranslationOfflineError) throw error;
-          job.failed++;
-          if (errors.length < 5)
-            errors.push(`${job.current}: ${error instanceof Error ? error.message : String(error)}`);
+      // Uma música por computador de tradução ao mesmo tempo.
+      let next = 0;
+      let offline: TranslationOfflineError | undefined;
+      const lane = async () => {
+        while (!offline && next < tracks.length) {
+          const track = tracks[next++] as (typeof tracks)[number];
+          const name = track.title || track.path;
+          job.current = name;
+          try {
+            const lyrics = await readLyrics(toAbsolute(this.library.root, track.path));
+            if (!lyrics) job.skipped++;
+            else if ((await this.translateWithSource(lyrics)).fromCache) job.skipped++;
+            else job.translated++;
+          } catch (error) {
+            // Todos os computadores desligados: não adianta tentar as outras músicas.
+            if (error instanceof TranslationOfflineError) {
+              offline = error;
+              return;
+            }
+            job.failed++;
+            if (errors.length < 5) errors.push(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+          }
+          job.done++;
         }
-        job.done++;
-      }
+      };
+      await Promise.all(Array.from({ length: Math.min(this.workers.length, tracks.length) }, lane));
+      if (offline) throw offline;
       job.status = job.failed === 0 ? "completed" : job.done > job.failed ? "completed_with_errors" : "failed";
       if (errors.length) job.error = errors.join(" · ");
     } catch (error) {
@@ -304,20 +344,57 @@ export class LyricsTranslator {
         fromCache: true,
       };
     }
-    if (!this.api) throw new TranslationUnavailableError();
+    if (!this.available) throw new TranslationUnavailableError();
     // Dois pedidos da mesma letra ao mesmo tempo usam uma tradução só.
     let pending = this.running.get(key);
     if (!pending) {
-      const run = this.tail.then(() => this.fetch(lyrics, key));
-      this.tail = run.catch(() => {});
-      pending = run.finally(() => this.running.delete(key));
+      pending = this.withWorker((api) => this.fetch(api, lyrics, key)).finally(() => this.running.delete(key));
       this.running.set(key, pending);
     }
     return { translation: await pending, fromCache: false };
   }
 
-  private async fetch(lyrics: Lyrics, key: string): Promise<LyricsTranslation> {
-    const api = this.api as TranslateApi;
+  /**
+   * Roda `fn` no primeiro computador livre. Um computador que não responde fica de lado por um
+   * minuto e o pedido vai para outro; só falha quando nenhum respondeu.
+   */
+  private async withWorker<T>(fn: (api: TranslateApi) => Promise<T>): Promise<T> {
+    const tried = new Set<Worker>();
+    let lastError: TranslationOfflineError | undefined;
+    for (;;) {
+      const now = Date.now();
+      const untried = this.workers.filter((w) => !tried.has(w));
+      if (untried.length === 0)
+        throw lastError ?? new TranslationOfflineError("Nenhum computador de tradução respondeu.");
+      // Prefere um que está respondendo; se todos falharam há pouco, espera um deles ficar livre
+      // ou tenta de novo um que falhou (pode ter sido ligado).
+      const worker =
+        untried.find((w) => !w.busy && w.offlineUntil <= now) ??
+        (untried.some((w) => w.offlineUntil <= now) ? undefined : untried.find((w) => !w.busy));
+      if (!worker) {
+        await new Promise<void>((resolve) => this.waiting.push(resolve));
+        continue;
+      }
+      worker.busy = true;
+      try {
+        const result = await fn(worker.api);
+        worker.offlineUntil = 0;
+        return result;
+      } catch (error) {
+        if (!(error instanceof TranslationOfflineError)) throw error;
+        worker.offlineUntil = Date.now() + 60_000;
+        tried.add(worker);
+        lastError = error;
+      } finally {
+        worker.busy = false;
+        const waiting = this.waiting;
+        this.waiting = [];
+        for (const wake of waiting) wake();
+      }
+    }
+  }
+
+  private async fetch(api: TranslateApi, lyrics: Lyrics, key: string): Promise<LyricsTranslation> {
     // Refrões se repetem: cada texto distinto é traduzido uma vez só.
     const unique = [...new Set(lyrics.lines.map((l) => l.text.trim()).filter(Boolean))];
     const result = unique.length > 0 ? await api(unique) : { sourceLanguage: "", texts: [] };
