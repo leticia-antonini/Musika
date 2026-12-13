@@ -40,7 +40,10 @@ Precisa do JDK 17 e do Android SDK (`local.properties` com `sdk.dir`, fora do gi
 
 ### CI
 
-Não há CI em PRs nem na `main`. O workflow principal (`.github/workflows/release.yml`) roda ao publicar uma release no GitHub: testa o servidor, confere que o `versionName` de `android/app/build.gradle.kts` bate com a tag, testa e compila o APK de release com Gradle (assinado com a keystore dos secrets `ANDROID_*`, passados ao Gradle como `MUSIKA_KEYSTORE_*`; veja "Assinatura do APK" no README), anexa à release e publica a imagem no GHCR com as tags da versão e `latest`. `android-apk.yml` só roda à mão: APK de teste como artefato e cache do Gradle na `main` para as releases. Release: suba `versionName` e `versionCode` em `android/app/build.gradle.kts` (e `server/package.json`). Rode os testes localmente antes de subir.
+Não há CI em PRs. Servidor e app têm workflows separados, que rodam ao mesmo tempo numa release:
+
+- `.github/workflows/server.yml` testa o servidor e publica a imagem no GHCR a cada push na `main` que mexe em `server/` (tags `main` e `sha-<commit>`) e a cada release (tags da versão e `latest`).
+- `.github/workflows/release.yml` roda ao publicar uma release no GitHub: confere que o `versionName` de `android/app/build.gradle.kts` bate com a tag, testa e compila o APK de release com Gradle (assinado com a keystore dos secrets `ANDROID_*`, passados ao Gradle como `MUSIKA_KEYSTORE_*`; veja "Assinatura do APK" no README) e anexa à release. `android-apk.yml` só roda à mão: APK de teste como artefato e cache do Gradle na `main` para as releases. Release: suba `versionName` e `versionCode` em `android/app/build.gradle.kts` (e `server/package.json`). Rode os testes localmente antes de subir.
 
 ## Arquitetura do servidor
 

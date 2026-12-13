@@ -8,7 +8,10 @@ Servidor de músicas self-hosted com painel admin e app Android.
 
 ## Deploy do servidor
 
-A imagem do servidor é publicada a cada release em `ghcr.io/leticia-antonini/musika-server` (amd64 e arm64, então roda também em Raspberry Pi). Tags: `latest`, a versão completa (ex.: `0.2.0`) e `major.minor` (ex.: `0.2`).
+A imagem do servidor fica em `ghcr.io/leticia-antonini/musika-server` (amd64 e arm64, então roda também em Raspberry Pi). Tags:
+
+- a cada release: `latest`, a versão completa (ex.: `0.2.0`) e `major.minor` (ex.: `0.2`);
+- a cada push na `main` que mexe no servidor: `main` (sempre o último) e `sha-<commit>`. Use `MUSIKA_VERSION=main` no `.env` para acompanhar a `main` sem esperar uma release.
 
 1. Instale o Docker com o plugin Compose no servidor.
 2. Baixe o arquivo de compose numa pasta vazia:
@@ -64,14 +67,12 @@ bun run start
 
 ## Releases
 
-Todo o CI roda só quando uma release é publicada. Para lançar uma versão, crie uma release no GitHub com uma tag semver (ex.: `v0.2.0`) em **Releases → Draft a new release**. O workflow `release.yml` então:
+Para lançar uma versão, crie uma release no GitHub com uma tag semver (ex.: `v0.2.0`) em **Releases → Draft a new release**. Dois workflows rodam ao mesmo tempo:
 
-- roda lint, typecheck e testes do servidor;
-- confere se o `versionName` em `android/app/build.gradle.kts` bate com a tag (ex.: `0.9.0` para `v0.9.0`);
-- roda testes e lint do app e compila o APK de release com Gradle, assinado com a chave fixa do projeto, e anexa `musika-v0.2.0.apk` à release;
-- publica a imagem `ghcr.io/leticia-antonini/musika-server` com as tags `0.2.0`, `0.2` e `latest`.
+- `server.yml` roda lint, typecheck e testes do servidor e publica a imagem `ghcr.io/leticia-antonini/musika-server` com as tags `0.2.0`, `0.2` e `latest`;
+- `release.yml` confere se o `versionName` em `android/app/build.gradle.kts` bate com a tag (ex.: `0.9.0` para `v0.9.0`), roda testes e lint do app e compila o APK de release com Gradle, assinado com a chave fixa do projeto, e anexa `musika-v0.2.0.apk` à release.
 
-Nenhuma action roda em PRs nem na `main`. Os testes do servidor rodam dentro do workflow de release, antes de publicar a imagem.
+Fora das releases, `server.yml` também roda a cada push na `main` que mexe em `server/`: testa e publica a imagem com as tags `main` e `sha-<commit>`, sem precisar de release para atualizar o servidor. Nenhuma action roda em PRs.
 
 Para testar o app antes de uma release, rode à mão **Actions → APK de teste → Run workflow**: ele compila o APK da branch escolhida, assinado com a chave das releases, e deixa como artefato do workflow por 14 dias. Rodado na `main`, também salva o cache do Gradle que as releases usam (o GitHub não deixa uma tag usar o cache de outra, só o da `main`). Rode de novo depois de atualizar dependências.
 

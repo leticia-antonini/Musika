@@ -1,28 +1,14 @@
-name: Release
+name: App
 
-# Único workflow do projeto: roda só quando uma release é publicada no GitHub (ex.: tag v0.2.0).
-# - Testa o servidor (lint, typecheck, testes) antes de publicar a imagem.
-# - Compila o APK do app (android/, Kotlin + Jetpack Compose), assinado com a chave fixa dos secrets
-#   ANDROID_*, e anexa à release.
-# - Publica a imagem do servidor em ghcr.io/<dono>/musika-server com as tags da versão e "latest".
+# Roda quando uma release é publicada no GitHub (ex.: tag v0.2.0), ao mesmo tempo que o workflow
+# "Servidor" (server.yml), que publica a imagem com as tags da versão.
+# Compila o APK do app (android/, Kotlin + Jetpack Compose), assinado com a chave fixa dos secrets
+# ANDROID_*, e anexa à release.
 on:
   release:
     types: [published]
 
 jobs:
-  server-test:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: server
-    steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-      - run: bun install --frozen-lockfile
-      - run: bun run lint
-      - run: bun run typecheck
-      - run: bun test
-
   apk:
     runs-on: ubuntu-latest
     permissions:
@@ -79,39 +65,3 @@ jobs:
         run: |
           cp app/build/outputs/apk/release/app-release.apk "musika-${TAG}.apk"
           gh release upload "$TAG" "musika-${TAG}.apk" --clobber
-
-  server-image:
-    needs: server-test
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-      - id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/${{ github.repository_owner }}/musika-server
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
-          labels: |
-            org.opencontainers.image.title=Musika Server
-            org.opencontainers.image.description=Servidor de músicas self-hosted com painel admin
-      - uses: docker/build-push-action@v6
-        with:
-          context: server
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
