@@ -158,7 +158,7 @@ describe("ollamaTranslate", () => {
         const body = (await req.json()) as (typeof requests)[number];
         requests.push(body);
         // Na primeira vez "esquece" uma linha; na segunda acerta.
-        const translations = requests.length === 1 ? ["Olá"] : ["Olá", "Mundo"];
+        const translations = requests.length === 1 ? { "1": "Olá" } : { "1": "Olá", "2": "Mundo" };
         return Response.json({ message: { content: JSON.stringify({ sourceLanguage: "en", translations }) } });
       },
     });
@@ -167,8 +167,11 @@ describe("ollamaTranslate", () => {
       expect(await api(["Hello", "World"])).toEqual({ sourceLanguage: "EN", texts: ["Olá", "Mundo"] });
       expect(requests).toHaveLength(2);
       expect(requests[0]?.model).toBe("qwen3:8b");
-      expect(requests[0]?.format).toMatchObject({ type: "object" });
-      expect(JSON.parse(requests[0]?.messages[1]?.content ?? "")).toEqual({ lines: ["Hello", "World"] });
+      // Uma tradução obrigatória por número de linha.
+      expect(requests[0]?.format).toMatchObject({
+        properties: { translations: { required: ["1", "2"], additionalProperties: false } },
+      });
+      expect(JSON.parse(requests[0]?.messages[1]?.content ?? "")).toEqual({ lines: { "1": "Hello", "2": "World" } });
     } finally {
       server.stop(true);
     }

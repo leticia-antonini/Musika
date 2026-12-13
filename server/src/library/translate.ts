@@ -74,10 +74,10 @@ export interface TranslationJob {
 }
 
 const PROMPT = `Você traduz letras de música para português brasileiro.
-Recebe um JSON com "lines": as linhas distintas de uma letra, em ordem. Responda com:
+Recebe um JSON com "lines": as linhas distintas de uma letra, numeradas em ordem. Responda com:
 - "sourceLanguage": o código ISO 639-1 do idioma da letra (ex.: "en", "es", "pt");
-- "translations": exatamente uma tradução para cada linha, na mesma ordem e com a mesma quantidade.
-Traduza o sentido, não palavra por palavra: adapte gírias e expressões para o português do Brasil e use a letra inteira como contexto. Mantenha nomes próprios. Não junte, divida, pule nem comente linhas.`;
+- "translations": para cada número recebido, a tradução daquela linha, com o mesmo número.
+Traduza o sentido, não palavra por palavra: adapte gírias e expressões para o português do Brasil e use a letra inteira como contexto. Mantenha nomes próprios. Cada número recebe só a tradução da sua própria linha: não junte, divida nem pule linhas. Uma linha que não dá para traduzir (interjeição, nome) fica como está.`;
 
 /**
  * Tradução por um modelo no Ollama (ex.: num computador com placa de vídeo, pela rede local ou
@@ -86,16 +86,23 @@ Traduza o sentido, não palavra por palavra: adapte gírias e expressões para o
  */
 export function ollamaTranslate(baseUrl: string, model: string): TranslateApi {
   const base = baseUrl.replace(/\/+$/, "");
-  const format = {
-    type: "object",
-    properties: {
-      sourceLanguage: { type: "string" },
-      translations: { type: "array", items: { type: "string" } },
-    },
-    required: ["sourceLanguage", "translations"],
-  };
-
   const ask = async (lines: string[]): Promise<TranslateResult> => {
+    // As linhas vão numeradas e a resposta é forçada a ter uma tradução para cada número: com uma
+    // lista simples, o modelo às vezes juntava ou pulava linhas e a letra inteira era descartada.
+    const keys = lines.map((_, i) => String(i + 1));
+    const format = {
+      type: "object",
+      properties: {
+        sourceLanguage: { type: "string" },
+        translations: {
+          type: "object",
+          properties: Object.fromEntries(keys.map((k) => [k, { type: "string" }])),
+          required: keys,
+          additionalProperties: false,
+        },
+      },
+      required: ["sourceLanguage", "translations"],
+    };
     let res: Response;
     try {
       res = await fetch(`${base}/api/chat`, {
@@ -109,7 +116,7 @@ export function ollamaTranslate(baseUrl: string, model: string): TranslateApi {
           options: { temperature: 0.2, num_ctx: 8192 },
           messages: [
             { role: "system", content: PROMPT },
-            { role: "user", content: JSON.stringify({ lines }) },
+            { role: "user", content: JSON.stringify({ lines: Object.fromEntries(keys.map((k, i) => [k, lines[i]])) }) },
           ],
         }),
         // A primeira tradução carrega o modelo na placa de vídeo, o que pode demorar.
@@ -131,7 +138,11 @@ export function ollamaTranslate(baseUrl: string, model: string): TranslateApi {
     } catch {
       throw new TranslationError("O modelo devolveu uma resposta inválida; tente de novo.");
     }
-    const texts = Array.isArray(parsed.translations) ? parsed.translations.map((t) => String(t ?? "")) : [];
+    const byKey = (parsed.translations ?? {}) as Record<string, unknown>;
+    if (typeof byKey !== "object" || keys.some((k) => typeof byKey[k] !== "string")) {
+      return { sourceLanguage: "", texts: [] };
+    }
+    const texts = keys.map((k) => String(byKey[k]));
     return { sourceLanguage: String(parsed.sourceLanguage ?? "").toUpperCase(), texts };
   };
 
