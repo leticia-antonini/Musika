@@ -186,6 +186,7 @@ Base `/api/v1`, autenticação `Authorization: Bearer <token>` obtido em `POST /
 | POST | `/admin/scan` | Varredura completa (admin) |
 | PUT / POST | `/admin/tracks/:id`, `/admin/tracks/:id/unlock` | Edita as tags de uma faixa ou destrava (admin) |
 | POST | `/admin/files/folders`, `/admin/files/move`, `/admin/files/delete`, `/admin/files/upload` | Pastas e arquivos da biblioteca (admin) |
+| GET | `/admin/stats` | Números da biblioteca (admin): músicas com e sem letra, sincronizadas, traduzidas, já em português, que faltam traduzir, sem capa, abaixo de 320 kbps e quantidade por formato |
 | WebSocket | `/events` | Progresso ao vivo de todas as tarefas (admin): a 1ª mensagem traz `{ downloads, transcodes, lyrics, tasks }` e as seguintes só as listas que mudaram, cada uma inteira. O estado fica no servidor, então reconectar mostra tudo de novo |
 | GET / POST | `/admin/jobs`, `/admin/jobs/:kind/:id`, `/admin/jobs/organize`, `/admin/jobs/covers`, `/admin/jobs/upgrade`, `/admin/jobs/translate` | Organizar pastas, corrigir capas, baixar de novo em 320 e traduzir todas as letras (admin) |
 | GET / POST / PATCH / DELETE | `/admin/users`, `/admin/users/:id` | Contas (admin) |

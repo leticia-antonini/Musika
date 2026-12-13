@@ -14,6 +14,7 @@ import { CoverFetcher, type CoverSources } from "../src/library/covers.ts";
 import { Library } from "../src/library/library.ts";
 import { type LrclibApi, LyricsFetcher } from "../src/library/lrclib.ts";
 import { Organizer } from "../src/library/organize.ts";
+import { LibraryStats } from "../src/library/stats.ts";
 import { Transcoder } from "../src/library/transcode.ts";
 import { LyricsTranslator, type TranslateApi } from "../src/library/translate.ts";
 import { Upgrader, type UpgradeSources } from "../src/library/upgrade.ts";
@@ -129,6 +130,7 @@ export async function setup(
     covers,
     upgrader,
     loginLimiter: new LoginLimiter(),
+    stats: new LibraryStats(db, library, translator, upgrader),
   };
   // Intervalo curto para os testes de WebSocket não esperarem.
   const events = JobEvents.fromDeps(deps, 20);
@@ -173,6 +175,7 @@ export async function setup(
     db,
     library,
     libraryDir,
+    dataDir,
     transcoder,
     lyrics,
     organizer,
@@ -180,6 +183,7 @@ export async function setup(
     upgrader,
     translator,
     events,
+    stats: deps.stats,
     serve,
     writeFile,
     addUser,

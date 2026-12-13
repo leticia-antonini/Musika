@@ -125,6 +125,22 @@ describe("traduzir todas as letras", () => {
     expect(env.translator.listJobs()[0]?.error).toContain("não respondeu");
   });
 
+  test("começar de novo não traduz o que já foi traduzido", async () => {
+    const fake = fakeTranslator();
+    env = await setup({ translateApi: fake.api });
+    for (const n of ["01", "02"]) {
+      await env.writeFile(`Banda/${n}.wav`, await makeTaggedWav({ title: n, artist: "Banda", album: "Disco" }));
+      await env.writeFile(`Banda/${n}.lrc`, new TextEncoder().encode(`[00:01.00]Linha ${n}`));
+    }
+    await env.library.scan();
+    env.translator.start();
+    await env.translator.idle();
+    const again = env.translator.start();
+    await env.translator.idle();
+    expect(env.translator.getJob(again.id)).toMatchObject({ status: "completed", translated: 0, skipped: 2 });
+    expect(fake.calls).toEqual([["Linha 01"], ["Linha 02"]]);
+  });
+
   test("sem Ollama a API admin responde 503", async () => {
     env = await setup();
     await env.addUser("adm", "admin");

@@ -11,6 +11,7 @@ import type { CoverFetcher } from "./library/covers.ts";
 import type { Library } from "./library/library.ts";
 import type { LyricsFetcher } from "./library/lrclib.ts";
 import type { Organizer } from "./library/organize.ts";
+import type { LibraryStats } from "./library/stats.ts";
 import type { Transcoder } from "./library/transcode.ts";
 import type { LyricsTranslator } from "./library/translate.ts";
 import type { Upgrader } from "./library/upgrade.ts";
@@ -28,6 +29,8 @@ export interface Deps {
   covers: CoverFetcher;
   upgrader: Upgrader;
   loginLimiter: LoginLimiter;
+  /** Números da biblioteca (letras, traduções, capas, qualidade). */
+  stats: LibraryStats;
   /** Avisos de progresso das tarefas para os WebSockets (`/api/v1/events` e `/admin/events`). */
   events: JobEvents;
 }

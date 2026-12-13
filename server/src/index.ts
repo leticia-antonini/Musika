@@ -12,6 +12,7 @@ import { CoverFetcher, httpCoverDownload } from "./library/covers.ts";
 import { Library } from "./library/library.ts";
 import { LyricsFetcher, lrclibHttp } from "./library/lrclib.ts";
 import { Organizer } from "./library/organize.ts";
+import { LibraryStats } from "./library/stats.ts";
 import { Transcoder } from "./library/transcode.ts";
 import { LyricsTranslator, ollamaTranslate } from "./library/translate.ts";
 import { Upgrader } from "./library/upgrade.ts";
@@ -53,6 +54,12 @@ if (userCount(db) === 0) {
   console.log(`Conta de administrador "${config.adminUsername}" criada.`);
 }
 
+const upgrader = new Upgrader(db, library, transcoder, {
+  trackByIsrc: deezerTrackByIsrc,
+  searchTracks: (query) => defaultDeezerApi.search("track", query),
+  openSession: () => downloader.openSession(),
+});
+
 const deps: Omit<Deps, "events"> = {
   config,
   db,
@@ -62,16 +69,13 @@ const deps: Omit<Deps, "events"> = {
   lyrics,
   translator,
   organizer: new Organizer(db, library),
-  upgrader: new Upgrader(db, library, transcoder, {
-    trackByIsrc: deezerTrackByIsrc,
-    searchTracks: (query) => defaultDeezerApi.search("track", query),
-    openSession: () => downloader.openSession(),
-  }),
+  upgrader,
   covers: new CoverFetcher(db, library, {
     searchAlbums: (query) => defaultDeezerApi.search("album", query),
     download: httpCoverDownload,
   }),
   loginLimiter: new LoginLimiter(),
+  stats: new LibraryStats(db, library, translator, upgrader),
 };
 const app = createApp({ ...deps, events: JobEvents.fromDeps(deps) });
 

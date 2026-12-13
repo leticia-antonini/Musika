@@ -84,3 +84,33 @@ data class CreateUserRequest(val username: String, val password: String, val rol
 
 @Serializable
 data class UpdateUserRequest(val role: String? = null, val password: String? = null)
+
+/** `GET /admin/stats`: números da biblioteca (só admin). */
+@Serializable
+data class LibraryOverview(
+    val tracks: Int,
+    val albums: Int,
+    val artists: Int,
+    /** Segundos de áudio. */
+    val duration: Double,
+    val size: Long,
+    val users: Int,
+    val lyrics: LyricsOverview,
+    val withoutCover: Int,
+    val lowQuality: Int,
+    val formats: List<FormatCount> = emptyList(),
+)
+
+@Serializable
+data class LyricsOverview(
+    val with: Int,
+    val synced: Int,
+    val without: Int,
+    val translated: Int,
+    /** Já em português: não precisam de tradução. */
+    val portuguese: Int,
+    val untranslated: Int,
+)
+
+@Serializable
+data class FormatCount(val format: String, val count: Int)

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import pkg from "../../package.json" with { type: "json" };
 import type { DB } from "../db/index.ts";
@@ -24,6 +24,19 @@ export interface LyricsTranslation {
   sameLanguage: boolean;
   /** Mesmas linhas (e tempos) da letra original, com o texto traduzido. */
   lines: LyricLine[];
+}
+
+/** Nome do arquivo da tradução guardada: muda quando o texto da letra muda. */
+export function translationKey(lyrics: Lyrics): string {
+  return createHash("sha1")
+    .update(JSON.stringify(lyrics.lines.map((l) => l.text)))
+    .digest("hex");
+}
+
+interface CachedTranslation {
+  sourceLanguage: string;
+  sameLanguage: boolean;
+  texts: string[];
 }
 
 export class TranslationUnavailableError extends Error {
@@ -146,6 +159,8 @@ export class LyricsTranslator {
   private readonly jobs = new Map<string, TranslationJob>();
   private jobsTail: Promise<void> = Promise.resolve();
   private sequence = 0;
+  /** Idioma das traduções já guardadas (os arquivos não mudam depois de escritos), para as estatísticas. */
+  private readonly sameLanguage = new Map<string, boolean>();
 
   constructor(
     private readonly db: DB,
@@ -154,6 +169,34 @@ export class LyricsTranslator {
     private readonly api: TranslateApi | null,
   ) {
     this.dir = join(dataDir, "translations");
+  }
+
+  /**
+   * Como está a tradução de cada letra pedida (pela chave de `translationKey`): "translated",
+   * "portuguese" (já está em português) ou ausente quando ainda não foi traduzida.
+   */
+  async cachedStatus(keys: string[]): Promise<Map<string, "translated" | "portuguese">> {
+    let stored: Set<string>;
+    try {
+      stored = new Set((await readdir(this.dir)).filter((n) => n.endsWith(".json")).map((n) => n.slice(0, -5)));
+    } catch {
+      stored = new Set();
+    }
+    const out = new Map<string, "translated" | "portuguese">();
+    for (const key of keys) {
+      if (!stored.has(key)) continue;
+      let same = this.sameLanguage.get(key);
+      if (same === undefined) {
+        try {
+          same = ((await Bun.file(join(this.dir, `${key}.json`)).json()) as CachedTranslation).sameLanguage === true;
+        } catch {
+          continue;
+        }
+        this.sameLanguage.set(key, same);
+      }
+      out.set(key, same ? "portuguese" : "translated");
+    }
+    return out;
   }
 
   get available() {
@@ -241,12 +284,10 @@ export class LyricsTranslator {
   }
 
   private async translateWithSource(lyrics: Lyrics): Promise<{ translation: LyricsTranslation; fromCache: boolean }> {
-    const key = createHash("sha1")
-      .update(JSON.stringify(lyrics.lines.map((l) => l.text)))
-      .digest("hex");
+    const key = translationKey(lyrics);
     const file = Bun.file(join(this.dir, `${key}.json`));
     if (await file.exists()) {
-      const cached = (await file.json()) as { sourceLanguage: string; sameLanguage: boolean; texts: string[] };
+      const cached = (await file.json()) as CachedTranslation;
       return {
         translation: this.apply(lyrics, cached.sourceLanguage, cached.sameLanguage, cached.texts),
         fromCache: true,

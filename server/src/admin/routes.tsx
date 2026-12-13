@@ -55,6 +55,7 @@ export function adminRoutes({
   translator,
   loginLimiter,
   events,
+  stats,
 }: Deps) {
   const admin = new Hono<AppEnv>();
   admin.use("*", csrf());
@@ -218,6 +219,49 @@ export function adminRoutes({
   );
 
   /** Fila de downloads; redesenhada ao vivo pelo /admin/events. */
+  /** Números do painel; redesenhados ao vivo enquanto alguma tarefa muda (letras, traduções, capas). */
+  const Overview = async () => {
+    const s = await stats.overview();
+    const pct = (n: number, of: number) => (of > 0 ? ` (${Math.round((n * 100) / of)}%)` : "");
+    const stat = (value: string | number, label: string) => (
+      <div class="stat">
+        <b>{value}</b>
+        <span>{label}</span>
+      </div>
+    );
+    return (
+      <>
+        <div class="card stats">
+          {stat(s.tracks, "músicas")}
+          {stat(s.albums, "álbuns")}
+          {stat(s.artists, "artistas")}
+          {stat(formatDuration(s.duration), "de áudio")}
+          {stat(formatBytes(s.size), "em disco")}
+          {stat(s.users, "contas")}
+        </div>
+        <div class="card">
+          <h3>Letras</h3>
+          <div class="stats">
+            {stat(s.lyrics.with, `com letra${pct(s.lyrics.with, s.tracks)}`)}
+            {stat(s.lyrics.synced, "sincronizadas")}
+            {stat(s.lyrics.without, "sem letra")}
+            {stat(s.lyrics.translated, "traduzidas")}
+            {stat(s.lyrics.portuguese, "já em português")}
+            {stat(s.lyrics.untranslated, "falta traduzir")}
+          </div>
+        </div>
+        <div class="card">
+          <h3>Arquivos</h3>
+          <div class="stats">
+            {stat(s.lowQuality, "abaixo de 320 kbps")}
+            {stat(s.withoutCover, "sem capa")}
+            {s.formats.map((f) => stat(f.count, f.format))}
+          </div>
+        </div>
+      </>
+    );
+  };
+
   const DownloadQueue = () => (
     <div class="card">
       <h2>Fila</h2>
@@ -316,11 +360,13 @@ export function adminRoutes({
     const view = c.req.query("view");
     const path = normalizeRel(c.req.query("path") ?? "");
     const render =
-      view === "downloads"
-        ? () => <DownloadQueue />
-        : view === "library"
-          ? () => <LibraryJobs path={path} />
-          : notFound();
+      view === "overview"
+        ? () => <Overview />
+        : view === "downloads"
+          ? () => <DownloadQueue />
+          : view === "library"
+            ? () => <LibraryJobs path={path} />
+            : notFound();
     return upgradeWebSocket(c, (send) => {
       let last: string | undefined;
       return events.subscribe(async () => {
@@ -344,35 +390,11 @@ export function adminRoutes({
 
   // Painel
   admin.get("/", (c) => {
-    const s = catalog.libraryStats(db);
     const last = library.lastScan;
     return c.html(
       <Page title="Painel" user={c.get("user")} flash={flash(c)}>
-        <div class="card stats">
-          <div class="stat">
-            <b>{s.tracks}</b>
-            <span>músicas</span>
-          </div>
-          <div class="stat">
-            <b>{s.albums}</b>
-            <span>álbuns</span>
-          </div>
-          <div class="stat">
-            <b>{s.artists}</b>
-            <span>artistas</span>
-          </div>
-          <div class="stat">
-            <b>{formatDuration(s.duration)}</b>
-            <span>de áudio</span>
-          </div>
-          <div class="stat">
-            <b>{formatBytes(s.size)}</b>
-            <span>em disco</span>
-          </div>
-          <div class="stat">
-            <b>{s.users}</b>
-            <span>contas</span>
-          </div>
+        <div data-live="view=overview">
+          <Overview />
         </div>
         <div class="card">
           <h3>Biblioteca</h3>

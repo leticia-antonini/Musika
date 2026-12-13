@@ -18,7 +18,7 @@ const nullableInt = z.number().int().min(0).max(9999).nullable().optional();
  * e pastas, organizar pastas, corrigir capas, baixar de novo em 320 e contas. Montado em
  * `/api/v1/admin`, atrás do mesmo Bearer do resto da API.
  */
-export function adminApiRoutes({ db, library, config, organizer, covers, upgrader, translator }: Deps) {
+export function adminApiRoutes({ db, library, config, organizer, covers, upgrader, translator, stats }: Deps) {
   const admin = new Hono<AppEnv>();
   admin.use("*", (c, next) => {
     if (c.get("user").role !== "admin") forbidden("Só administradores podem fazer isso.");
@@ -96,6 +96,9 @@ export function adminApiRoutes({ db, library, config, organizer, covers, upgrade
   });
 
   // Tarefas: organizar pastas, corrigir capas, baixar de novo em 320 e traduzir letras.
+  // Letras, traduções, capas e qualidade da biblioteca toda.
+  admin.get("/stats", async (c) => c.json(await stats.overview()));
+
   admin.get("/jobs", (c) => c.json(adminTasks({ organizer, covers, upgrader, translator })));
   admin.get("/jobs/:kind/:id", (c) => {
     const kind = ADMIN_JOB_KINDS.find((k) => k === c.req.param("kind")) ?? notFound();

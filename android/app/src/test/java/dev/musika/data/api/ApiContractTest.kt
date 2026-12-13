@@ -139,6 +139,15 @@ class ApiContractTest {
         assertEquals("Biblioteca ocupada.", jobs[3].error)
     }
 
+    @Test fun adminStats() {
+        val o = MusikaJson.decodeFromString(LibraryOverview.serializer(), read("admin-stats.json"))
+        assertEquals(512, o.tracks)
+        assertEquals(4823019520L, o.size)
+        assertEquals(LyricsOverview(402, 377, 110, 215, 64, 123), o.lyrics)
+        assertEquals(19, o.lowQuality)
+        assertEquals(FormatCount("OPUS", 450), o.formats.first())
+    }
+
     @Test fun jobEvents() {
         val first = MusikaJson.decodeFromString(JobsUpdate.serializer(), read("events.json"))
         val jobs = Jobs().merge(first)

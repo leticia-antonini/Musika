@@ -134,6 +134,8 @@ interface MusikaApi {
         @Part files: List<MultipartBody.Part>,
     ): UploadResult
 
+    @GET("admin/stats") suspend fun stats(): LibraryOverview
+
     @GET("admin/jobs") suspend fun adminJobs(): List<AdminJob>
 
     @POST("admin/jobs/organize") suspend fun organize(): AdminJob

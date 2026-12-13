@@ -2,7 +2,10 @@ package dev.musika.ui.admin
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,16 +20,20 @@ import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -38,15 +45,21 @@ import androidx.lifecycle.viewModelScope
 import dev.musika.AppContainer
 import dev.musika.data.api.AdminJob
 import dev.musika.data.api.AdminJobKind
+import dev.musika.data.api.LibraryOverview
 import dev.musika.data.api.PathRequest
 import dev.musika.data.api.TranscodeStatus
 import dev.musika.data.api.attempt
 import dev.musika.data.api.userMessage
+import dev.musika.ui.common.formatLongDuration
 import dev.musika.ui.common.lyricsProgress
 import dev.musika.ui.common.lyricsSummary
 import dev.musika.ui.common.plural
 import dev.musika.ui.common.searchLyrics
 import dev.musika.ui.components.ListPage
+import dev.musika.ui.settings.formatBytes
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 
 class LibraryToolsViewModel(private val app: AppContainer) : ViewModel() {
@@ -55,6 +68,14 @@ class LibraryToolsViewModel(private val app: AppContainer) : ViewModel() {
     var scanning by mutableStateOf(false)
         private set
 
+    /** Números da biblioteca; recarregados enquanto as tarefas andam (veja a tela). */
+    var overview by mutableStateOf<LibraryOverview?>(null)
+        private set
+
+    suspend fun loadOverview() {
+        attempt { app.api.stats() }.onSuccess { overview = it }
+    }
+
     fun scan(onMessage: (String) -> Unit) {
         if (scanning) return
         scanning = true
@@ -62,6 +83,7 @@ class LibraryToolsViewModel(private val app: AppContainer) : ViewModel() {
             attempt { app.api.scan() }
                 .onSuccess {
                     app.libraryChanged()
+                    loadOverview()
                     onMessage(
                         if (it.added + it.updated + it.removed == 0) "Nada mudou na biblioteca." else
                             "${it.added} novas, ${it.updated} atualizadas, ${it.removed} removidas" +
@@ -129,7 +151,7 @@ private val TOOLS = listOf(
         "Deixa pronta a tradução para português de todas as letras",
         Icons.Rounded.Translate,
         "As letras que ainda não foram traduzidas vão para o computador com o Ollama, uma por vez. O computador precisa " +
-            "ficar ligado até terminar; se ele desligar, a tarefa para e pode ser começada de novo depois.",
+            "ficar ligado até terminar; se ele desligar, a tarefa para. Ao começar de novo, as letras já traduzidas são puladas.",
     ),
 )
 
@@ -141,7 +163,16 @@ fun LibraryToolsScreen(vm: LibraryToolsViewModel) {
     val live by vm.live.collectAsStateWithLifecycle()
     val tasks = live?.tasks.orEmpty()
     val lyrics = live?.lyrics?.firstOrNull { it.active && it.path == "" }
+    // Recarrega os números a cada mudança nas tarefas, no máximo a cada 2 s.
+    LaunchedEffect(vm) {
+        snapshotFlow { live }.conflate().collect {
+            vm.loadOverview()
+            delay(2_000)
+        }
+    }
+    val overview = vm.overview
     ListPage("Ferramentas") {
+        overview?.let { o -> item(key = "overview") { Overview(o) } }
         item {
             ListItem(
                 headlineContent = { Text("Varrer biblioteca") },
@@ -155,7 +186,11 @@ fun LibraryToolsScreen(vm: LibraryToolsViewModel) {
                 headlineContent = { Text("Buscar letras") },
                 supportingContent = {
                     Column {
-                        Text(lyrics?.let(::lyricsProgress) ?: "Procura no LRCLIB as letras que faltam")
+                        Text(
+                            lyrics?.let(::lyricsProgress) ?: overview?.lyrics?.without?.takeIf { it > 0 }
+                                ?.let { "Procura no LRCLIB as letras que faltam (${plural(it, "música", "músicas")} sem letra)" }
+                                ?: "Procura no LRCLIB as letras que faltam",
+                        )
                         lyrics?.let { JobProgress(it.total, it.done) }
                     }
                 },
@@ -167,7 +202,9 @@ fun LibraryToolsScreen(vm: LibraryToolsViewModel) {
             val running = tasks.any { it.kind == tool.kind && it.active }
             ListItem(
                 headlineContent = { Text(tool.title) },
-                supportingContent = { Text(if (running) "Em andamento…" else tool.description) },
+                supportingContent = {
+                    Text(if (running) "Em andamento…" else tool.description + (overview?.let { pending(tool.kind, it) }.orEmpty()))
+                },
                 leadingContent = { Icon(tool.icon, null) },
                 modifier = Modifier.clickable(enabled = !running) { confirming = tool },
             )
@@ -197,6 +234,90 @@ fun LibraryToolsScreen(vm: LibraryToolsViewModel) {
                 }) { Text("Começar") }
             },
             dismissButton = { TextButton(onClick = { confirming = null }) { Text("Cancelar") } },
+        )
+    }
+}
+
+/** Quanto cada ferramenta ainda tem a fazer, segundo os números da biblioteca. */
+private fun pending(kind: AdminJobKind, o: LibraryOverview): String? {
+    val n = when (kind) {
+        AdminJobKind.Translate -> o.lyrics.untranslated
+        AdminJobKind.Upgrade -> o.lowQuality
+        AdminJobKind.Covers -> o.withoutCover
+        AdminJobKind.Organize -> return null
+    }
+    if (n == 0) return null
+    return " (" + when (kind) {
+        AdminJobKind.Translate -> plural(n, "letra falta", "letras faltam")
+        AdminJobKind.Upgrade -> plural(n, "música abaixo de 320", "músicas abaixo de 320")
+        else -> plural(n, "música sem capa", "músicas sem capa")
+    } + ")"
+}
+
+@Composable
+private fun Overview(o: LibraryOverview) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Stat("${o.tracks}", "músicas")
+            Stat("${o.albums}", "álbuns")
+            Stat("${o.artists}", "artistas")
+            Stat(formatLongDuration(o.duration), "de áudio")
+            Stat(formatBytes(o.size), "em disco")
+        }
+        val withLyrics = o.lyrics.with
+        Coverage(
+            "Letras",
+            withLyrics,
+            o.tracks,
+            "$withLyrics de ${o.tracks} com letra · ${o.lyrics.synced} sincronizadas",
+        )
+        Coverage(
+            "Tradução",
+            o.lyrics.translated + o.lyrics.portuguese,
+            withLyrics,
+            "${o.lyrics.translated} traduzidas · ${o.lyrics.portuguese} já em português · ${o.lyrics.untranslated} faltam",
+        )
+        Text(
+            buildList {
+                add("${o.withoutCover} sem capa")
+                add("${o.lowQuality} abaixo de 320 kbps")
+                if (o.formats.isNotEmpty()) add(o.formats.joinToString(" · ") { "${it.count} ${it.format}" })
+            }.joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun Stat(value: String, label: String) {
+    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(value, style = MaterialTheme.typography.titleMedium)
+            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Uma parte do todo, com barra (ex.: letras traduzidas de todas as letras). */
+@Composable
+private fun Coverage(title: String, part: Int, whole: Int, detail: String) {
+    Column {
+        Row(Modifier.fillMaxWidth()) {
+            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            if (whole > 0) Text("${(part * 100f / whole).roundToInt()}%", style = MaterialTheme.typography.titleSmall)
+        }
+        Spacer(Modifier.height(6.dp))
+        LinearProgressIndicator(
+            progress = { if (whole > 0) part.toFloat() / whole else 0f },
+            modifier = Modifier.fillMaxWidth(),
+            drawStopIndicator = {},
+        )
+        Text(
+            detail,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
         )
     }
 }
