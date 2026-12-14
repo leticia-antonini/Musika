@@ -15,7 +15,7 @@ import { COVER_ID_RE } from "../library/library.ts";
 import type { LyricsJob } from "../library/lrclib.ts";
 import { readLyrics } from "../library/lyrics.ts";
 import { audioMime, normalizeRel, parentOf, toAbsolute } from "../library/paths.ts";
-import type { TranscodeStatus } from "../library/transcode.ts";
+import { OPUS_BITRATE, type TranscodeStatus } from "../library/transcode.ts";
 import { upgradeWebSocket } from "../ws.ts";
 import { confirmSubmit, formatBytes, formatDuration, Page } from "./layout.tsx";
 
@@ -270,7 +270,6 @@ export function adminRoutes({
           <tr>
             <th>Status</th>
             <th>Item</th>
-            <th>Bitrate</th>
             <th>Data</th>
             <th>Erro</th>
           </tr>
@@ -287,7 +286,6 @@ export function adminRoutes({
                 {job.currentTrack ?? job.title}
                 <div class="muted">{KIND_LABELS[job.type]}</div>
               </td>
-              <td>{job.bitrate}</td>
               <td>{new Date(job.createdAt).toLocaleString("pt-BR")}</td>
               <td>{job.error ?? ""}</td>
             </tr>
@@ -489,7 +487,7 @@ export function adminRoutes({
               method="post"
               action="/admin/library/transcode"
               onsubmit={confirmSubmit(
-                `Converter para Opus ${transcoder.opusBitrate} kbps todas as músicas ${path ? "desta pasta" : "da biblioteca"}? Os arquivos originais serão apagados.`,
+                `Converter para Opus ${OPUS_BITRATE} kbps todas as músicas ${path ? "desta pasta" : "da biblioteca"}? Os arquivos originais serão apagados.`,
               )}
             >
               <input type="hidden" name="path" value={path} />
@@ -769,18 +767,11 @@ export function adminRoutes({
 
   // Downloads via deemix: busca no Deezer por nome e baixa o item escolhido.
   const KIND_LABELS: Record<DownloadKind, string> = { track: "Música", album: "Álbum", artist: "Artista" };
-  const BITRATES = [
-    ["320", "MP3 320 kbps"],
-    ["flac", "FLAC"],
-    ["128", "MP3 128 kbps"],
-    ["opus", `Opus ${transcoder.opusBitrate} kbps`],
-  ] as const;
   const kindParam = (value: unknown) => DOWNLOAD_KINDS.find((kind) => kind === value) as DownloadKind | undefined;
-  const downloadsAt = (q: string, type: DownloadKind | undefined, bitrate: string) => {
+  const downloadsAt = (q: string, type: DownloadKind | undefined) => {
     const params = new URLSearchParams();
     if (q) params.set("q", q);
     if (type) params.set("type", type);
-    if (bitrate !== "320") params.set("bitrate", bitrate);
     const query = params.toString();
     return query ? `/admin/downloads?${query}` : "/admin/downloads";
   };
@@ -788,9 +779,6 @@ export function adminRoutes({
   admin.get("/downloads", async (c) => {
     const q = (c.req.query("q") ?? "").trim().slice(0, 200);
     const type = kindParam(c.req.query("type"));
-    const bitrate = BITRATES.some(([value]) => value === c.req.query("bitrate"))
-      ? String(c.req.query("bitrate"))
-      : "320";
     let results: DownloadSearchResult[] = [];
     let searchError: string | undefined;
     if (q) {
@@ -807,7 +795,8 @@ export function adminRoutes({
           <h2>Adicionar música</h2>
           <p class="muted">
             Busque pelo nome de uma música, álbum ou artista no Deezer e escolha o que baixar. Baixar um artista traz a
-            discografia inteira. O download é executado dentro do servidor Musika.
+            discografia inteira. As músicas são baixadas em MP3 320 kbps e convertidas para Opus {OPUS_BITRATE} kbps no
+            servidor Musika.
           </p>
           <form class="row" method="get" action="/admin/downloads">
             <input name="q" type="search" value={q} placeholder="Música, álbum ou artista" size={40} required />
@@ -824,13 +813,6 @@ export function adminRoutes({
               <option value="artist" selected={type === "artist"}>
                 Artistas
               </option>
-            </select>
-            <select name="bitrate">
-              {BITRATES.map(([value, label]) => (
-                <option value={value} selected={bitrate === value} disabled={value === "opus" && !transcoder.available}>
-                  {label}
-                </option>
-              ))}
             </select>
             <button type="submit">Buscar</button>
           </form>
@@ -877,7 +859,6 @@ export function adminRoutes({
                         <input type="hidden" name="type" value={item.type} />
                         <input type="hidden" name="id" value={item.id} />
                         <input type="hidden" name="title" value={item.title} />
-                        <input type="hidden" name="bitrate" value={bitrate} />
                         <input type="hidden" name="q" value={q} />
                         <input type="hidden" name="searchType" value={type ?? ""} />
                         <button type="submit" disabled={!downloader.enabled}>
@@ -907,18 +888,16 @@ export function adminRoutes({
 
   admin.post("/downloads", async (c) => {
     const body = await c.req.parseBody();
-    const bitrate = String(body.bitrate ?? "320");
     const target = downloadsAt(
       String(body.q ?? "")
         .trim()
         .slice(0, 200),
       kindParam(body.searchType),
-      bitrate,
     );
     const type = kindParam(body.type);
     try {
       if (!type) throw new Error("Tipo de item inválido.");
-      downloader.enqueue({ type, id: String(body.id ?? ""), title: String(body.title ?? "") }, bitrate);
+      downloader.enqueue({ type, id: String(body.id ?? ""), title: String(body.title ?? "") });
       return back(c, target, "ok", "Download adicionado à fila.");
     } catch (e) {
       return back(c, target, "err", errMsg(e));

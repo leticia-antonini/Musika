@@ -14,11 +14,6 @@ import dev.musika.data.api.userMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** Qualidade escolhida para os próximos downloads; vale para a aba e para as páginas de artista. */
-object DownloadQuality {
-    var value by mutableStateOf(Quality.Default)
-}
-
 /**
  * Manda itens do Deezer para a fila do servidor e lembra o que já foi enviado nesta tela (chave
  * "tipo:id"), para trocar o botão de baixar por um "na fila".
@@ -42,7 +37,7 @@ class DownloadSender(private val app: AppContainer, private val scope: Coroutine
         if (sent[key] != null) return
         sent[key] = SendState.Sending
         scope.launch {
-            attempt { app.api.enqueueDownload(DownloadRequest(type, id, title, DownloadQuality.value.wire)) }
+            attempt { app.api.enqueueDownload(DownloadRequest(type, id, title)) }
                 .onSuccess { job ->
                     sent[key] = SendState.Sent
                     app.jobs.put { it.copy(downloads = listOf(job) + it.downloads.filter { d -> d.id != job.id }) }

@@ -8,9 +8,10 @@ import { audioMime, normalizeRel, PathError, toAbsolute, toRel } from "./paths.t
 export interface TranscoderConfig {
   /** Executável do ffmpeg (nome no PATH ou caminho absoluto). */
   ffmpegPath: string;
-  /** Bitrate do Opus, em kbps. */
-  opusBitrate: number;
 }
+
+/** Bitrate fixo do Opus, em kbps. */
+export const OPUS_BITRATE = 128;
 
 export type TranscodeStatus = "queued" | "running" | "completed" | "completed_with_errors" | "failed";
 
@@ -87,10 +88,6 @@ export class Transcoder {
     return Boolean(Bun.which(this.config.ffmpegPath));
   }
 
-  get opusBitrate() {
-    return this.config.opusBitrate;
-  }
-
   /**
    * Converte um arquivo de áudio da biblioteca para Opus e devolve o novo caminho relativo. Se algo
    * falhar, o original fica intacto. Arquivos que já são .opus voltam sem mudança.
@@ -152,7 +149,7 @@ export class Transcoder {
         "-c:a",
         "libopus",
         "-b:a",
-        `${this.config.opusBitrate}k`,
+        `${OPUS_BITRATE}k`,
         "-vbr",
         "on",
         "-f",

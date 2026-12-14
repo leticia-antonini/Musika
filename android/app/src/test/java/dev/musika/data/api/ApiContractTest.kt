@@ -173,8 +173,8 @@ class ApiContractTest {
 
     @Test fun requestsEncodeLikeServerExpects() {
         assertEquals(
-            """{"type":"album","id":"1","title":"X","bitrate":"flac"}""",
-            MusikaJson.encodeToString(DownloadRequest.serializer(), DownloadRequest(DownloadKind.Album, "1", "X", "flac")),
+            """{"type":"album","id":"1","title":"X"}""",
+            MusikaJson.encodeToString(DownloadRequest.serializer(), DownloadRequest(DownloadKind.Album, "1", "X")),
         )
         assertEquals(
             """{"name":"Nova"}""",

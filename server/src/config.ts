@@ -12,10 +12,8 @@ export interface Config {
   deemixEmail: string | undefined;
   deemixPassword: string | undefined;
   deemixRecaptchaToken: string | undefined;
-  downloaderBitrate: string;
   downloaderMaxConcurrent: number;
   ffmpegPath: string;
-  opusBitrate: number;
   /** Servidor do LRCLIB para buscar letras; vazio desliga a busca. */
   lrclibUrl: string;
   /** Ollama que traduz as letras (ex.: http://pc:11434); sem ele, a tradução fica desligada. */
@@ -43,10 +41,8 @@ export function loadConfig(env: Record<string, string | undefined> = Bun.env): C
     deemixEmail: env.MUSIKA_DEEMIX_EMAIL,
     deemixPassword: env.MUSIKA_DEEMIX_PASSWORD,
     deemixRecaptchaToken: env.MUSIKA_DEEMIX_RECAPTCHA_TOKEN,
-    downloaderBitrate: env.MUSIKA_DOWNLOADER_BITRATE ?? "320",
     downloaderMaxConcurrent: Math.max(int(env.MUSIKA_DOWNLOADER_MAX_CONCURRENT, 1), 1),
     ffmpegPath: env.MUSIKA_FFMPEG_PATH?.trim() || "ffmpeg",
-    opusBitrate: Math.min(Math.max(int(env.MUSIKA_OPUS_BITRATE, 128), 32), 256),
     lrclibUrl: (env.MUSIKA_LRCLIB_URL ?? "https://lrclib.net").trim(),
     ollamaUrls: (env.MUSIKA_OLLAMA_URL ?? "")
       .split(",")

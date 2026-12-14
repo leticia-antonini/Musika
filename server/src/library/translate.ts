@@ -179,7 +179,7 @@ export function ollamaTranslate(baseUrl: string, model: string): TranslateApi {
 }
 
 /**
- * Traduz letras para pt-BR sob demanda (só quando o app pede) e guarda o resultado em
+ * Traduz letras para pt-BR quando o app pede ou quando uma música é tocada, e guarda o resultado em
  * `MUSIKA_DATA_DIR/translations/<sha1 da letra>.json`: cada letra é traduzida uma vez, vale para
  * todas as contas (mesmo com o computador de tradução desligado depois) e, se o .lrc mudar, a chave
  * muda e a tradução é refeita.
@@ -196,6 +196,11 @@ export class LyricsTranslator {
   private sequence = 0;
   /** Idioma das traduções já guardadas (os arquivos não mudam depois de escritos), para as estatísticas. */
   private readonly sameLanguage = new Map<string, boolean>();
+  /** Músicas tocadas esperando a tradução automática (ids das faixas). */
+  private readonly autoQueue = new Set<number>();
+  /** Letras que a tradução automática não conseguiu traduzir (erro do modelo): não tenta de novo. */
+  private readonly autoFailed = new Set<string>();
+  private autoRun: Promise<void> | null = null;
 
   constructor(
     private readonly db: DB,
@@ -267,6 +272,68 @@ export class LyricsTranslator {
     this.jobs.set(job.id, job);
     this.jobsTail = this.jobsTail.then(() => this.run(job));
     return job;
+  }
+
+  /**
+   * Tradução automática de uma música que acabou de ser tocada, em segundo plano e uma letra por
+   * vez (sobra computador para os pedidos do app). Sem letra ou já traduzida, não faz nada.
+   */
+  queueTrack(trackId: number) {
+    if (!this.available) return;
+    this.autoQueue.add(trackId);
+    this.drainAuto();
+  }
+
+  /**
+   * Enfileira a tradução automática de todas as músicas já tocadas por alguma conta. Roda no boot e
+   * de tempos em tempos, para pegar as que ficaram para trás com os computadores desligados.
+   */
+  queuePlayed() {
+    if (!this.available) return;
+    const played = this.db
+      .query<{ id: number }, []>("SELECT track_id AS id FROM plays GROUP BY track_id ORDER BY MAX(played_at) DESC")
+      .all();
+    for (const { id } of played) this.autoQueue.add(id);
+    this.drainAuto();
+  }
+
+  /** Termina quando a fila da tradução automática esvazia. */
+  autoIdle(): Promise<void> {
+    return this.autoRun ?? Promise.resolve();
+  }
+
+  private drainAuto() {
+    if (this.autoRun) return;
+    this.autoRun = (async () => {
+      while (this.autoQueue.size > 0) {
+        const id = this.autoQueue.values().next().value as number;
+        this.autoQueue.delete(id);
+        const track = this.db
+          .query<{ path: string }, { id: number }>("SELECT path FROM tracks WHERE id = $id")
+          .get({ id });
+        if (!track) continue;
+        let key: string | undefined;
+        try {
+          const lyrics = await readLyrics(toAbsolute(this.library.root, track.path));
+          if (!lyrics) continue;
+          key = translationKey(lyrics);
+          if (this.autoFailed.has(key)) continue;
+          await this.translateWithSource(lyrics);
+        } catch (error) {
+          // Computadores desligados: desiste da fila; a próxima música tocada ou a próxima
+          // passada de queuePlayed tenta de novo.
+          if (error instanceof TranslationOfflineError || error instanceof TranslationUnavailableError) {
+            this.autoQueue.clear();
+            break;
+          }
+          if (key) this.autoFailed.add(key);
+        }
+      }
+    })().finally(() => {
+      this.autoRun = null;
+      // Uma música tocada depois do último item, mas antes do finally, ainda precisa ser traduzida.
+      if (this.autoQueue.size > 0) this.drainAuto();
+    });
   }
 
   listJobs(): TranslationJob[] {

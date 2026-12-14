@@ -128,7 +128,7 @@ describe("conversão para Opus", () => {
       expect(res.status).toBe(503);
       const download = await offline.api(token, "/downloads", {
         method: "POST",
-        body: JSON.stringify({ type: "album", id: "302127", title: "Discovery", bitrate: "opus" }),
+        body: JSON.stringify({ type: "album", id: "302127", title: "Discovery" }),
       });
       expect(download.status).toBe(400);
       expect(((await download.json()) as { error: string }).error).toContain("ffmpeg");

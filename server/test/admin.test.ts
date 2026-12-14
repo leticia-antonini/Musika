@@ -142,7 +142,7 @@ test("downloads buscam no Deezer por nome e enfileiram o item escolhido", async 
     const post = await searchEnv.app.request(`${ORIGIN}/admin/downloads`, {
       method: "POST",
       headers: { Origin: ORIGIN, Cookie: cookie },
-      body: form({ type: "album", id: "abc", title: "Discovery", bitrate: "320", q: "discovery", searchType: "album" }),
+      body: form({ type: "album", id: "abc", title: "Discovery", q: "discovery", searchType: "album" }),
     });
     expect(post.status).toBe(303);
     const location = new URL(post.headers.get("location") ?? "", ORIGIN);

@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { TrackDto } from "../src/library/catalog.ts";
-import { type LyricsTranslation, ollamaTranslate, type TranslateApi } from "../src/library/translate.ts";
+import {
+  type LyricsTranslation,
+  LyricsTranslator,
+  ollamaTranslate,
+  type TranslateApi,
+} from "../src/library/translate.ts";
 import { makeTaggedWav, setup, type TestEnv } from "./helpers.ts";
 
 /** Tradutor falso: troca o texto por "PT:<texto>" e guarda os pedidos. */
@@ -191,6 +196,55 @@ describe("traduzir todas as letras", () => {
     await env.addUser("adm", "admin");
     const res = await env.api(await env.login("adm"), "/admin/jobs/translate", { method: "POST", body: "{}" });
     expect(res.status).toBe(503);
+  });
+});
+
+describe("tradução automática das músicas tocadas", () => {
+  let env: TestEnv;
+  afterEach(() => env.cleanup());
+
+  async function prepare(translateApi: TranslateApi | undefined) {
+    env = await setup({ translateApi });
+    for (const n of ["01", "02"]) {
+      await env.writeFile(`Banda/${n}.wav`, await makeTaggedWav({ title: n, artist: "Banda", album: "Disco" }));
+      await env.writeFile(`Banda/${n}.lrc`, new TextEncoder().encode(`[00:01.00]Hello ${n}`));
+    }
+    await env.library.scan();
+    await env.addUser("ana");
+    const token = await env.login("ana");
+    const tracks = (await (await env.api(token, "/tracks")).json()) as TrackDto[];
+    const play = (id: number) => env.api(token, "/plays", { method: "POST", body: JSON.stringify({ trackId: id }) });
+    return { tracks, play };
+  }
+
+  test("tocar uma música traduz a letra dela em segundo plano", async () => {
+    const fake = fakeTranslator();
+    const { tracks, play } = await prepare(fake.api);
+    const first = tracks.find((t) => t.title === "01") as TrackDto;
+    expect((await play(first.id)).status).toBe(204);
+    await env.translator.autoIdle();
+    expect(fake.calls).toEqual([["Hello 01"]]);
+
+    // Tocar de novo não traduz outra vez.
+    await play(first.id);
+    await env.translator.autoIdle();
+    expect(fake.calls).toHaveLength(1);
+  });
+
+  test("traduz as que já foram tocadas antes e ignora as nunca tocadas", async () => {
+    const fake = fakeTranslator();
+    const { tracks } = await prepare(undefined);
+    const second = tracks.find((t) => t.title === "02") as TrackDto;
+    env.db.query("INSERT INTO plays (user_id, track_id, played_at) VALUES (1, $id, 1)").run({ id: second.id });
+    const translator = new LyricsTranslator(env.db, env.library, env.dataDir, fake.api);
+    translator.queuePlayed();
+    await translator.autoIdle();
+    expect(fake.calls).toEqual([["Hello 02"]]);
+  });
+
+  test("sem Ollama, tocar continua funcionando", async () => {
+    const { tracks, play } = await prepare(undefined);
+    expect((await play((tracks[0] as TrackDto).id)).status).toBe(204);
   });
 });
 

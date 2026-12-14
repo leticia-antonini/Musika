@@ -85,7 +85,6 @@ export async function setup(
   const library = new Library(db, libraryDir, dataDir);
   const transcoder = new Transcoder(library, {
     ffmpegPath: options.ffmpegPath ?? config.ffmpegPath,
-    opusBitrate: config.opusBitrate,
   });
   const offline = () => Promise.reject(new Error("Sem rede nos testes."));
   const lyrics = new LyricsFetcher(db, library, options.lrclibApi === undefined ? offline : options.lrclibApi);
@@ -96,7 +95,6 @@ export async function setup(
       email: config.deemixEmail,
       password: config.deemixPassword,
       recaptchaToken: config.deemixRecaptchaToken,
-      bitrate: config.downloaderBitrate,
       maxConcurrent: config.downloaderMaxConcurrent,
     },
     transcoder,

@@ -5,6 +5,7 @@ import { parseFile } from "music-metadata/node";
 import { Downloader, deemixFailure, reasonsText } from "../src/downloader.ts";
 import type { AlbumDto, TrackDto } from "../src/library/catalog.ts";
 import { movePath } from "../src/library/files.ts";
+import { Transcoder } from "../src/library/transcode.ts";
 import { makeTaggedWav, makeWav, setup, type TestEnv } from "./helpers.ts";
 
 let env: TestEnv;
@@ -73,7 +74,7 @@ describe("downloads", () => {
     await env.addUser("root", "admin");
     const response = await env.api(await env.login("root"), "/downloads", {
       method: "POST",
-      body: JSON.stringify({ type: "track", id: "123", title: "Faixa", bitrate: "320" }),
+      body: JSON.stringify({ type: "track", id: "123", title: "Faixa" }),
     });
     expect(response.status).toBe(503);
   });
@@ -99,10 +100,10 @@ describe("downloads", () => {
         email: undefined,
         password: undefined,
         recaptchaToken: undefined,
-        bitrate: "320",
         maxConcurrent: 0,
       },
-      env.transcoder,
+      // Todo download vira Opus, então precisa de um ffmpeg; aqui basta existir um executável.
+      new Transcoder(env.library, { ffmpegPath: "sh" }),
     );
     expect(() => downloader.enqueue({ type: "playlist" as "track", id: "1", title: "x" })).toThrow();
     expect(() => downloader.enqueue({ type: "track", id: "abc", title: "x" })).toThrow();
@@ -119,7 +120,6 @@ describe("downloads", () => {
         email: "conta@example.com",
         password: "senha",
         recaptchaToken: undefined,
-        bitrate: "320",
         maxConcurrent: 1,
       },
       env.transcoder,

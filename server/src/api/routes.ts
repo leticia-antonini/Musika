@@ -5,7 +5,7 @@ import pkg from "../../package.json" with { type: "json" };
 import { clientIp, tooManyAttempts } from "../auth/ratelimit.ts";
 import { createSession, deleteSession, resolveSession } from "../auth/sessions.ts";
 import { setPassword, verifyPassword } from "../auth/users.ts";
-import { BITRATES, DeezerNotFoundError, DOWNLOAD_KINDS } from "../downloader.ts";
+import { DeezerNotFoundError, DOWNLOAD_KINDS } from "../downloader.ts";
 import {
   type AppEnv,
   badRequest,
@@ -138,14 +138,13 @@ export function apiRoutes(deps: Deps) {
         type: z.enum(DOWNLOAD_KINDS),
         id: z.string().regex(/^\d{1,20}$/),
         title: z.string().trim().max(300),
-        bitrate: z.enum(BITRATES).optional(),
       }),
     );
     if (!downloader.enabled) {
       return c.json({ error: "Configure email/senha do Deezer ou ARL no servidor." }, 503);
     }
     try {
-      return c.json(downloader.enqueue(body, body.bitrate), 202);
+      return c.json(downloader.enqueue(body), 202);
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : String(error) }, 400);
     }
@@ -338,6 +337,8 @@ export function apiRoutes(deps: Deps) {
   api.post("/plays", async (c) => {
     const body = await parseJson(c, z.object({ trackId: z.number().int() }));
     if (!userdata.recordPlay(db, c.get("user").id, body.trackId)) notFound();
+    // Música tocada ganha a tradução da letra em segundo plano, para estar pronta na próxima vez.
+    translator.queueTrack(body.trackId);
     return c.body(null, 204);
   });
   api.get("/plays/recent", (c) => c.json(userdata.recentlyPlayed(db, c.get("user").id, pageParams(c, 20).limit)));

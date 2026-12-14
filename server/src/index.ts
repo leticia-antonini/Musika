@@ -21,7 +21,7 @@ import { type WsData, websocketHandlers } from "./ws.ts";
 const config = loadConfig();
 const db = openDatabase(join(config.dataDir, "musika.db"));
 const library = new Library(db, config.libraryDir, config.dataDir);
-const transcoder = new Transcoder(library, { ffmpegPath: config.ffmpegPath, opusBitrate: config.opusBitrate });
+const transcoder = new Transcoder(library, { ffmpegPath: config.ffmpegPath });
 if (!transcoder.available) console.warn(`ffmpeg não encontrado (${config.ffmpegPath}): conversão para Opus desligada.`);
 const lyrics = new LyricsFetcher(db, library, config.lrclibUrl ? lrclibHttp(config.lrclibUrl) : null);
 const translator = new LyricsTranslator(
@@ -37,7 +37,6 @@ const downloader = new Downloader(
     email: config.deemixEmail,
     password: config.deemixPassword,
     recaptchaToken: config.deemixRecaptchaToken,
-    bitrate: config.downloaderBitrate,
     maxConcurrent: config.downloaderMaxConcurrent,
   },
   transcoder,
@@ -98,3 +97,7 @@ const runScan = () =>
 runScan();
 if (config.scanIntervalMinutes > 0) setInterval(runScan, config.scanIntervalMinutes * 60_000);
 setInterval(() => purgeExpiredSessions(db), 6 * 3600_000);
+// Tradução automática das letras das músicas já tocadas: as que faltam (ou que ficaram para trás com
+// os computadores de tradução desligados) entram na fila no boot e a cada hora.
+translator.queuePlayed();
+setInterval(() => translator.queuePlayed(), 3600_000);

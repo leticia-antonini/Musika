@@ -36,8 +36,6 @@ A imagem do servidor fica em `ghcr.io/leticia-antonini/musika-server` (amd64 e a
    # MUSIKA_DEEMIX_PASSWORD=...                    # senha Deezer; segredo do servidor
    # MUSIKA_DEEMIX_RECAPTCHA_TOKEN=...             # opcional, curto prazo, se login exigir reCAPTCHA
    # MUSIKA_DEEMIX_ARL=...                         # fallback opcional; também é segredo
-   # MUSIKA_DOWNLOADER_BITRATE=320                # 128, 320, flac ou opus
-   # MUSIKA_OPUS_BITRATE=128                      # kbps do Opus (32 a 256)
    # MUSIKA_DOWNLOADER_MAX_CONCURRENT=1
    # MUSIKA_TRUST_PROXY=true                       # só atrás de um proxy reverso (veja abaixo)
    ```
@@ -114,7 +112,7 @@ Coloque um arquivo `.lrc` com o mesmo nome da música na mesma pasta (ex.: `Band
 
 ### Tradução
 
-O botão **Traduzir** na letra do app mostra a tradução para português brasileiro embaixo de cada linha. Quem traduz é um modelo de linguagem no [Ollama](https://ollama.com), que pode rodar em outro computador com placa de vídeo (pela rede local ou pelo Tailscale). Nada é traduzido sem alguém pedir. Cada letra é traduzida uma vez só, com a letra inteira como contexto e sem repetir o refrão, e a tradução fica guardada em `MUSIKA_DATA_DIR/translations` para todas as contas, mesmo com aquele computador desligado depois. Se o `.lrc` mudar, ela é refeita. Letras que já estão em português não são traduzidas.
+O botão **Traduzir** na letra do app mostra a tradução para português brasileiro embaixo de cada linha. Quem traduz é um modelo de linguagem no [Ollama](https://ollama.com), que pode rodar em outro computador com placa de vídeo (pela rede local ou pelo Tailscale). Além do botão, toda música tocada tem a letra traduzida em segundo plano, uma por vez, para a tradução já estar pronta na próxima vez. As que já foram tocadas antes entram nessa fila quando o servidor inicia e a cada hora, o que também pega as que ficaram para trás enquanto os computadores estavam desligados. Cada letra é traduzida uma vez só, com a letra inteira como contexto e sem repetir o refrão, e a tradução fica guardada em `MUSIKA_DATA_DIR/translations` para todas as contas, mesmo com aquele computador desligado depois. Se o `.lrc` mudar, ela é refeita. Letras que já estão em português não são traduzidas.
 
 No computador com a placa de vídeo:
 
@@ -154,7 +152,7 @@ Na conversão para Opus a capa embutida do original vai junto para o arquivo (ta
 
 ### Opus
 
-A imagem Docker traz um ffmpeg estático com libopus. Fora dela, instale o ffmpeg ou aponte `MUSIKA_FFMPEG_PATH`; sem ele, as opções de Opus ficam desligadas. Com a qualidade `opus`, o deemix baixa em MP3 320 e cada faixa é convertida para `.opus` a `MUSIKA_OPUS_BITRATE` kbps. Nenhuma qualidade cai para uma menor: uma faixa sem 320 (ou uma conta sem acesso a 320) falha com o motivo, em vez de virar MP3 128. O que já está na biblioteca pode ser convertido pelo botão **Converter para Opus** no painel (**Arquivos**) e no app (menu da pasta), ou por `POST /api/v1/transcodes` com `{ path }`. A conversão troca o arquivo no lugar: o `.opus` herda as tags, a faixa mantém o id (playlists, favoritos e histórico continuam valendo), a letra `.lrc` continua associada, a capa embutida vai junto (e para `cover.jpg` na pasta, se não houver) e **o original é apagado**.
+A imagem Docker traz um ffmpeg estático com libopus. Fora dela, instale o ffmpeg ou aponte `MUSIKA_FFMPEG_PATH`; sem ele, os downloads e a conversão ficam desligados. Não há escolha de qualidade: o deemix sempre baixa em MP3 320 e cada faixa é convertida para `.opus` a 128 kbps. Nada cai para uma qualidade menor: uma faixa sem 320 (ou uma conta sem acesso a 320) falha com o motivo, em vez de virar MP3 128. O que já está na biblioteca pode ser convertido pelo botão **Converter para Opus** no painel (**Arquivos**) e no app (menu da pasta), ou por `POST /api/v1/transcodes` com `{ path }`. A conversão troca o arquivo no lugar: o `.opus` herda as tags, a faixa mantém o id (playlists, favoritos e histórico continuam valendo), a letra `.lrc` continua associada, a capa embutida vai junto (e para `cover.jpg` na pasta, se não houver) e **o original é apagado**.
 
 **Baixar de novo em 320** (painel, **Arquivos**, na raiz ou numa pasta) troca as músicas em menos de 300 kbps, e os Opus convertidos de um arquivo assim ou de origem desconhecida (convertidos antes da 0.12.3), pela mesma faixa do Deezer em MP3 320 convertida para Opus. A faixa é achada pelo ISRC gravado no arquivo ou por artista, título e duração. O que não está no Deezer fica como está. O arquivo é trocado no lugar: a faixa mantém o id e a letra, e metadados editados no painel continuam valendo; os demais passam a ser os do Deezer. Precisa das credenciais do Deezer, de uma conta com acesso a 320, e do ffmpeg.
 

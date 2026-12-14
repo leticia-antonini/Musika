@@ -93,7 +93,6 @@ export interface DownloaderConfig {
   email: string | undefined;
   password: string | undefined;
   recaptchaToken: string | undefined;
-  bitrate: string;
   maxConcurrent: number;
 }
 
@@ -125,15 +124,9 @@ type DeemixRuntime = {
   ) => Promise<DeemixDownloadObject | DeemixDownloadObject[]>;
 };
 
-const FORMATS: Record<string, number> = {
-  "128": TrackFormats.MP3_128,
-  "320": TrackFormats.MP3_320,
-  flac: TrackFormats.FLAC,
-  // Opus: baixa em MP3 320 e converte com o ffmpeg depois (em Opus 128 o FLAC não faz diferença).
-  opus: TrackFormats.MP3_320,
-};
-
-export const BITRATES = ["128", "320", "flac", "opus"] as const;
+/** Todo download é em MP3 320 e vira Opus 128 com o ffmpeg depois (em Opus 128 o FLAC não faz diferença). */
+const DOWNLOAD_FORMAT = TrackFormats.MP3_320;
+const JOB_BITRATE = "opus";
 
 const SEARCH_LIMIT = 15;
 
@@ -284,15 +277,6 @@ export class Downloader {
     this.deezerApi = { ...defaultDeezerApi, ...deezerApi };
   }
 
-  /** Opus depende do ffmpeg no servidor. */
-  get opusAvailable() {
-    return this.transcoder.available;
-  }
-
-  get opusBitrate() {
-    return this.transcoder.opusBitrate;
-  }
-
   get enabled() {
     return Boolean(this.config.arl?.trim() || (this.config.email?.trim() && this.config.password));
   }
@@ -367,14 +351,13 @@ export class Downloader {
     return lists.flat();
   }
 
-  enqueue(target: DownloadTarget, bitrate = this.config.bitrate): DownloadJob {
+  enqueue(target: DownloadTarget): DownloadJob {
     if (!this.enabled) {
       throw new Error("Configure email e senha do Deezer ou um ARL no servidor para habilitar downloads.");
     }
     if (!DOWNLOAD_KINDS.includes(target.type)) throw new Error("Tipo de item inválido.");
     if (!/^\d{1,20}$/.test(target.id)) throw new Error("Item do Deezer inválido.");
-    if (!(bitrate in FORMATS)) throw new Error("Qualidade inválida.");
-    if (bitrate === "opus" && !this.transcoder.available) {
+    if (!this.transcoder.available) {
       throw new Error("O ffmpeg não está disponível no servidor, então não dá para converter para Opus.");
     }
 
@@ -383,7 +366,7 @@ export class Downloader {
       type: target.type,
       deezerId: target.id,
       title: target.title.trim().slice(0, 300) || `${target.type} ${target.id}`,
-      bitrate,
+      bitrate: JOB_BITRATE,
       status: "queued",
       createdAt: Date.now(),
       progress: 0,
@@ -449,8 +432,7 @@ export class Downloader {
         generateDownloadObject,
       } = (await import("@karlincoder/deemix")) as unknown as DeemixRuntime;
 
-      const format = FORMATS[job.bitrate];
-      if (format === undefined) throw new Error("Qualidade inválida.");
+      const format = DOWNLOAD_FORMAT;
 
       const deezer = new Deezer();
       await this.authenticate(deezer);
@@ -531,7 +513,7 @@ export class Downloader {
         job.progress = Math.min(99, Math.floor(((index + 1) / items.length) * 100));
       }
 
-      const transcodeErrors = job.bitrate === "opus" ? await this.transcodeAll(job, downloadedFiles) : [];
+      const transcodeErrors = await this.transcodeAll(job, downloadedFiles);
 
       let scanError: string | undefined;
       try {

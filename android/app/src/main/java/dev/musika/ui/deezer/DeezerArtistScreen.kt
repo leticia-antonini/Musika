@@ -147,7 +147,6 @@ fun DeezerArtistScreen(vm: DeezerArtistViewModel, name: String) {
                                     Modifier.padding(start = ButtonDefaults.IconSpacing),
                                 )
                             }
-                            QualityMenu()
                         }
                     }
                 }

@@ -186,7 +186,7 @@ data class DownloadSearchResult(
 )
 
 @Serializable
-data class DownloadRequest(val type: DownloadKind, val id: String, val title: String, val bitrate: String? = null)
+data class DownloadRequest(val type: DownloadKind, val id: String, val title: String)
 
 @Serializable
 enum class DownloadStatus {

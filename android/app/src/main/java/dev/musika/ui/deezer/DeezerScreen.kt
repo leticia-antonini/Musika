@@ -34,14 +34,12 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Schedule
@@ -50,8 +48,6 @@ import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -115,17 +111,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** Qualidade pedida ao servidor; [wire] nulo usa o padrão configurado lá. */
-enum class Quality(val label: String, val wire: String?) {
-    Default("Padrão do servidor", null),
-    Mp3Low("MP3 128 kbps", "128"),
-    Mp3High("MP3 320 kbps", "320"),
-    Flac("FLAC", "flac"),
-
-    /** Baixa em FLAC e o servidor converte com o ffmpeg (bitrate definido lá). */
-    Opus("Opus", "opus"),
-}
-
 /** Estado do botão de baixar de um resultado. */
 enum class SendState { Sending, Sent }
 
@@ -180,12 +165,12 @@ class DeezerViewModel(private val app: AppContainer) : ViewModel() {
     /** Jobs com erro sendo reenviados agora (pelo id do job antigo). */
     val retrying = mutableStateMapOf<String, Boolean>()
 
-    /** Manda de novo para a fila o mesmo item, com a mesma qualidade do job que falhou. */
+    /** Manda de novo para a fila o mesmo item do job que falhou. */
     fun retry(job: DownloadJob, onError: (String) -> Unit) {
         if (retrying[job.id] == true) return
         retrying[job.id] = true
         viewModelScope.launch {
-            attempt { app.api.enqueueDownload(DownloadRequest(job.type, job.deezerId, job.title, job.bitrate)) }
+            attempt { app.api.enqueueDownload(DownloadRequest(job.type, job.deezerId, job.title)) }
                 .onSuccess { new ->
                     app.jobs.put { it.copy(downloads = listOf(new) + it.downloads.filter { d -> d.id != new.id }) }
                 }
@@ -234,7 +219,7 @@ fun DeezerScreen(vm: DeezerViewModel) {
             val results = vm.results
             if (results == null) {
                 // Sem busca: a fila de downloads.
-                item(key = "titulo-fila") { SectionTitle("Downloads", action = { QualityMenu() }) }
+                item(key = "titulo-fila") { SectionTitle("Downloads") }
                 when (val state = jobsState) {
                     Load.Loading -> item { Box(Modifier.fillParentMaxHeight(0.5f)) { LoadingState() } }
                     is Load.Error -> Unit // a fila vem do WebSocket, que reconecta sozinho
@@ -262,7 +247,7 @@ fun DeezerScreen(vm: DeezerViewModel) {
                     items(active, key = { "ativo-" + it.id }) { JobRow(it, Modifier.animateItem()) }
                 }
                 item(key = "titulo-resultados") {
-                    SectionTitle("Resultados", action = { QualityMenu() })
+                    SectionTitle("Resultados")
                 }
                 when (results) {
                     Load.Loading -> item { Box(Modifier.fillParentMaxHeight(0.5f)) { LoadingState() } }
@@ -327,28 +312,6 @@ private fun KindFilter(selected: DownloadKind?, onSelect: (DownloadKind?) -> Uni
                 modifier = Modifier.weight(1f),
             ) {
                 Text(label, maxLines = 1)
-            }
-        }
-    }
-}
-
-@Composable
-internal fun QualityMenu() {
-    val quality = DownloadQuality.value
-    val onChange = { q: Quality -> DownloadQuality.value = q }
-    var open by remember { mutableStateOf(false) }
-    Box {
-        TextButton(onClick = { open = true }) {
-            Text(quality.label)
-            Icon(Icons.Rounded.ExpandMore, "Escolher qualidade", Modifier.size(18.dp))
-        }
-        DropdownMenu(open, onDismissRequest = { open = false }) {
-            Quality.entries.forEach { q ->
-                DropdownMenuItem(
-                    text = { Text(q.label) },
-                    leadingIcon = { if (q == quality) Icon(Icons.Rounded.Check, null) },
-                    onClick = { open = false; onChange(q) },
-                )
             }
         }
     }
@@ -435,14 +398,6 @@ internal fun DownloadButton(state: SendState?, title: String, onDownload: () -> 
     }
 }
 
-/** "flac" → FLAC; "320" → MP3 320 kbps; "opus" → Opus. */
-fun bitrateLabel(bitrate: String): String = when {
-    bitrate.equals("flac", ignoreCase = true) || bitrate == "9" -> "FLAC"
-    bitrate.equals("opus", ignoreCase = true) -> "Opus"
-    bitrate.all { it.isDigit() } -> "MP3 $bitrate kbps"
-    else -> bitrate.uppercase()
-}
-
 /** Linha de status de um job, em português. */
 fun statusLabel(job: DownloadJob): String = when (job.status) {
     DownloadStatus.Queued -> "Na fila"
@@ -486,7 +441,7 @@ private fun JobRow(job: DownloadJob, modifier: Modifier = Modifier, retry: Retry
         supportingContent = {
             Column {
                 Text(
-                    "${kindLabel(job.type)} · ${bitrateLabel(job.bitrate)} · ${statusLabel(job)}",
+                    "${kindLabel(job.type)} · ${statusLabel(job)}",
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

@@ -16,13 +16,6 @@ class DeezerLabelsTest {
         status = status, createdAt = 0, progress = progress, completedTracks = ok, failedTracks = failed,
     )
 
-    @Test fun bitrate() {
-        assertEquals("FLAC", bitrateLabel("flac"))
-        assertEquals("MP3 320 kbps", bitrateLabel("320"))
-        assertEquals("MP3 128 kbps", bitrateLabel("128"))
-        assertEquals("Opus", bitrateLabel("opus"))
-    }
-
     @Test fun retry() {
         val failed = job(DownloadStatus.Failed)
         assertTrue(canRetry(failed, listOf(failed)))
