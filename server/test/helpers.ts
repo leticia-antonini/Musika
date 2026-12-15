@@ -14,6 +14,7 @@ import { CoverFetcher, type CoverSources } from "../src/library/covers.ts";
 import { Library } from "../src/library/library.ts";
 import { type LrclibApi, LyricsFetcher } from "../src/library/lrclib.ts";
 import { Organizer } from "../src/library/organize.ts";
+import { AlbumRegrouper } from "../src/library/regroup.ts";
 import { LibraryStats } from "../src/library/stats.ts";
 import { Transcoder } from "../src/library/transcode.ts";
 import { LyricsTranslator, type TranslateApi } from "../src/library/translate.ts";
@@ -109,6 +110,7 @@ export async function setup(
   );
   const translator = new LyricsTranslator(db, library, dataDir, options.translateApi ?? null);
   const organizer = new Organizer(db, library);
+  const regrouper = new AlbumRegrouper(db, library);
   const upgrader = new Upgrader(db, library, transcoder, {
     trackByIsrc: offline,
     searchTracks: offline,
@@ -125,6 +127,7 @@ export async function setup(
     lyrics,
     translator,
     organizer,
+    regrouper,
     covers,
     upgrader,
     loginLimiter: new LoginLimiter(),
@@ -177,6 +180,7 @@ export async function setup(
     transcoder,
     lyrics,
     organizer,
+    regrouper,
     covers,
     upgrader,
     translator,

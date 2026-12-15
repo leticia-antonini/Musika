@@ -12,6 +12,7 @@ import { CoverFetcher, httpCoverDownload } from "./library/covers.ts";
 import { Library } from "./library/library.ts";
 import { LyricsFetcher, lrclibHttp } from "./library/lrclib.ts";
 import { Organizer } from "./library/organize.ts";
+import { AlbumRegrouper } from "./library/regroup.ts";
 import { LibraryStats } from "./library/stats.ts";
 import { Transcoder } from "./library/transcode.ts";
 import { LyricsTranslator, ollamaTranslate } from "./library/translate.ts";
@@ -68,6 +69,7 @@ const deps: Omit<Deps, "events"> = {
   lyrics,
   translator,
   organizer: new Organizer(db, library),
+  regrouper: new AlbumRegrouper(db, library),
   upgrader,
   covers: new CoverFetcher(db, library, {
     searchAlbums: (query) => defaultDeezerApi.search("album", query),

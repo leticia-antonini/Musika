@@ -1,12 +1,13 @@
 import { mkdir, rename, rm, rmdir } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
-import { parseFile } from "music-metadata/node";
+import { parseFile, updateFile } from "music-metadata/node";
 import type { DB } from "../db/index.ts";
 import { type DeezerSession, titleKey } from "../downloader.ts";
+import { getTrack } from "./catalog.ts";
 import { replaceTrackFile } from "./files.ts";
 import type { Library } from "./library.ts";
 import { normalizeRel, toAbsolute } from "./paths.ts";
-import type { Transcoder } from "./transcode.ts";
+import { readSource, type Transcoder } from "./transcode.ts";
 
 /** Abaixo disso (kbps), a faixa é candidata a ser baixada de novo. */
 const MIN_BITRATE = 300;
@@ -52,8 +53,10 @@ interface Candidate {
 /**
  * "Baixar de novo em 320": para as músicas em menos de 300 kbps (ou Opus convertidos de um arquivo
  * assim, ou de origem desconhecida), acha a faixa no Deezer pelo ISRC (ou por artista, título e
- * duração), baixa em MP3 320 sem cair para 128, converte para Opus e troca o arquivo no lugar. A faixa
- * mantém o id, a letra .lrc (mesmo nome) e os metadados editados no painel.
+ * duração), baixa em MP3 320 sem cair para 128, converte para Opus e troca o arquivo no lugar. Só o áudio
+ * muda: a faixa mantém o id, a letra .lrc (mesmo nome), a capa e os metadados que tinha (título, artistas,
+ * álbum, número), gravados no arquivo novo. A versão achada pode ser de outro lançamento (um single, uma
+ * coletânea), e as tags dela tiravam a faixa do álbum.
  */
 export class Upgrader {
   private readonly jobs = new Map<string, UpgradeJob>();
@@ -201,9 +204,13 @@ export class Upgrader {
     const partAbs = join(dir, `.${stem}.opus.part`);
     const dstRel = `${track.path.slice(0, track.path.length - extname(track.path).length)}.opus`;
     const dstAbs = toAbsolute(this.library.root, dstRel);
+    const tags = getTrack(this.db, track.id);
+    if (!tags) throw new Error("A faixa saiu da biblioteca.");
     let sourceBitrate: number | null;
     try {
-      sourceBitrate = await this.transcoder.encode(downloaded, partAbs);
+      // A capa do arquivo atual (ou nenhuma, e vale a da pasta), não a do lançamento achado no Deezer.
+      const { picture } = await readSource(curAbs);
+      sourceBitrate = await this.transcoder.encode(downloaded, partAbs, picture);
       if (sourceBitrate !== null && sourceBitrate < MIN_BITRATE) {
         throw new Error(`O Deezer entregou ${sourceBitrate} kbps, não 320.`);
       }
@@ -216,6 +223,21 @@ export class Upgrader {
           await rm(curAbs, { force: true });
         } else {
           await rename(partAbs, dstAbs);
+        }
+        try {
+          await updateFile(dstAbs, {
+            title: tags.title,
+            artist: tags.artists.map((a) => a.name).join("; "),
+            album: tags.albumTitle,
+            albumArtist: tags.albumArtistName,
+            year: tags.year,
+            track: { no: tags.trackNo },
+            disk: { no: tags.discNo },
+            genres: tags.genre ? [tags.genre] : null,
+          });
+        } catch {
+          // Sem gravar as tags, a releitura pegaria as do Deezer: a faixa fica travada com as do banco.
+          this.db.query("UPDATE tracks SET metadata_locked = 1 WHERE id = $id").run({ id: track.id });
         }
         const scan = await this.library.scanPaths([dstRel]);
         if (scan.errors[0]) throw new Error(`Baixada, mas a leitura do .opus falhou: ${scan.errors[0].error}`);

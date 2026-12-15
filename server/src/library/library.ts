@@ -312,7 +312,8 @@ export class Library {
     return this.storeCover(pic.data, pic.format);
   }
 
-  private async findFolderCover(dir: string): Promise<string | null> {
+  /** Capa da pasta (`cover.jpg` e afins), guardada em `coversDir`; o id dela ou null. */
+  async findFolderCover(dir: string): Promise<string | null> {
     let entries: string[];
     try {
       entries = await readdir(dir);

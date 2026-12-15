@@ -11,6 +11,7 @@ import type { CoverFetcher } from "./library/covers.ts";
 import type { Library } from "./library/library.ts";
 import type { LyricsFetcher } from "./library/lrclib.ts";
 import type { Organizer } from "./library/organize.ts";
+import type { AlbumRegrouper } from "./library/regroup.ts";
 import type { LibraryStats } from "./library/stats.ts";
 import type { Transcoder } from "./library/transcode.ts";
 import type { LyricsTranslator } from "./library/translate.ts";
@@ -26,6 +27,8 @@ export interface Deps {
   lyrics: LyricsFetcher;
   translator: LyricsTranslator;
   organizer: Organizer;
+  /** Reagrupar álbuns pelas pastas (só no painel). */
+  regrouper: AlbumRegrouper;
   covers: CoverFetcher;
   upgrader: Upgrader;
   loginLimiter: LoginLimiter;

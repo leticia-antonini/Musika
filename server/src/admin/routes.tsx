@@ -50,6 +50,7 @@ export function adminRoutes({
   transcoder,
   lyrics,
   organizer,
+  regrouper,
   covers,
   upgrader,
   translator,
@@ -111,6 +112,27 @@ export function adminRoutes({
                       traduzida(s)
                       {job.failed ? ` · ${job.failed} com erro` : ""}
                     </div>
+                    {job.current && <div class="muted">{job.current}</div>}
+                    <Bar job={job} />
+                  </td>
+                  <td>{job.error ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {!path && regrouper.list().length > 0 && (
+        <div class="card">
+          <h2>Reagrupar álbuns pelas pastas</h2>
+          <table>
+            <tbody>
+              {regrouper.list().map((job) => (
+                <tr>
+                  <td>{TRANSCODE_LABELS[job.status].replace("Convertendo", "Reagrupando")}</td>
+                  <td>
+                    {job.done}/{job.total} faixa(s) · {job.moved} de volta ao álbum
+                    {job.failed ? ` · ${job.failed} com erro` : ""}
                     {job.current && <div class="muted">{job.current}</div>}
                     <Bar job={job} />
                   </td>
@@ -524,6 +546,24 @@ export function adminRoutes({
               </button>
             </form>
           )}
+          {!path && (
+            <form
+              class="inline"
+              method="post"
+              action="/admin/library/regroup"
+              onsubmit={confirmSubmit(
+                "Devolver ao álbum da pasta (Artista/Álbum) as músicas que estão nela mas com as tags de outro álbum? O álbum, o número (do nome do arquivo) e a capa são gravados no arquivo. Músicas editadas no painel ficam como estão.",
+              )}
+            >
+              <button
+                class="secondary"
+                type="submit"
+                title="Junta de volta as músicas que o 'Baixar de novo em 320' tirou do álbum"
+              >
+                Reagrupar álbuns
+              </button>
+            </form>
+          )}
           {downloader.enabled && transcoder.available && (
             <form
               class="inline"
@@ -725,6 +765,11 @@ export function adminRoutes({
       return back(c, libraryAt(path), "err", error instanceof Error ? error.message : String(error));
     }
     return back(c, libraryAt(path), "ok", "Tradução das letras adicionada à fila. O progresso aparece abaixo.");
+  });
+
+  admin.post("/library/regroup", (c) => {
+    regrouper.start();
+    return back(c, libraryAt(""), "ok", "Reagrupamento dos álbuns adicionado à fila. O progresso aparece abaixo.");
   });
 
   admin.post("/library/covers", (c) => {

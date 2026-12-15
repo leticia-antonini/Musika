@@ -1,7 +1,8 @@
 import type { Deps } from "./http.ts";
 
 /** As listas de tarefas que o app e o painel acompanham ao vivo. */
-export const JOB_LISTS = ["downloads", "transcodes", "lyrics", "tasks"] as const;
+/** `regroups` só aparece no painel; o app ignora a chave. */
+export const JOB_LISTS = ["downloads", "transcodes", "lyrics", "tasks", "regroups"] as const;
 export type JobList = (typeof JOB_LISTS)[number];
 export type JobLists = Record<JobList, unknown[]>;
 
@@ -46,6 +47,7 @@ export class JobEvents {
         transcodes: () => deps.transcoder.list(),
         lyrics: () => deps.lyrics.list(),
         tasks: () => adminTasks(deps),
+        regroups: () => deps.regrouper.list(),
       },
       intervalMs,
     );

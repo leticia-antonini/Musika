@@ -74,7 +74,7 @@ test("app: tudo na 1ª mensagem, depois só o que muda, e o estado continua ao r
   const wsUrl = `${url.replace("http", "ws")}/api/v1/events`;
 
   const first = connect(wsUrl, headers);
-  expect(await first.next()).toEqual({ downloads: [], transcodes: [], lyrics: [], tasks: [] });
+  expect(await first.next()).toEqual({ downloads: [], transcodes: [], lyrics: [], tasks: [], regroups: [] });
 
   env.translator.start("");
   const running = await first.next((m) => (m.tasks as Task[] | undefined)?.[0]?.status === "running");

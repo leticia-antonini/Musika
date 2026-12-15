@@ -30,13 +30,13 @@ export interface TranscodeJob {
   error?: string;
 }
 
-interface Picture {
+export interface Picture {
   format: string;
   data: Uint8Array;
 }
 
 /** A capa embutida no original (a primeira; capas enormes ficam de fora) e o bitrate dele, em kbps. */
-async function readSource(abs: string): Promise<{ picture: Picture | null; bitrate: number | null }> {
+export async function readSource(abs: string): Promise<{ picture: Picture | null; bitrate: number | null }> {
   try {
     const meta = await parseFile(abs, { skipPostHeaders: true });
     const bitrate = meta.format.bitrate ? Math.round(meta.format.bitrate / 1000) : null;
@@ -126,12 +126,13 @@ export class Transcoder {
 
   /**
    * Codifica `srcAbs` em Opus no arquivo `dstAbs` (que deve começar com ponto, para a varredura ignorar
-   * enquanto o ffmpeg escreve) e devolve o bitrate do original, em kbps. A capa vai junto.
+   * enquanto o ffmpeg escreve) e devolve o bitrate do original, em kbps. A capa vai junto: a do original,
+   * ou [cover] quando dado (null: sem capa).
    */
-  async encode(srcAbs: string, dstAbs: string): Promise<number | null> {
+  async encode(srcAbs: string, dstAbs: string, cover?: Picture | null): Promise<number | null> {
     const dir = dirname(dstAbs);
     const source = await readSource(srcAbs);
-    const picture = source.picture;
+    const picture = cover === undefined ? source.picture : cover;
     // O muxer Ogg do ffmpeg não aceita a capa como stream; ela vai na tag METADATA_BLOCK_PICTURE, por um
     // arquivo ffmetadata (a capa em base64 não cabe numa linha de comando).
     const metaAbs = `${dstAbs}.ffmeta`;

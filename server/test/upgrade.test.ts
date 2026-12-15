@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { parseFile } from "music-metadata/node";
 import type { UpgradeSources } from "../src/library/upgrade.ts";
 import { makeTaggedWav, setup, type TestEnv } from "./helpers.ts";
 
@@ -84,7 +85,7 @@ describe("baixar de novo em 320", () => {
       "Banda/Disco/03.wav",
     ]);
 
-    // Abertura foi editada no painel (travada): mantém os metadados. As outras ficam com as tags do Deezer.
+    // Abertura foi editada no painel (travada). Nenhuma fica com as tags do Deezer: só o áudio muda.
     env.db.query("UPDATE tracks SET metadata_locked = 1 WHERE id = $id").run({ id: abertura });
     const job = env.upgrader.start("Banda");
     await env.upgrader.idle();
@@ -92,7 +93,9 @@ describe("baixar de novo em 320", () => {
     expect(downloads).toEqual(["42", "42"]);
 
     expect(row(abertura)).toMatchObject({ path: "Banda/Disco/01.opus", title: "Abertura", source: 320 });
-    expect(row(segunda)).toMatchObject({ path: "Banda/Disco/02.opus", title: "Do Deezer", source: 320 });
+    expect(row(segunda)).toMatchObject({ path: "Banda/Disco/02.opus", title: "Segunda", source: 320 });
+    const meta = await parseFile(join(env.libraryDir, "Banda/Disco/02.opus"));
+    expect(meta.common).toMatchObject({ title: "Segunda", album: "Disco", artist: "Banda" });
     const lib = env.libraryDir;
     expect(existsSync(join(lib, "Banda/Disco/01.wav"))).toBe(false);
     expect(existsSync(join(lib, "Banda/Disco/02.lrc"))).toBe(true);
