@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parseFile } from "music-metadata/node";
 import { trackNoFromFile } from "../src/library/regroup.ts";
@@ -63,4 +64,40 @@ test("devolve ao álbum da pasta as faixas com as tags de outro lançamento", as
   await env.library.scan();
   expect(track("Banda/Disco/03 - Terceira.wav")).toMatchObject({ album: "Disco" });
   expect(env.regrouper.plan()).toEqual([]);
+});
+
+test("junta pastas que só mudam nas maiúsculas, mantendo ids, letras e capa", async () => {
+  env = await setup();
+  const wav = (title: string) => makeTaggedWav({ title, artist: "Clube", album: "Clube da Esquina" });
+  await env.writeFile("Milton/Clube da Esquina/01 - Um.wav", await wav("Um"));
+  await env.writeFile("Milton/Clube da Esquina/02 - Dois.wav", await wav("Dois"));
+  await env.writeFile("Milton/Clube da Esquina/cover.jpg", new Uint8Array([1]));
+  await env.writeFile("Milton/Clube Da Esquina/03 - Tres.wav", await wav("Tres"));
+  await env.writeFile("Milton/Clube Da Esquina/03 - Tres.lrc", new TextEncoder().encode("[00:00.00]Oi"));
+  await env.writeFile("Milton/Clube Da Esquina/02 - Dois.wav", await wav("Dois"));
+  await env.writeFile("Milton/Clube Da Esquina/cover.jpg", new Uint8Array([2]));
+  await env.writeFile("MILTON/Clube da Esquina/04 - Quatro.wav", await wav("Quatro"));
+  await env.library.scan();
+  const tres = track("Milton/Clube Da Esquina/03 - Tres.wav")?.id;
+  const quatro = track("MILTON/Clube da Esquina/04 - Quatro.wav")?.id;
+
+  const job = env.regrouper.start();
+  await env.regrouper.idle();
+  expect(job).toMatchObject({ status: "completed", mergedFolders: 2, duplicates: 1 });
+
+  const dir = join(env.libraryDir, "Milton/Clube da Esquina");
+  expect((await readdir(env.libraryDir)).sort()).toEqual(["Milton"]);
+  expect((await readdir(join(env.libraryDir, "Milton"))).sort()).toEqual(["Clube da Esquina"]);
+  expect((await readdir(dir)).sort()).toEqual([
+    "01 - Um.wav",
+    "02 - Dois (1).wav",
+    "02 - Dois.wav",
+    "03 - Tres.lrc",
+    "03 - Tres.wav",
+    "04 - Quatro.wav",
+    "cover.jpg",
+  ]);
+  expect(track("Milton/Clube da Esquina/03 - Tres.wav")?.id).toBe(tres as number);
+  expect(track("Milton/Clube da Esquina/04 - Quatro.wav")?.id).toBe(quatro as number);
+  expect(await env.library.scan()).toMatchObject({ added: 0, removed: 0 });
 });

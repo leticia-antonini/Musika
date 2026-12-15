@@ -131,6 +131,8 @@ export function adminRoutes({
                 <tr>
                   <td>{TRANSCODE_LABELS[job.status].replace("Convertendo", "Reagrupando")}</td>
                   <td>
+                    {job.mergedFolders > 0 && `${job.mergedFolders} pasta(s) juntada(s) · `}
+                    {job.duplicates > 0 && `${job.duplicates} música(s) repetida(s) com " (1)" · `}
                     {job.done}/{job.total} faixa(s) · {job.moved} de volta ao álbum
                     {job.failed ? ` · ${job.failed} com erro` : ""}
                     {job.current && <div class="muted">{job.current}</div>}
@@ -552,7 +554,7 @@ export function adminRoutes({
               method="post"
               action="/admin/library/regroup"
               onsubmit={confirmSubmit(
-                "Devolver ao álbum da pasta (Artista/Álbum) as músicas que estão nela mas com as tags de outro álbum? O álbum, o número (do nome do arquivo) e a capa são gravados no arquivo. Músicas editadas no painel ficam como estão.",
+                'Juntar as pastas que só mudam nas maiúsculas (como "Clube Da Esquina" e "Clube da Esquina") e devolver ao álbum da pasta (Artista/Álbum) as músicas que estão nela mas com as tags de outro álbum? O álbum, o número (do nome do arquivo) e a capa são gravados no arquivo. Músicas editadas no painel ficam como estão.',
               )}
             >
               <button

@@ -171,6 +171,13 @@ export class Organizer {
     for (let i = 0; ; i++) {
       const candidate = i === 0 ? target : `${stem} (${i})${ext}`;
       if (candidate === current) return current;
+      // A própria faixa numa pasta que só muda nas maiúsculas ("Of" → "of") não ocupa o destino.
+      if (
+        candidate.toLowerCase() === current.toLowerCase() &&
+        !(await exists(toAbsolute(this.library.root, candidate)))
+      ) {
+        return candidate;
+      }
       if (!taken.has(candidate.toLowerCase()) && !(await exists(toAbsolute(this.library.root, candidate)))) {
         return candidate;
       }

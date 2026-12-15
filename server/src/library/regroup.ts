@@ -1,6 +1,7 @@
 import { basename, extname, join } from "node:path";
 import { updateFile } from "music-metadata/node";
 import type { DB } from "../db/index.ts";
+import { mergeCaseFolders } from "./casefold.ts";
 import type { Library } from "./library.ts";
 import { safeName } from "./organize.ts";
 import { parentOf, toAbsolute } from "./paths.ts";
@@ -14,6 +15,10 @@ export interface RegroupJob {
   createdAt: number;
   startedAt?: number;
   finishedAt?: number;
+  /** Pastas juntadas a outra que só mudava nas maiúsculas. */
+  mergedFolders: number;
+  /** Músicas repetidas nessas pastas, que ficaram com " (1)" no nome. */
+  duplicates: number;
   /** Faixas fora do álbum da pasta. */
   total: number;
   done: number;
@@ -61,7 +66,8 @@ export function trackNoFromFile(path: string): number | null {
 }
 
 /**
- * Conserta o que o "Baixar de novo em 320" fazia antes: a faixa ficava na pasta `Artista/Álbum`, mas
+ * Primeiro junta as pastas que só mudam nas maiúsculas (`mergeCaseFolders`). Depois conserta o que o
+ * "Baixar de novo em 320" fazia antes: a faixa ficava na pasta `Artista/Álbum`, mas
  * ganhava as tags da versão achada no Deezer (um single, uma coletânea) e saía do álbum. Numa pasta
  * organizada, o nome da pasta é o álbum (e o da pasta de cima, o artista do álbum); as faixas de outro
  * álbum voltam para ele, com o número do nome do arquivo e a capa do álbum, gravados no próprio arquivo.
@@ -85,6 +91,8 @@ export class AlbumRegrouper {
       id: `${Date.now().toString(36)}-${(++this.sequence).toString(36)}`,
       status: "queued",
       createdAt: Date.now(),
+      mergedFolders: 0,
+      duplicates: 0,
       total: 0,
       done: 0,
       moved: 0,
@@ -181,6 +189,13 @@ export class AlbumRegrouper {
     job.startedAt = Date.now();
     const errors: string[] = [];
     try {
+      // Antes: "Clube Da Esquina" e "Clube da Esquina" viram uma pasta só, e o álbum sai pelo nome dela.
+      job.current = "Juntando pastas que só mudam nas maiúsculas";
+      const merge = await this.library.withScanLock(() => mergeCaseFolders(this.library));
+      job.mergedFolders = merge.merged;
+      job.duplicates = merge.duplicates;
+      errors.push(...merge.errors.slice(0, 5));
+      job.failed += merge.errors.length;
       const fixes = this.plan();
       job.total = fixes.length;
       for (const fix of fixes) {

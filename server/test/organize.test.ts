@@ -110,6 +110,20 @@ describe("organizar pastas", () => {
     expect(certas.sort()).toEqual(["Ana/Disco/01 - Certa (1).wav", "Ana/Disco/01 - Certa.wav"]);
   });
 
+  test('pasta que só muda nas maiúsculas vai para o nome do banco, sem " (1)"', async () => {
+    // O artista "Ana" já existe; o Deezer mandou "ANA" e o deemix criou outra pasta.
+    await env.writeFile(
+      "ANA/Disco/02 - Outra.wav",
+      await makeTaggedWav({ title: "Outra", artist: "ANA", album: "Disco", track: 2 }),
+    );
+    await env.library.scan();
+    const job = env.organizer.start();
+    await env.organizer.idle();
+    expect(job.failed).toBe(0);
+    expect(readdirSync(join(env.libraryDir, "Ana/Disco")).sort()).toEqual(["01 - Certa.wav", "02 - Outra.wav"]);
+    expect(existsSync(join(env.libraryDir, "ANA"))).toBe(false);
+  });
+
   test("não espalha a capa de uma pasta com vários álbuns", async () => {
     // Avulsas soltas na raiz dividiam o cover.jpg que o deemix gravou para a primeira.
     await env.writeFile("cover.jpg", enc("capa de um single"));

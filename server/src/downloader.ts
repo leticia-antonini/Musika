@@ -1,6 +1,7 @@
 import { rm } from "node:fs/promises";
 import { extname } from "node:path";
 import { Deezer, TrackFormats } from "@karlincoder/deezer-sdk";
+import { mergeCaseFolders } from "./library/casefold.ts";
 import { albumTitlesByArtist, trackTitlesByArtist } from "./library/catalog.ts";
 import type { Library } from "./library/library.ts";
 import type { LyricsFetcher } from "./library/lrclib.ts";
@@ -522,6 +523,14 @@ export class Downloader {
         scanError = `Arquivos baixados, mas a varredura falhou: ${error instanceof Error ? error.message : String(error)}`;
       }
       this.queueLyrics(job, downloadedFiles);
+      // O Deezer nem sempre repete as maiúsculas ("Of"/"of"): o que caiu numa pasta nova vai para a que já existia.
+      const roots = new Set(
+        downloadedFiles.map((abs) => toRel(this.library.root, abs).split("/")[0]?.toLowerCase() ?? ""),
+      );
+      const merge = await this.library
+        .withScanLock(() => mergeCaseFolders(this.library, roots))
+        .catch((error) => ({ errors: [error instanceof Error ? error.message : String(error)] }));
+      if (merge.errors.length) scanError = `Baixado, mas não deu para juntar as pastas: ${merge.errors[0]}`;
       job.progress = 100;
       job.status = job.failedTracks > 0 || scanError || transcodeErrors.length ? "completed_with_errors" : "completed";
       const errors = [
