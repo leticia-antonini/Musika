@@ -2,6 +2,7 @@ import { basename, extname, join } from "node:path";
 import { updateFile } from "music-metadata/node";
 import type { DB } from "../db/index.ts";
 import { mergeCaseFolders } from "./casefold.ts";
+import { getTrack } from "./catalog.ts";
 import type { Library } from "./library.ts";
 import { safeName } from "./organize.ts";
 import { parentOf, toAbsolute } from "./paths.ts";
@@ -229,15 +230,36 @@ export class AlbumRegrouper {
       const coverId = fix.coverId ?? (await this.library.findFolderCover(join(abs, "..")));
       const cover = coverId ? Bun.file(join(this.library.coversDir, coverId)) : null;
       const picture = cover && (await cover.exists()) ? await cover.bytes() : null;
-      await updateFile(abs, {
-        album: fix.album,
-        albumArtist: fix.albumArtist,
-        year: fix.year,
-        track: { no: fix.trackNo },
-        disk: { no: fix.discNo },
-        // Sem a capa do álbum, tira a da outra versão: a varredura cai na capa da pasta.
-        picture: picture ? [{ format: cover?.type || "image/jpeg", type: "Cover (front)", data: picture }] : null,
-      });
+      try {
+        await updateFile(abs, {
+          album: fix.album,
+          albumArtist: fix.albumArtist,
+          year: fix.year,
+          track: { no: fix.trackNo },
+          disk: { no: fix.discNo },
+          // Sem a capa do álbum, tira a da outra versão: a varredura cai na capa da pasta.
+          picture: picture ? [{ format: cover?.type || "image/jpeg", type: "Cover (front)", data: picture }] : null,
+        });
+      } catch {
+        // Formato que não dá para gravar (MP3 com ID3v2.3, por exemplo): fica só no banco, travada, como
+        // uma edição do painel.
+        const current = getTrack(this.db, fix.trackId);
+        if (!current) throw new Error("A faixa saiu da biblioteca.");
+        await this.library.updateMetadata(fix.trackId, {
+          title: current.title,
+          artist: current.artists.map((a) => a.name).join("; "),
+          album: fix.album,
+          albumArtist: fix.albumArtist,
+          year: fix.year,
+          trackNo: fix.trackNo,
+          discNo: fix.discNo,
+          genre: current.genre,
+        });
+        if (coverId) {
+          this.db.query("UPDATE tracks SET cover_id = $coverId WHERE id = $id").run({ coverId, id: fix.trackId });
+        }
+        return;
+      }
       const scan = await this.library.scanPaths([fix.path]);
       if (scan.errors[0]) throw new Error(scan.errors[0].error);
     });

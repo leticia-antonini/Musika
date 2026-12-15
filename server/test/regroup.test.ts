@@ -101,3 +101,25 @@ test("junta pastas que só mudam nas maiúsculas, mantendo ids, letras e capa", 
   expect(track("Milton/Clube da Esquina/04 - Quatro.wav")?.id).toBe(quatro as number);
   expect(await env.library.scan()).toMatchObject({ added: 0, removed: 0 });
 });
+
+test.skipIf(!Bun.which("ffmpeg"))("MP3 com ID3v2.3 fica corrigido só no banco, travado", async () => {
+  env = await setup();
+  await env.writeFile(
+    "Janet/janet/01 - Um.wav",
+    await makeTaggedWav({ title: "Um", artist: "Janet", album: "janet", track: 1 }),
+  );
+  const abs = join(env.libraryDir, "Janet/janet/09 - Nove.mp3");
+  const proc = Bun.spawn([
+    ...["ffmpeg", "-loglevel", "error", "-nostdin", "-y", "-f", "lavfi", "-i", "sine=d=1", "-id3v2_version", "3"],
+    ...["-metadata", "title=Nove", "-metadata", "artist=Janet", "-metadata", "album=Single", abs],
+  ]);
+  expect(await proc.exited).toBe(0);
+  await env.library.scan();
+
+  const job = env.regrouper.start();
+  await env.regrouper.idle();
+  expect(job).toMatchObject({ status: "completed", moved: 1, failed: 0 });
+  expect(track("Janet/janet/09 - Nove.mp3")).toMatchObject({ album: "janet", trackNo: 9 });
+  await env.library.scan();
+  expect(track("Janet/janet/09 - Nove.mp3")).toMatchObject({ album: "janet" });
+});
