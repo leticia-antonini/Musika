@@ -88,10 +88,12 @@ async function mergeInto(lib: Library, from: string, to: string, result: CaseMer
   entries.sort((a, b) => Number(Boolean(audioMime(b.name))) - Number(Boolean(audioMime(a.name))));
   for (const entry of entries) {
     const src = joinRel(from, entry.name);
-    const existing = new Map((await readdir(toAbs)).map((n) => [n.toLowerCase(), n]));
-    const clash = existing.get(entry.name.toLowerCase());
+    // Só o nome exato conta: subpastas com outra grafia ficam lado a lado e `mergeChildren` junta depois,
+    // escolhendo pela contagem (e não pela ordem em que o disco lista as pastas).
+    const existing = new Set(await readdir(toAbs));
+    const clash = existing.has(entry.name);
     if (entry.isDirectory()) {
-      if (clash) await mergeInto(lib, src, joinRel(to, clash), result);
+      if (clash) await mergeInto(lib, src, joinRel(to, entry.name), result);
       else await movePath(lib, src, joinRel(to, entry.name));
     } else if (audioMime(entry.name)) {
       let name = entry.name;
@@ -99,7 +101,7 @@ async function mergeInto(lib: Library, from: string, to: string, result: CaseMer
         result.duplicates++;
         const ext = extname(name);
         const stem = name.slice(0, name.length - ext.length);
-        for (let i = 1; existing.has(name.toLowerCase()); i++) name = `${stem} (${i})${ext}`;
+        for (let i = 1; existing.has(name); i++) name = `${stem} (${i})${ext}`;
       }
       await movePath(lib, src, joinRel(to, name));
     } else if (clash && (isCover(entry.name) || isLrc(entry.name))) {
