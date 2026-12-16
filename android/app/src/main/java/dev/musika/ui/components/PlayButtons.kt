@@ -28,7 +28,7 @@ import dev.musika.data.api.Track
 fun PlayButtons(tracks: List<Track>, modifier: Modifier = Modifier, extra: @Composable RowScope.() -> Unit = {}) {
     val actions = LocalTrackActions.current
     Row(
-        modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

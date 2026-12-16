@@ -82,7 +82,7 @@ fun AlbumScreen(vm: AlbumViewModel, app: AppContainer) {
                                 Brush.verticalGradient(0.5f to Color.Transparent, 1f to MaterialTheme.colorScheme.surface),
                             ),
                         )
-                        Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
+                        Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
                             Text(album.title, style = MaterialTheme.typography.displaySmallEmphasized, maxLines = 3)
                             Text(
                                 album.artistName,

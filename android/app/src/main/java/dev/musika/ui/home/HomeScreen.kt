@@ -103,7 +103,7 @@ fun HomeScreen(vm: HomeViewModel, app: AppContainer) {
     PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
-                Row(Modifier.statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 24.dp), verticalAlignment = Alignment.Top) {
+                Row(Modifier.statusBarsPadding().padding(start = 16.dp, end = 8.dp, top = 16.dp), verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f)) {
                         Text(
                             greeting(LocalTime.now().hour),
@@ -122,7 +122,7 @@ fun HomeScreen(vm: HomeViewModel, app: AppContainer) {
             }
             item {
                 Row(
-                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     AssistChip(onClick = { nav.open(FavoritesRoute) }, label = { Text("Favoritas") }, leadingIcon = { Icon(Icons.Rounded.Favorite, null) })
@@ -174,9 +174,9 @@ private fun MixCard(mix: List<Track>, onPlay: () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.primaryContainer,
         shape = RoundedCornerShape(36.dp),
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth(),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
     ) {
-        Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Seu mix", style = MaterialTheme.typography.headlineMediumEmphasized)
                 Text("${mix.size} músicas aleatórias", style = MaterialTheme.typography.bodyMedium)
@@ -206,7 +206,7 @@ private fun RecentAlbums(albums: List<Album>, onOpen: (Album) -> Unit) {
         state = rememberCarouselState { albums.size },
         preferredItemWidth = 200.dp,
         itemSpacing = 8.dp,
-        contentPadding = PaddingValues(horizontal = 20.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp),
         modifier = Modifier.height(220.dp),
     ) { i ->
         val album = albums[i]
@@ -230,9 +230,9 @@ private fun OfflineBanner(message: String, onRetry: () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.tertiaryContainer,
         shape = MaterialTheme.shapes.extraLarge,
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth(),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
     ) {
-        Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.CloudOff, null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
             Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
                 Text("Sem conexão com o servidor", style = MaterialTheme.typography.titleSmall)

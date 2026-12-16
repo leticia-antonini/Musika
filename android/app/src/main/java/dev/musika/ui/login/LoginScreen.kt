@@ -70,7 +70,7 @@ fun LoginScreen(vm: LoginViewModel) {
                     .widthIn(max = 480.dp)
                     .fillMaxWidth()
                     .verticalScroll(scroll)
-                    .padding(horizontal = 24.dp, vertical = 32.dp),
+                    .padding(horizontal = 16.dp, vertical = 32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {

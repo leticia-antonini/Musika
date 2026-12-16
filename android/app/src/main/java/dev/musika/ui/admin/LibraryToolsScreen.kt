@@ -215,7 +215,7 @@ fun LibraryToolsScreen(vm: LibraryToolsViewModel) {
                     "Tarefas recentes",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 4.dp),
+                    modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
                 )
             }
             items(tasks, key = { it.kind.name + it.id }) { JobRow(it) }
@@ -256,7 +256,7 @@ private fun pending(kind: AdminJobKind, o: LibraryOverview): String? {
 
 @Composable
 private fun Overview(o: LibraryOverview) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Stat("${o.tracks}", "músicas")
             Stat("${o.albums}", "álbuns")
@@ -349,7 +349,7 @@ fun jobSummary(job: AdminJob): String {
 
 @Composable
 private fun JobRow(job: AdminJob) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Text(
             if (job.active && job.total > 0) "${title(job.kind)} · ${job.done} de ${job.total}" else title(job.kind),
             style = MaterialTheme.typography.titleSmall,

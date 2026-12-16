@@ -79,7 +79,7 @@ fun TrackRow(
     Row(
         modifier
             .combinedClickable(onClick = onClick, onLongClick = { menu = true })
-            .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (number != null) {

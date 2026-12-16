@@ -60,7 +60,7 @@ fun ArtistScreen(vm: ArtistViewModel, app: AppContainer) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item {
                     Column(
-                        Modifier.fillMaxWidth().statusBarsPadding().padding(top = 48.dp, start = 24.dp, end = 24.dp),
+                        Modifier.fillMaxWidth().statusBarsPadding().padding(top = 48.dp, start = 16.dp, end = 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Cover(artist.coverId, Modifier.size(220.dp), ArtistShape, placeholder = Icons.Rounded.Person)
@@ -68,7 +68,7 @@ fun ArtistScreen(vm: ArtistViewModel, app: AppContainer) {
                             artist.name,
                             style = MaterialTheme.typography.displaySmallEmphasized,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(top = 20.dp),
+                            modifier = Modifier.padding(top = 16.dp),
                         )
                         Text(
                             "${plural(artist.albumCount, "álbum", "álbuns")} · ${plural(artist.trackCount, "música", "músicas")}",
@@ -81,7 +81,7 @@ fun ArtistScreen(vm: ArtistViewModel, app: AppContainer) {
                 if (artist.albums.isNotEmpty()) {
                     item { SectionTitle("Álbuns") }
                     item {
-                        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(artist.albums, key = { it.id }) { a ->
                                 AlbumCard(a, { nav.open(AlbumRoute(a.id)) }, Modifier.width(160.dp))
                             }

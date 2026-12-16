@@ -113,7 +113,7 @@ fun NowPlayingContent(
             .onPlaced { root = it }
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Header(track, onClose)
@@ -152,12 +152,12 @@ fun NowPlayingContent(
             audioInfo(track),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 12.dp),
+            modifier = Modifier.padding(top = 8.dp),
         )
         HorizontalFloatingToolbar(
             expanded = true,
             colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
-            modifier = Modifier.padding(vertical = 16.dp),
+            modifier = Modifier.padding(vertical = 12.dp),
         ) {
             FilledIconToggleButton(checked = showLyrics, onCheckedChange = onShowLyrics) { Icon(Icons.Rounded.Lyrics, "Letra") }
             IconButton(onClick = { showQueue = true }) { Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Fila") }

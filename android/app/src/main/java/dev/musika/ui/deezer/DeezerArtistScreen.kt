@@ -102,7 +102,7 @@ fun DeezerArtistScreen(vm: DeezerArtistViewModel, name: String) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item(key = "cabecalho") {
                     Column(
-                        Modifier.fillMaxWidth().statusBarsPadding().padding(top = 48.dp, start = 24.dp, end = 24.dp),
+                        Modifier.fillMaxWidth().statusBarsPadding().padding(top = 48.dp, start = 16.dp, end = 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box(
@@ -118,7 +118,7 @@ fun DeezerArtistScreen(vm: DeezerArtistViewModel, name: String) {
                             artist.name,
                             style = MaterialTheme.typography.displaySmallEmphasized,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(top = 20.dp),
+                            modifier = Modifier.padding(top = 16.dp),
                         )
                         val owned = page.releases.count { it.inLibrary }
                         Text(
@@ -179,7 +179,7 @@ fun DeezerArtistScreen(vm: DeezerArtistViewModel, name: String) {
                     }
                     item(key = "lista-${type.name}") {
                         LazyRow(
-                            contentPadding = PaddingValues(horizontal = 20.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             items(releases, key = { it.id }) { release ->
@@ -197,7 +197,7 @@ fun DeezerArtistScreen(vm: DeezerArtistViewModel, name: String) {
                             "O Deezer não tem lançamentos deste artista.",
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(24.dp),
+                            modifier = Modifier.padding(16.dp),
                         )
                     }
                 }
@@ -232,7 +232,7 @@ fun DeezerArtistScreen(vm: DeezerArtistViewModel, name: String) {
                 style = MaterialTheme.typography.titleLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.statusBarsPadding().padding(start = 72.dp, top = 20.dp, end = 24.dp),
+                modifier = Modifier.statusBarsPadding().padding(start = 72.dp, top = 16.dp, end = 16.dp),
             )
         }
         Box(Modifier.statusBarsPadding().padding(8.dp)) { BackButton(tonal = true) }

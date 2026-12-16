@@ -125,7 +125,7 @@ fun AddToPlaylistSheet(app: AppContainer, tracks: List<Track>, onDismiss: () -> 
         Text(
             "Adicionar à playlist",
             style = MaterialTheme.typography.titleLargeEmphasized,
-            modifier = Modifier.padding(horizontal = 24.dp),
+            modifier = Modifier.padding(horizontal = 16.dp),
         )
         Text(
             what,
@@ -133,7 +133,7 @@ fun AddToPlaylistSheet(app: AppContainer, tracks: List<Track>, onDismiss: () -> 
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp),
+            modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
         )
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
@@ -179,7 +179,7 @@ private fun SheetRow(
     onClick: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(horizontal = 24.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (highlighted) {

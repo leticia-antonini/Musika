@@ -147,7 +147,7 @@ private fun PlaylistRow(
     onClick: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Cover(coverId, Modifier.size(64.dp), RoundedCornerShape(18.dp), placeholder = icon)
@@ -295,7 +295,7 @@ fun PlaylistScreen(vm: PlaylistViewModel, favorites: Set<Long>, playingId: Long?
                     "Arraste pela alça para mudar a ordem. As mudanças só valem ao salvar.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
             itemsIndexed(editing, key = { _, e -> e.key }) { i, e ->

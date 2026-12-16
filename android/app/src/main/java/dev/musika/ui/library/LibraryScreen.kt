@@ -113,7 +113,7 @@ fun LibraryScreen(vm: LibraryViewModel, favorites: Set<Long>, playingId: Long?, 
     LaunchedEffect(vm.tab, vm.filter.isBlank()) { vm.ensureLoaded() }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.statusBarsPadding()) {
-            Row(Modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Biblioteca", style = MaterialTheme.typography.headlineLargeEmphasized, modifier = Modifier.weight(1f))
             }
             if (vm.tab != LibraryTab.Folders) {
@@ -131,7 +131,7 @@ fun LibraryScreen(vm: LibraryViewModel, favorites: Set<Long>, playingId: Long?, 
                         focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                         unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                     ),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             }
             PrimaryTabRow(selectedTabIndex = vm.tab.ordinal, containerColor = MaterialTheme.colorScheme.surface) {
@@ -173,7 +173,7 @@ private fun AlbumsGrid(vm: LibraryViewModel, open: (Album) -> Unit) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(156.dp),
             state = grid,
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
             modifier = Modifier.fillMaxSize(),

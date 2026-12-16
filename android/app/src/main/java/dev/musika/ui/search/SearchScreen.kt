@@ -124,7 +124,7 @@ fun SearchScreen(vm: SearchViewModel, favorites: Set<Long>, playingId: Long?, ac
                     if (s.artists.isNotEmpty()) {
                         item { SectionTitle("Artistas") }
                         item {
-                            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 items(s.artists, key = { it.id }) { a -> ArtistBubble(a, { nav.open(ArtistRoute(a.id)) }) }
                             }
                         }
@@ -132,7 +132,7 @@ fun SearchScreen(vm: SearchViewModel, favorites: Set<Long>, playingId: Long?, ac
                     if (s.albums.isNotEmpty()) {
                         item { SectionTitle("Álbuns") }
                         item {
-                            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 items(s.albums, key = { it.id }) { a -> AlbumCard(a, { nav.open(AlbumRoute(a.id)) }, Modifier.width(150.dp)) }
                             }
                         }

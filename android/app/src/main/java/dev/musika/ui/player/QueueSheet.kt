@@ -61,7 +61,7 @@ fun QueueSheet(state: PlayerState, player: PlayerController, onDismiss: () -> Un
             Text(
                 "Fila · ${plural(state.queue.size, "música", "músicas")}",
                 style = MaterialTheme.typography.titleLargeEmphasized,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
             LazyColumn(state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
                 itemsIndexed(items, key = { _, e -> e.key }) { i, entry ->

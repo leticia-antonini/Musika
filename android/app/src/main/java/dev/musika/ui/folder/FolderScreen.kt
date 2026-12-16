@@ -254,7 +254,7 @@ fun FolderScreen(vm: FolderViewModel, open: (String) -> Unit, favorites: Set<Lon
     ) {
         vm.uploading?.let { n ->
             item(key = "enviando") {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text("Enviando ${plural(n, "arquivo", "arquivos")}…", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(8.dp))
                     LinearWavyProgressIndicator(Modifier.fillMaxWidth())
@@ -332,7 +332,7 @@ private fun NameDialog(title: String, initial: String, action: String, onDismiss
 
 @Composable
 private fun ConvertingRow(job: TranscodeJob) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(
             if (job.total == 0) "Preparando a conversão para Opus…" else "Convertendo para Opus · ${job.done + job.failed} de ${job.total}",
             style = MaterialTheme.typography.titleSmall,
@@ -361,7 +361,7 @@ private fun ConvertingRow(job: TranscodeJob) {
 
 @Composable
 private fun LyricsSearchRow(job: LyricsJob) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(lyricsProgress(job), style = MaterialTheme.typography.titleSmall)
         Spacer(Modifier.height(8.dp))
         if (job.total == 0) {
@@ -408,7 +408,7 @@ fun LazyListScope.folderItems(
 @Composable
 private fun FolderRow(folder: FolderRef, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(14.dp), modifier = Modifier.size(56.dp)) {
