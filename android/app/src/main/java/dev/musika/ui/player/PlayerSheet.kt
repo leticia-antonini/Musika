@@ -24,6 +24,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +71,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.roundToInt
 
 /**
  * Estado do player que se expande a partir do mini player. [progress] vai de 0 (mini player) a 1
@@ -302,7 +304,11 @@ fun PlayerSheet(sheet: PlayerSheetState, state: PlayerState, player: PlayerContr
                 }
 
                 // A capa, desenhada uma vez só no tamanho grande e escalada até onde precisa estar.
-                val baseSize = with(density) { (geometry.big.width.takeIf { it > 0f } ?: (screen.width - 48.dp.toPx())).coerceAtLeast(1f) }
+                val baseSize = with(density) { (geometry.big.width.takeIf { it > 0f } ?: (screen.width - 32.dp.toPx())).coerceAtLeast(1f) }
+                // O Coil fixa o tamanho do pedido na primeira medida: antes de saber a largura da tela a
+                // capa mediria 1 px e aceitaria do cache a versão pequena do mini player. Por isso ela só
+                // entra depois do layout, e um tamanho novo refaz o pedido.
+                if (screen.width > 0f) key(baseSize.roundToInt()) {
                 Cover(
                     track.coverId,
                     Modifier
@@ -310,7 +316,7 @@ fun PlayerSheet(sheet: PlayerSheetState, state: PlayerState, player: PlayerContr
                         .graphicsLayer {
                             val raw = sheet.progress.value // sem limitar: a capa acompanha o quique ao abrir
                             val target = coverTarget.value.takeIf { it != Rect.Zero }
-                                ?: Rect(Offset(24.dp.toPx(), screen.height * 0.15f), Size(baseSize, baseSize))
+                                ?: Rect(Offset(16.dp.toPx(), screen.height * 0.15f), Size(baseSize, baseSize))
                             val from = sheet.miniCoverBounds.translate(-origin)
                             val to = target.translate(0f, containerTop())
                             // Vai um pouco à frente do resto (chega antes), mantendo o quique ao abrir.
@@ -325,6 +331,7 @@ fun PlayerSheet(sheet: PlayerSheetState, state: PlayerState, player: PlayerContr
                             clip = true
                         },
                 )
+                }
             }
         }
     }
