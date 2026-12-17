@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
 import dev.musika.offline.OfflineManager
 import dev.musika.player.MediaCaches
+import dev.musika.data.discover.DiscoverRepository
 import dev.musika.player.PlayerController
 
 /** Dependências do app, criadas uma vez em [MusikaApp]. */
@@ -33,6 +34,7 @@ class AppContainer(context: Context) {
     val api get() = client.api
     val favorites = FavoritesRepository { api }
     val playlists = PlaylistsRepository { api }
+    val discover = DiscoverRepository { api }
     val media = MediaCaches(context, client.http, settings.initial.streamCacheMb.toLong() shl 20)
     val player = PlayerController(context, session)
     val offline = OfflineManager(context, session, media, settings)
@@ -65,6 +67,7 @@ class AppContainer(context: Context) {
         withContext(Dispatchers.Main) { player.stop() }
         attempt { api.logout() }
         favorites.clear()
+        discover.clear()
         session.clear()
     }
 }

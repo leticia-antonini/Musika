@@ -101,6 +101,10 @@ import dev.musika.ui.nav.DeezerRoute
 import dev.musika.ui.nav.DeezerArtistRoute
 import dev.musika.ui.nav.FavoritesRoute
 import dev.musika.ui.nav.MixRoute
+import dev.musika.data.discover.DiscoverRepository
+import dev.musika.ui.nav.DiscoverRoute
+import dev.musika.ui.discover.DiscoverScreen
+import dev.musika.ui.discover.DiscoverViewModel
 import dev.musika.ui.mixes.MixScreen
 import dev.musika.ui.mixes.MixViewModel
 import dev.musika.ui.nav.FolderRoute
@@ -133,6 +137,9 @@ import dev.musika.ui.nav.UsersRoute
 import dev.musika.update.AppRelease
 import dev.musika.data.api.attempt
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import dev.musika.data.api.userMessage
 
 /** App logado: abas com pilhas próprias, barra de navegação, mini player e "Tocando agora". */
 @Composable
@@ -202,6 +209,23 @@ fun MainScreen() {
             override val canEdit = isAdmin
             override fun edit(track: Track) {
                 editing = track
+            }
+            override fun isDiscovery(track: Track) = isAdmin && track.path.startsWith(DiscoverRepository.DIR)
+            override fun keepDiscovery(track: Track) {
+                app.scope.launch {
+                    val message = attempt {
+                        val discovery = app.discover.forTrack(track.id)
+                        when {
+                            discovery == null || discovery.status == "kept" || discovery.status == "keeping" ->
+                                "Esta música já foi para a biblioteca"
+                            else -> {
+                                app.discover.keep(discovery.id)
+                                "Baixando o álbum de ${track.title}"
+                            }
+                        }
+                    }.fold({ it }, { it.userMessage() })
+                    withContext(Dispatchers.Main) { Toast.makeText(context, message, Toast.LENGTH_SHORT).show() }
+                }
             }
         }
     }
@@ -297,6 +321,7 @@ private fun TabContent(nav: Navigator, tab: Tab, decorators: List<NavEntryDecora
                 FolderScreen(viewModel { FolderViewModel(app, r.path) }, { nav.open(FolderRoute(it)) }, favorites, playingId, actions)
             }
             entry<PlaylistRoute> { PlaylistScreen(viewModel { PlaylistViewModel(app, it.id) }, favorites, playingId, actions) }
+            entry<DiscoverRoute> { DiscoverScreen(viewModel { DiscoverViewModel(app) }, app, playingId, actions) }
             entry<MixRoute> { MixScreen(viewModel { MixViewModel(app, it.key) }, app, favorites, playingId, actions) }
             entry<FavoritesRoute> { FavoritesScreen(viewModel { FavoritesViewModel(app) }, favorites, playingId, actions) }
             entry<OfflineRoute> { OfflineScreen(LocalOfflineTracks.current, favorites, playingId, app.offline::removeAll) }

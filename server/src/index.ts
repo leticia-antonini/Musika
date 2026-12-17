@@ -19,7 +19,9 @@ import { Transcoder } from "./library/transcode.ts";
 import { LyricsTranslator, ollamaTranslate } from "./library/translate.ts";
 import { Upgrader } from "./library/upgrade.ts";
 import { LastfmImporter, lastfmHttp } from "./listening/lastfm.ts";
+import { Discover } from "./smart/discover.ts";
 import { FeatureIndex } from "./smart/features.ts";
+import { dailySlot, Scheduler, weeklySlot } from "./smart/scheduler.ts";
 import { type WsData, websocketHandlers } from "./ws.ts";
 
 const config = loadConfig();
@@ -88,6 +90,7 @@ const deps: Omit<Deps, "events"> = {
   lastfm: new LastfmImporter(db, config.lastfmApiKey ? lastfmHttp(config.lastfmApiKey) : null),
   analyzer,
   features: new FeatureIndex(db, analyzer),
+  discover: new Discover(db, library, downloader, { count: config.discoverCount, delayMs: 150 }),
 };
 const app = createApp({ ...deps, events: JobEvents.fromDeps(deps) });
 
@@ -114,3 +117,23 @@ setInterval(() => purgeExpiredSessions(db), 6 * 3600_000);
 // os computadores de tradução desligados) entram na fila no boot e a cada hora.
 translator.queuePlayed();
 setInterval(() => translator.queuePlayed(), 3600_000);
+
+// Descobrir: uma leva nova toda segunda às 5h para cada admin que ouve música; as que passaram de
+// 30 dias sem "Gostei" saem todo dia às 4h.
+const scheduler = new Scheduler(db, [
+  {
+    key: "discover",
+    lastSlot: weeklySlot(5),
+    run: () => {
+      if (!downloader.enabled) return;
+      const admins = db
+        .query<{ id: number }, []>(
+          "SELECT id FROM users u WHERE role = 'admin' AND EXISTS (SELECT 1 FROM plays p WHERE p.user_id = u.id)",
+        )
+        .all();
+      for (const { id } of admins) deps.discover.start(id);
+    },
+  },
+  { key: "discover-expire", lastSlot: dailySlot(4), run: () => deps.discover.expire() },
+]);
+scheduler.start();

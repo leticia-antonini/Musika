@@ -53,6 +53,14 @@ class ApiContractTest {
         assertEquals(mix.trackCount, mix.tracks.size)
     }
 
+    @Test fun discover() {
+        val state = MusikaJson.decodeFromString<DiscoverState>(read("discover.json"))
+        assertFalse(state.generating)
+        val item = state.items.single()
+        assertEquals("ready", item.status)
+        assertTrue(item.track!!.path.startsWith("Descobertas/"))
+    }
+
     @Test fun randomTracks() {
         val list = MusikaJson.decodeFromString(ListSerializer(Track.serializer()), read("random.json"))
         assertFalse(list.first().metadataLocked)

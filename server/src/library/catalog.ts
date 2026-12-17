@@ -99,6 +99,19 @@ export interface ArtistDto {
   coverId: string | null;
 }
 
+/**
+ * Pasta das músicas do Descobrir (smart/discover.ts). Ficam fora de álbuns, artistas, busca e
+ * aleatório até a pessoa gostar (aí o álbum inteiro é baixado no lugar de sempre).
+ */
+export const DISCOVERY_DIR = "Descobertas";
+export const isDiscoveryPath = (path: string) => path.startsWith(`${DISCOVERY_DIR}/`);
+/** Condição SQL: a faixa `alias` não é do Descobrir. */
+export const notDiscovery = (alias = "t") => `${alias}.path NOT LIKE '${DISCOVERY_DIR}/%'`;
+const VISIBLE_ALBUM = `EXISTS (SELECT 1 FROM tracks vt WHERE vt.album_id = al.id AND ${notDiscovery("vt")})`;
+const VISIBLE_ARTIST = `(EXISTS (SELECT 1 FROM track_artists ta JOIN tracks vt ON vt.id = ta.track_id
+    WHERE ta.artist_id = ar.id AND ${notDiscovery("vt")})
+  OR EXISTS (SELECT 1 FROM albums al WHERE al.artist_id = ar.id AND ${VISIBLE_ALBUM}))`;
+
 const TRACK_SELECT = `
   SELECT t.id, t.title, t.artist_id AS artistId,
          COALESCE((SELECT group_concat(name, ', ') FROM (
@@ -118,14 +131,15 @@ const TRACK_SELECT = `
 
 const ALBUM_SELECT = `
   SELECT al.id, al.title, al.artist_id AS artistId, ar.name AS artistName, al.year, al.cover_id AS coverId,
-         (SELECT COUNT(*) FROM tracks t WHERE t.album_id = al.id) AS trackCount,
-         (SELECT COALESCE(SUM(duration), 0) FROM tracks t WHERE t.album_id = al.id) AS duration
+         (SELECT COUNT(*) FROM tracks t WHERE t.album_id = al.id AND ${notDiscovery()}) AS trackCount,
+         (SELECT COALESCE(SUM(duration), 0) FROM tracks t WHERE t.album_id = al.id AND ${notDiscovery()}) AS duration
   FROM albums al JOIN artists ar ON ar.id = al.artist_id`;
 
 const ARTIST_SELECT = `
   SELECT ar.id, ar.name,
-         (SELECT COUNT(*) FROM albums al WHERE al.artist_id = ar.id) AS albumCount,
-         (SELECT COUNT(*) FROM track_artists ta WHERE ta.artist_id = ar.id) AS trackCount,
+         (SELECT COUNT(*) FROM albums al WHERE al.artist_id = ar.id AND ${VISIBLE_ALBUM}) AS albumCount,
+         (SELECT COUNT(*) FROM track_artists ta JOIN tracks t ON t.id = ta.track_id
+          WHERE ta.artist_id = ar.id AND ${notDiscovery()}) AS trackCount,
          COALESCE(
            (SELECT al.cover_id FROM albums al WHERE al.artist_id = ar.id AND al.cover_id IS NOT NULL LIMIT 1),
            (SELECT COALESCE(t.cover_id, al.cover_id) FROM track_artists ta JOIN tracks t ON t.id = ta.track_id
@@ -317,6 +331,8 @@ export function listTracks(
   if (filter.folder !== undefined) {
     where.push("t.folder = $folder");
     params.folder = filter.folder;
+  } else {
+    where.push(notDiscovery());
   }
   const order =
     filter.albumId !== undefined
@@ -330,12 +346,14 @@ export function listAlbums(db: DB, page: Page, filter: { artistId?: number } = {
   if (filter.artistId !== undefined) {
     return db
       .query<AlbumDto, { artistId: number; limit: number; offset: number }>(
-        `${ALBUM_SELECT} WHERE al.artist_id = $artistId ORDER BY al.year, al.title LIMIT $limit OFFSET $offset`,
+        `${ALBUM_SELECT} WHERE al.artist_id = $artistId AND ${VISIBLE_ALBUM} ORDER BY al.year, al.title LIMIT $limit OFFSET $offset`,
       )
       .all({ artistId: filter.artistId, ...page });
   }
   return db
-    .query<AlbumDto, Page>(`${ALBUM_SELECT} ORDER BY al.title COLLATE NOCASE LIMIT $limit OFFSET $offset`)
+    .query<AlbumDto, Page>(
+      `${ALBUM_SELECT} WHERE ${VISIBLE_ALBUM} ORDER BY al.title COLLATE NOCASE LIMIT $limit OFFSET $offset`,
+    )
     .all(page);
 }
 
@@ -346,8 +364,7 @@ export function getAlbum(db: DB, id: number): AlbumDto | null {
 export function listArtists(db: DB, page: Page): ArtistDto[] {
   return db
     .query<ArtistDto, Page>(
-      `${ARTIST_SELECT} WHERE EXISTS (SELECT 1 FROM track_artists ta WHERE ta.artist_id = ar.id)
-          OR EXISTS (SELECT 1 FROM albums al WHERE al.artist_id = ar.id)
+      `${ARTIST_SELECT} WHERE ${VISIBLE_ARTIST}
        ORDER BY ar.name COLLATE NOCASE LIMIT $limit OFFSET $offset`,
     )
     .all(page);
@@ -366,22 +383,24 @@ export function search(db: DB, q: string, limit: number) {
   return {
     tracks: db
       .query<Row, { pattern: string; limit: number }>(
-        `${TRACK_SELECT} WHERE t.title LIKE $pattern ESCAPE '\\' OR al.title LIKE $pattern ESCAPE '\\'
+        `${TRACK_SELECT} WHERE (t.title LIKE $pattern ESCAPE '\\' OR al.title LIKE $pattern ESCAPE '\\'
            OR EXISTS (SELECT 1 FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
-                      WHERE ta.track_id = t.id AND a.name LIKE $pattern ESCAPE '\\')
+                      WHERE ta.track_id = t.id AND a.name LIKE $pattern ESCAPE '\\'))
+           AND ${notDiscovery()}
          ORDER BY t.title COLLATE NOCASE LIMIT $limit`,
       )
       .all({ pattern, limit })
       .map(toTrack),
     albums: db
       .query<AlbumDto, { pattern: string; limit: number }>(
-        `${ALBUM_SELECT} WHERE al.title LIKE $pattern ESCAPE '\\' OR ar.name LIKE $pattern ESCAPE '\\'
+        `${ALBUM_SELECT} WHERE (al.title LIKE $pattern ESCAPE '\\' OR ar.name LIKE $pattern ESCAPE '\\')
+           AND ${VISIBLE_ALBUM}
          ORDER BY al.title COLLATE NOCASE LIMIT $limit`,
       )
       .all({ pattern, limit }),
     artists: db
       .query<ArtistDto, { pattern: string; limit: number }>(
-        `${ARTIST_SELECT} WHERE ar.name LIKE $pattern ESCAPE '\\' ORDER BY ar.name COLLATE NOCASE LIMIT $limit`,
+        `${ARTIST_SELECT} WHERE ar.name LIKE $pattern ESCAPE '\\' AND ${VISIBLE_ARTIST} ORDER BY ar.name COLLATE NOCASE LIMIT $limit`,
       )
       .all({ pattern, limit }),
   };
@@ -403,25 +422,29 @@ export function libraryStats(db: DB) {
 export function recentAlbums(db: DB, limit: number): AlbumDto[] {
   return db
     .query<AlbumDto, { limit: number }>(
-      `${ALBUM_SELECT} ORDER BY (SELECT MAX(added_at) FROM tracks t WHERE t.album_id = al.id) DESC LIMIT $limit`,
+      `${ALBUM_SELECT} WHERE ${VISIBLE_ALBUM}
+       ORDER BY (SELECT MAX(added_at) FROM tracks t WHERE t.album_id = al.id AND ${notDiscovery()}) DESC LIMIT $limit`,
     )
     .all({ limit });
 }
 
 /** Faixas aleatórias, para o "modo aleatório" da biblioteca inteira. */
 export function randomTracks(db: DB, limit: number): TrackDto[] {
-  return db.query<Row, { limit: number }>(`${TRACK_SELECT} ORDER BY RANDOM() LIMIT $limit`).all({ limit }).map(toTrack);
+  return db
+    .query<Row, { limit: number }>(`${TRACK_SELECT} WHERE ${notDiscovery()} ORDER BY RANDOM() LIMIT $limit`)
+    .all({ limit })
+    .map(toTrack);
 }
 
 /** Títulos dos álbuns de um artista (como artista do álbum ou de alguma faixa), para marcar o que já existe. */
 export function albumTitlesByArtist(db: DB, name: string): string[] {
   return db
     .query<{ title: string }, { name: string }>(
-      `SELECT al.title FROM albums al JOIN artists ar ON ar.id = al.artist_id WHERE ar.name = $name
+      `SELECT al.title FROM albums al JOIN artists ar ON ar.id = al.artist_id WHERE ar.name = $name AND ${VISIBLE_ALBUM}
        UNION
        SELECT al.title FROM track_artists ta JOIN artists ar ON ar.id = ta.artist_id
          JOIN tracks t ON t.id = ta.track_id JOIN albums al ON al.id = t.album_id
-       WHERE ar.name = $name`,
+       WHERE ar.name = $name AND ${notDiscovery()}`,
     )
     .all({ name })
     .map((row) => row.title);
@@ -432,7 +455,7 @@ export function trackTitlesByArtist(db: DB, name: string): string[] {
   return db
     .query<{ title: string }, { name: string }>(
       `SELECT DISTINCT t.title FROM track_artists ta JOIN artists ar ON ar.id = ta.artist_id
-         JOIN tracks t ON t.id = ta.track_id WHERE ar.name = $name`,
+         JOIN tracks t ON t.id = ta.track_id WHERE ar.name = $name AND ${notDiscovery()}`,
     )
     .all({ name })
     .map((row) => row.title);

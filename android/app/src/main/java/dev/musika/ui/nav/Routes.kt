@@ -24,6 +24,8 @@ import kotlinx.serialization.Serializable
 @Serializable data class FolderRoute(val path: String) : Route
 @Serializable data class PlaylistRoute(val id: Long) : Route
 @Serializable data object FavoritesRoute : Route
+/** Descobrir (só admin). */
+@Serializable data object DiscoverRoute : Route
 /** Mix automático (humor ou top) pela chave do servidor. */
 @Serializable data class MixRoute(val key: String) : Route
 @Serializable data object OfflineRoute : Route

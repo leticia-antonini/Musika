@@ -22,6 +22,8 @@ export interface Config {
   ollamaModel: string;
   /** Um ou mais analisadores de áudio (serviço analyzer/, separados por vírgula); vazio desliga humores e embeddings. */
   analyzerUrls: string[];
+  /** Quantas músicas cada leva do Descobrir baixa. */
+  discoverCount: number;
   /** API key do Last.fm para importar scrobbles; vazio desliga a importação. */
   lastfmApiKey: string;
   trustProxy: boolean;
@@ -57,6 +59,7 @@ export function loadConfig(env: Record<string, string | undefined> = Bun.env): C
       .split(",")
       .map((u) => u.trim())
       .filter(Boolean),
+    discoverCount: Math.min(Math.max(int(env.MUSIKA_DISCOVER_COUNT, 20), 1), 100),
     lastfmApiKey: env.MUSIKA_LASTFM_API_KEY?.trim() ?? "",
     trustProxy: ["1", "true", "yes"].includes((env.MUSIKA_TRUST_PROXY ?? "").toLowerCase()),
   };

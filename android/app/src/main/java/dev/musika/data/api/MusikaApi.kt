@@ -96,6 +96,16 @@ interface MusikaApi {
 
     @POST("smart/mixes/{key}/save") suspend fun saveMix(@Path("key") key: String, @Query("utcOffset") utcOffset: Int): PlaylistDetail
 
+    /** Descobrir (só admin): músicas novas do Deezer baixadas em Descobertas/. */
+    @GET("smart/discover") suspend fun discover(): DiscoverState
+
+    @POST("smart/discover/run") suspend fun runDiscover(): DiscoverState
+
+    /** "Gostei": baixa o álbum inteiro (não favorita). */
+    @POST("smart/discoveries/{id}/keep") suspend fun keepDiscovery(@Path("id") id: Long): DiscoverState
+
+    @POST("smart/discoveries/{id}/reject") suspend fun rejectDiscovery(@Path("id") id: Long): DiscoverState
+
     /** Músicas da biblioteca parecidas com [RadioRequest.seeds], para continuar quando a fila acaba. */
     @POST("radio") suspend fun radio(@Body body: RadioRequest): List<Track>
 

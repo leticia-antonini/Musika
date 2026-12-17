@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -163,6 +164,9 @@ fun NowPlayingContent(
             IconButton(onClick = { showQueue = true }) { Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Fila") }
             val actions = LocalTrackActions.current
             IconButton(onClick = { actions.download(listOf(track)) }) { Icon(Icons.Rounded.Download, "Baixar") }
+            if (actions.isDiscovery(track)) {
+                IconButton(onClick = { actions.keepDiscovery(track) }) { Icon(Icons.Rounded.ThumbUp, "Gostei: baixar o álbum") }
+            }
         }
     }
     if (showQueue) QueueSheet(state, player) { showQueue = false }

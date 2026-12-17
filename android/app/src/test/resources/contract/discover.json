@@ -1,0 +1,46 @@
+{
+    "generating": false,
+    "lastRun": 1797534185000,
+    "error": null,
+    "items": [
+        {
+            "id": 1,
+            "status": "ready",
+            "title": "Faixa Nova",
+            "artist": "Nova Banda",
+            "album": "Álbum Novo",
+            "coverUrl": null,
+            "reason": "Porque você ouve Os Ventania",
+            "error": null,
+            "createdAt": 1797534185000,
+            "expiresAt": 1800039785000,
+            "track": {
+                "id": 16,
+                "title": "Faixa Nova",
+                "artistId": 4,
+                "artistName": "Nova Banda",
+                "artists": [
+                    {
+                        "id": 4,
+                        "name": "Nova Banda"
+                    }
+                ],
+                "albumId": 4,
+                "albumTitle": "Álbum Novo",
+                "albumArtistName": "Nova Banda",
+                "trackNo": 3,
+                "discNo": null,
+                "year": 2021,
+                "genre": "Teste",
+                "duration": 111.0465306122449,
+                "bitrate": 128,
+                "mime": "audio/mpeg",
+                "size": 1777341,
+                "coverId": null,
+                "path": "Descobertas/Nova Banda/Álbum Novo/01 - Faixa Nova.mp3",
+                "folder": "Descobertas/Nova Banda/Álbum Novo",
+                "metadataLocked": false
+            }
+        }
+    ]
+}

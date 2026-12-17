@@ -72,6 +72,8 @@ import dev.musika.ui.nav.AlbumRoute
 import dev.musika.ui.nav.FavoritesRoute
 import dev.musika.ui.nav.LocalNavigator
 import dev.musika.ui.nav.MixRoute
+import dev.musika.ui.nav.DiscoverRoute
+import androidx.compose.material.icons.rounded.Explore
 import dev.musika.ui.stats.utcOffsetMinutes
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -145,6 +147,9 @@ fun HomeScreen(vm: HomeViewModel, app: AppContainer) {
                     AssistChip(onClick = { nav.open(FavoritesRoute) }, label = { Text("Favoritas") }, leadingIcon = { Icon(Icons.Rounded.Favorite, null) })
                     AssistChip(onClick = { nav.open(OfflineRoute) }, label = { Text("Baixadas") }, leadingIcon = { Icon(Icons.Rounded.DownloadDone, null) })
                     AssistChip(onClick = { nav.open(StatsRoute) }, label = { Text("Estatísticas") }, leadingIcon = { Icon(Icons.Rounded.BarChart, null) })
+                    if (app.session.user?.isAdmin == true) {
+                        AssistChip(onClick = { nav.open(DiscoverRoute) }, label = { Text("Descobrir") }, leadingIcon = { Icon(Icons.Rounded.Explore, null) })
+                    }
                 }
             }
             // Sem servidor: em vez do erro, o que foi baixado.

@@ -1,5 +1,6 @@
 import { type Context, Hono } from "hono";
 import { bearerAuth } from "hono/bearer-auth";
+import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import pkg from "../../package.json" with { type: "json" };
 import { clientIp, tooManyAttempts } from "../auth/ratelimit.ts";
@@ -376,6 +377,7 @@ export function apiRoutes(deps: Deps) {
       seeds: body.seeds,
       exclude: body.exclude,
       limit: body.limit ?? 15,
+      hidden: catalog.isDiscoveryPath,
     });
     return c.json(catalog.getTracksByIds(db, ids));
   });
@@ -385,7 +387,7 @@ export function apiRoutes(deps: Deps) {
   const mixOptions = (c: Context<AppEnv>) => {
     const utcOffset = optionalInt(c.req.query("utcOffset")) ?? 0;
     if (Math.abs(utcOffset) > 14 * 60) badRequest("Fuso inválido.");
-    return { utcOffset };
+    return { utcOffset, hidden: catalog.isDiscoveryPath };
   };
   api.get("/smart/mixes", (c) => c.json(mixes.list(c.get("user").id, mixOptions(c))));
   api.get("/smart/mixes/:key", (c) =>
@@ -403,6 +405,38 @@ export function apiRoutes(deps: Deps) {
       mix.tracks.map((t) => t.id),
     );
     return c.json(userdata.getPlaylist(db, userId, id), 201);
+  });
+
+  // Descobrir (só admin, porque baixa para a biblioteca compartilhada).
+  const discoverAdmin = (c: Context<AppEnv>) => {
+    if (c.get("user").role !== "admin") forbidden("Só administradores usam o Descobrir.");
+    return c.get("user").id;
+  };
+  const discoverErrors = async <T>(run: () => T | Promise<T>): Promise<T> => {
+    try {
+      return await run();
+    } catch (error) {
+      if (error instanceof HTTPException) throw error;
+      return badRequest(error instanceof Error ? error.message : String(error));
+    }
+  };
+  api.get("/smart/discover", (c) => c.json(deps.discover.state(discoverAdmin(c))));
+  api.post("/smart/discover/run", async (c) => {
+    const userId = discoverAdmin(c);
+    await discoverErrors(() => deps.discover.start(userId));
+    return c.json(deps.discover.state(userId), 202);
+  });
+  api.post("/smart/discoveries/:id/keep", async (c) => {
+    const userId = discoverAdmin(c);
+    const id = optionalInt(c.req.param("id")) ?? notFound();
+    await discoverErrors(() => deps.discover.keep(userId, id));
+    return c.json(deps.discover.state(userId));
+  });
+  api.post("/smart/discoveries/:id/reject", async (c) => {
+    const userId = discoverAdmin(c);
+    const id = optionalInt(c.req.param("id")) ?? notFound();
+    await discoverErrors(() => deps.discover.reject(userId, id));
+    return c.json(deps.discover.state(userId));
   });
 
   // Músicas puladas no começo (o app manda em lotes, com a fila offline das escutas).

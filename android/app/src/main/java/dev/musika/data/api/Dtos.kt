@@ -359,3 +359,27 @@ data class MixDetail(
     val trackCount: Int,
     val tracks: List<Track>,
 )
+
+/** Uma música do Descobrir (status: pending, ready, keeping, kept, failed). */
+@Serializable
+data class Discovery(
+    val id: Long,
+    val status: String,
+    val title: String,
+    val artist: String,
+    val album: String? = null,
+    val coverUrl: String? = null,
+    val reason: String,
+    val error: String? = null,
+    val createdAt: Long,
+    val expiresAt: Long? = null,
+    val track: Track? = null,
+)
+
+@Serializable
+data class DiscoverState(
+    val generating: Boolean,
+    val lastRun: Long? = null,
+    val error: String? = null,
+    val items: List<Discovery>,
+)

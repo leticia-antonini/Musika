@@ -19,6 +19,10 @@ interface TrackActions {
     /** Conta admin: o menu da faixa ganha "Editar informações". */
     val canEdit: Boolean get() = false
     fun edit(track: Track) {}
+
+    /** Faixa do Descobrir (só admin): "Gostei" baixa o álbum inteiro, sem favoritar. */
+    fun isDiscovery(track: Track): Boolean = false
+    fun keepDiscovery(track: Track) {}
 }
 
 /** Estado offline das faixas (baixada, baixando...), por id. */

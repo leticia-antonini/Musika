@@ -156,4 +156,28 @@ export const migrations: (string | ((db: DB) => void))[] = [
   CREATE UNIQUE INDEX skips_unique ON skips(user_id, track_id, skipped_at);
   CREATE INDEX skips_user_time ON skips(user_id, skipped_at);
   `,
+  // Descobrir: músicas novas do Deezer baixadas em Descobertas/ (catalog.ts esconde a pasta). "Gostei"
+  // baixa o álbum; sem resposta, somem depois de 30 dias. `smart_state` guarda a última execução de
+  // cada tarefa agendada (smart/scheduler.ts), para sobreviver a reinícios.
+  `
+  CREATE TABLE discoveries (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    deezer_track_id TEXT NOT NULL,
+    deezer_album_id TEXT,
+    track_id INTEGER REFERENCES tracks(id) ON DELETE SET NULL,
+    title TEXT NOT NULL,
+    artist TEXT NOT NULL,
+    album TEXT,
+    cover_url TEXT,
+    reason TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('pending', 'ready', 'keeping', 'kept', 'rejected', 'expired', 'failed')),
+    error TEXT,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER
+  );
+  CREATE UNIQUE INDEX discoveries_unique ON discoveries(user_id, deezer_track_id);
+  CREATE INDEX discoveries_user_status ON discoveries(user_id, status);
+  CREATE TABLE smart_state (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+  `,
 ];

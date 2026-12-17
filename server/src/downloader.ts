@@ -5,7 +5,7 @@ import { mergeCaseFolders } from "./library/casefold.ts";
 import { albumTitlesByArtist, trackTitlesByArtist } from "./library/catalog.ts";
 import type { Library } from "./library/library.ts";
 import type { LyricsFetcher } from "./library/lrclib.ts";
-import { toRel } from "./library/paths.ts";
+import { normalizeRel, toAbsolute, toRel } from "./library/paths.ts";
 import type { Transcoder } from "./library/transcode.ts";
 
 type DeemixJobStatus = "queued" | "downloading" | "transcoding" | "completed" | "completed_with_errors" | "failed";
@@ -38,6 +38,16 @@ export interface DeezerApi {
   artist: (id: string) => Promise<unknown>;
   artistTop: (id: string) => Promise<unknown>;
   artistAlbums: (id: string) => Promise<unknown>;
+  /** Qualquer rota pública (`artist/1/related`, `track/2/radio`...), para o Descobrir e os lançamentos. */
+  call: (path: string) => Promise<unknown>;
+}
+
+/** Opções de um download pedido pelo próprio servidor (Descobrir). */
+export interface EnqueueOptions {
+  /** Subpasta da biblioteca onde o deemix monta Artista/Álbum (ex.: "Descobertas"). */
+  dir?: string;
+  /** Chamado no fim, com os caminhos relativos das faixas que ficaram (já convertidas). */
+  onDone?: (job: DownloadJob, paths: string[]) => void | Promise<void>;
 }
 
 export const RECORD_TYPES = ["album", "ep", "single", "compile"] as const;
@@ -188,6 +198,7 @@ export const defaultDeezerApi: DeezerApi = {
   artist: (id) => deezerCall(() => new Deezer().api.get_artist(id)),
   artistTop: (id) => deezerCall(() => new Deezer().api.get_artist_top(id, { limit: 10 })),
   artistAlbums: (id) => deezerCall(() => new Deezer().api.get_artist_albums(id, { limit: 500 })),
+  call: (path) => deezerCall(() => new Deezer().api.call(path)),
 };
 
 type Json = Record<string, unknown>;
@@ -263,6 +274,7 @@ function parseSearch(endpoint: DownloadKind, body: unknown): DownloadSearchResul
 /** Integra a biblioteca deemix no processo Bun e indexa as faixas após cada job. */
 export class Downloader {
   private readonly jobs = new Map<string, DownloadJob>();
+  private readonly options = new Map<string, EnqueueOptions>();
   private active = 0;
   private sequence = 0;
 
@@ -352,7 +364,12 @@ export class Downloader {
     return lists.flat();
   }
 
-  enqueue(target: DownloadTarget): DownloadJob {
+  /** A API pública do Deezer (com os fakes dos testes). */
+  get deezer(): DeezerApi {
+    return this.deezerApi;
+  }
+
+  enqueue(target: DownloadTarget, options: EnqueueOptions = {}): DownloadJob {
     if (!this.enabled) {
       throw new Error("Configure email e senha do Deezer ou um ARL no servidor para habilitar downloads.");
     }
@@ -375,6 +392,7 @@ export class Downloader {
       failedTracks: 0,
     };
     this.jobs.set(job.id, job);
+    if (options.dir || options.onDone) this.options.set(job.id, options);
     void this.pump();
     return job;
   }
@@ -423,6 +441,9 @@ export class Downloader {
   }
 
   private async run(job: DownloadJob) {
+    const options = this.options.get(job.id) ?? {};
+    this.options.delete(job.id);
+    const finalPaths: string[] = [];
     job.status = "downloading";
     job.startedAt = Date.now();
     try {
@@ -474,7 +495,9 @@ export class Downloader {
 
       const settings = {
         ...DEFAULT_SETTINGS,
-        downloadLocation: `${this.library.root}/`,
+        downloadLocation: options.dir
+          ? `${toAbsolute(this.library.root, normalizeRel(options.dir))}/`
+          : `${this.library.root}/`,
         maxBitrate: format,
         queueConcurrency: 3,
         // Artista/Álbum/NN - Título.ext, o mesmo formato do "Organizar pastas" (organize.ts). Músicas
@@ -515,6 +538,11 @@ export class Downloader {
       }
 
       const transcodeErrors = await this.transcodeAll(job, downloadedFiles);
+      for (const abs of new Set(downloadedFiles)) {
+        const opus = `${abs.slice(0, abs.length - extname(abs).length)}.opus`;
+        const kept = (await Bun.file(opus).exists()) ? opus : abs;
+        if (await Bun.file(kept).exists()) finalPaths.push(toRel(this.library.root, kept));
+      }
 
       let scanError: string | undefined;
       try {
@@ -524,8 +552,11 @@ export class Downloader {
       }
       this.queueLyrics(job, downloadedFiles);
       // O Deezer nem sempre repete as maiúsculas ("Of"/"of"): o que caiu numa pasta nova vai para a que já existia.
+      // Numa subpasta (Descobrir) não há o que juntar: as pastas de artista ficam lá dentro.
       const roots = new Set(
-        downloadedFiles.map((abs) => toRel(this.library.root, abs).split("/")[0]?.toLowerCase() ?? ""),
+        options.dir
+          ? []
+          : downloadedFiles.map((abs) => toRel(this.library.root, abs).split("/")[0]?.toLowerCase() ?? ""),
       );
       const merge = await this.library
         .withScanLock(() => mergeCaseFolders(this.library, roots))
@@ -549,6 +580,13 @@ export class Downloader {
     } finally {
       job.finishedAt = Date.now();
       this.trimHistory();
+    }
+    if (options.onDone) {
+      try {
+        await options.onDone(job, finalPaths);
+      } catch (error) {
+        console.error(`Depois do download ${job.title}:`, error);
+      }
     }
   }
 

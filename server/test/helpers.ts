@@ -21,6 +21,7 @@ import { Transcoder } from "../src/library/transcode.ts";
 import { LyricsTranslator, type TranslateApi } from "../src/library/translate.ts";
 import { Upgrader, type UpgradeSources } from "../src/library/upgrade.ts";
 import { type LastfmApi, LastfmImporter } from "../src/listening/lastfm.ts";
+import { Discover } from "../src/smart/discover.ts";
 import { FeatureIndex } from "../src/smart/features.ts";
 import { type WsData, websocketHandlers } from "../src/ws.ts";
 
@@ -133,6 +134,7 @@ export async function setup(
       artist: offline,
       artistTop: offline,
       artistAlbums: offline,
+      call: offline,
       ...options.deezerApi,
     },
     lyrics,
@@ -164,6 +166,7 @@ export async function setup(
     lastfm: new LastfmImporter(db, options.lastfmApi ?? null, { delayMs: 0, retryDelayMs: 1 }),
     analyzer: new AudioAnalyzer(db, library, options.analyzeApi ?? null),
     features: undefined as unknown as FeatureIndex,
+    discover: new Discover(db, library, downloader, { count: 20 }),
   };
   deps.features = new FeatureIndex(db, deps.analyzer);
   // Intervalo curto para os testes de WebSocket não esperarem.
@@ -222,6 +225,7 @@ export async function setup(
     lastfm: deps.lastfm,
     analyzer: deps.analyzer,
     features: deps.features,
+    discover: deps.discover,
     serve,
     writeFile,
     addUser,
