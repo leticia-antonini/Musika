@@ -26,6 +26,7 @@ import { toAbsolute } from "../library/paths.ts";
 import { TranscoderUnavailableError } from "../library/transcode.ts";
 import { TranslationError, TranslationUnavailableError } from "../library/translate.ts";
 import * as history from "../listening/history.ts";
+import * as stats from "../listening/stats.ts";
 import * as userdata from "../userdata.ts";
 import { upgradeWebSocket } from "../ws.ts";
 import { adminApiRoutes } from "./admin.ts";
@@ -357,6 +358,28 @@ export function apiRoutes(deps: Deps) {
   api.delete("/plays/:id", (c) => {
     if (!history.deletePlay(db, c.get("user").id, idParam(c))) notFound();
     return c.body(null, 204);
+  });
+  // Estatísticas de escuta da conta. `from`/`to` em ms (padrão: tudo até agora); `utcOffset` em minutos.
+  const rangeOf = (c: Context<AppEnv>): stats.Range => {
+    const from = optionalInt(c.req.query("from")) ?? 0;
+    const to = optionalInt(c.req.query("to")) ?? Date.now() + 60_000;
+    const utcOffset = optionalInt(c.req.query("utcOffset")) ?? 0;
+    if (to <= from) badRequest("O fim do período precisa ser depois do começo.");
+    if (Math.abs(utcOffset) > 14 * 60) badRequest("Fuso inválido.");
+    return { from, to, utcOffset };
+  };
+  api.get("/stats", (c) => c.json(stats.overview(db, c.get("user").id, rangeOf(c))));
+  api.get("/stats/top/:kind", (c) => {
+    const kind = c.req.param("kind");
+    if (kind !== "artists" && kind !== "albums" && kind !== "tracks") notFound();
+    return c.json(stats.top(db, c.get("user").id, kind, rangeOf(c), pageParams(c, 50)));
+  });
+  api.get("/stats/missing", (c) => c.json(stats.missing(db, c.get("user").id, rangeOf(c), pageParams(c, 50).limit)));
+  api.get("/stats/years", (c) => c.json(stats.years(db, c.get("user").id, rangeOf(c).utcOffset)));
+  api.get("/stats/year/:year", (c) => {
+    const year = Number(c.req.param("year"));
+    if (!Number.isInteger(year) || year < 1970 || year > 9999) notFound();
+    return c.json(stats.yearRecap(db, c.get("user").id, year, rangeOf(c).utcOffset));
   });
   api.get("/plays/recent", (c) => c.json(userdata.recentlyPlayed(db, c.get("user").id, pageParams(c, 20).limit)));
   api.get("/plays/top", (c) => c.json(userdata.mostPlayed(db, c.get("user").id, pageParams(c, 20).limit)));
