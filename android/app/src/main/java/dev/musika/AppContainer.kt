@@ -55,6 +55,9 @@ class AppContainer(context: Context) {
     /** Progresso das tarefas do servidor, ao vivo (só admin). */
     val jobs = JobsRepository(client, session, scope) { libraryChanged() }
 
+    /** Busca pedida para a aba Baixar (ex.: "Faltando na biblioteca"); o DeezerViewModel consome. */
+    val deezerSearch = MutableStateFlow<String?>(null)
+
     /** Pedido para abrir "Tocando agora" (ex.: toque na notificação). */
     val openPlayer = MutableStateFlow(false)
 

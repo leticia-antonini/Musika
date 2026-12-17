@@ -131,6 +131,18 @@ class DeezerViewModel(private val app: AppContainer) : ViewModel() {
 
     private var searchJob: Job? = null
 
+    init {
+        // Busca pedida por outra tela (ex.: "Faltando na biblioteca" nas estatísticas).
+        viewModelScope.launch {
+            app.deezerSearch.collect { text ->
+                if (text != null) {
+                    app.deezerSearch.value = null
+                    onQuery(text)
+                }
+            }
+        }
+    }
+
     fun onQuery(text: String) {
         query = text
         search(debounce = true)

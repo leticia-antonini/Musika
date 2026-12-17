@@ -28,6 +28,13 @@ import kotlinx.serialization.Serializable
 @Serializable data object SettingsRoute : Route
 @Serializable data object UsersRoute : Route
 @Serializable data object LibraryToolsRoute : Route
+@Serializable data object StatsRoute : Route
+/** Lista completa de um top ([kind] = artists, albums ou tracks) no período [from, to). */
+@Serializable data class StatsTopRoute(val kind: String, val from: Long?, val to: Long?, val period: String) : Route
+@Serializable data object ListenHistoryRoute : Route
+@Serializable data object MissingRoute : Route
+@Serializable data object LastfmRoute : Route
+@Serializable data object YearRecapRoute : Route
 
 enum class Tab(val label: String, val icon: ImageVector, val root: Route) {
     Home("Início", Icons.Rounded.Home, HomeRoute),

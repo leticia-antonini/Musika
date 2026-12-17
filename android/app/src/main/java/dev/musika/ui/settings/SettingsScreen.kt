@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.DownloadForOffline
@@ -66,6 +67,7 @@ import dev.musika.data.api.attempt
 import dev.musika.data.api.userMessage
 import dev.musika.data.settings.STREAM_CACHE_OPTIONS
 import dev.musika.ui.components.ListPage
+import dev.musika.ui.nav.LastfmRoute
 import dev.musika.ui.nav.LibraryToolsRoute
 import dev.musika.ui.nav.LocalNavigator
 import dev.musika.ui.nav.UsersRoute
@@ -124,6 +126,14 @@ fun SettingsScreen(app: AppContainer) {
                 supportingContent = { Text("Os outros aparelhos saem da conta") },
                 leadingContent = { Icon(Icons.Rounded.Key, null) },
                 modifier = Modifier.clickable { passwordDialog = true },
+            )
+        }
+        item {
+            ListItem(
+                headlineContent = { Text("Importar do Last.fm") },
+                supportingContent = { Text("Traz o seu histórico para as estatísticas") },
+                leadingContent = { Icon(Icons.Rounded.CloudSync, null) },
+                modifier = Modifier.clickable { nav.open(LastfmRoute) },
             )
         }
 

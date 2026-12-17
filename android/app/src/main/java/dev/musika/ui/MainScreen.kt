@@ -24,7 +24,25 @@ import dev.musika.ui.deezer.DeezerViewModel
 import dev.musika.ui.deezer.DeezerArtistScreen
 import dev.musika.ui.deezer.DeezerArtistViewModel
 import dev.musika.ui.player.rememberPlayerSheetState
+import dev.musika.ui.nav.LastfmRoute
+import dev.musika.ui.nav.ListenHistoryRoute
+import dev.musika.ui.nav.MissingRoute
+import dev.musika.ui.nav.StatsRoute
+import dev.musika.ui.nav.StatsTopRoute
+import dev.musika.ui.nav.YearRecapRoute
 import dev.musika.ui.nav.cardTransitionDecorator
+import dev.musika.ui.stats.LastfmScreen
+import dev.musika.ui.stats.LastfmViewModel
+import dev.musika.ui.stats.ListenHistoryScreen
+import dev.musika.ui.stats.ListenHistoryViewModel
+import dev.musika.ui.stats.MissingScreen
+import dev.musika.ui.stats.MissingViewModel
+import dev.musika.ui.stats.StatsScreen
+import dev.musika.ui.stats.StatsTopScreen
+import dev.musika.ui.stats.StatsTopViewModel
+import dev.musika.ui.stats.StatsViewModel
+import dev.musika.ui.stats.YearRecapScreen
+import dev.musika.ui.stats.YearRecapViewModel
 import dev.musika.ui.nav.popTransition
 import dev.musika.ui.nav.predictivePopTransition
 import dev.musika.ui.nav.pushTransition
@@ -281,6 +299,14 @@ private fun TabContent(nav: Navigator, tab: Tab, decorators: List<NavEntryDecora
             entry<SettingsRoute> { SettingsScreen(app) }
             entry<UsersRoute> { UsersScreen(viewModel { UsersViewModel(app) }) }
             entry<LibraryToolsRoute> { LibraryToolsScreen(viewModel { LibraryToolsViewModel(app) }) }
+            entry<StatsRoute> { StatsScreen(viewModel { StatsViewModel(app) }, favorites, playingId) }
+            entry<StatsTopRoute> { r ->
+                StatsTopScreen(viewModel { StatsTopViewModel(app, r.kind, r.from, r.to) }, r.period, favorites, playingId)
+            }
+            entry<ListenHistoryRoute> { ListenHistoryScreen(viewModel { ListenHistoryViewModel(app) }) }
+            entry<MissingRoute> { MissingScreen(viewModel { MissingViewModel(app) }, app.session.user?.isAdmin == true) }
+            entry<LastfmRoute> { LastfmScreen(viewModel { LastfmViewModel(app) }) }
+            entry<YearRecapRoute> { YearRecapScreen(viewModel { YearRecapViewModel(app) }, favorites, playingId) }
         },
     )
 }

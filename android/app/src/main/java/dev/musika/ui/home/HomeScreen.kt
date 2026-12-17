@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -71,6 +72,7 @@ import dev.musika.ui.nav.FavoritesRoute
 import dev.musika.ui.nav.LocalNavigator
 import dev.musika.ui.nav.OfflineRoute
 import dev.musika.ui.nav.SettingsRoute
+import dev.musika.ui.nav.StatsRoute
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import java.time.LocalTime
@@ -127,6 +129,7 @@ fun HomeScreen(vm: HomeViewModel, app: AppContainer) {
                 ) {
                     AssistChip(onClick = { nav.open(FavoritesRoute) }, label = { Text("Favoritas") }, leadingIcon = { Icon(Icons.Rounded.Favorite, null) })
                     AssistChip(onClick = { nav.open(OfflineRoute) }, label = { Text("Baixadas") }, leadingIcon = { Icon(Icons.Rounded.DownloadDone, null) })
+                    AssistChip(onClick = { nav.open(StatsRoute) }, label = { Text("Estatísticas") }, leadingIcon = { Icon(Icons.Rounded.BarChart, null) })
                 }
             }
             // Sem servidor: em vez do erro, o que foi baixado.
