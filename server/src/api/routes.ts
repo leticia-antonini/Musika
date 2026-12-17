@@ -35,6 +35,7 @@ import {
   LastfmUserNotFoundError,
 } from "../listening/lastfm.ts";
 import * as stats from "../listening/stats.ts";
+import { similarTracks } from "../smart/similar.ts";
 import { recordSkips } from "../smart/skips.ts";
 import * as userdata from "../userdata.ts";
 import { upgradeWebSocket } from "../ws.ts";
@@ -360,6 +361,24 @@ export function apiRoutes(deps: Deps) {
     for (const id of new Set(body.plays.map((p) => p.trackId))) translator.queueTrack(id);
     return c.json({ saved });
   });
+  // "Continuar tocando": músicas da biblioteca parecidas com as últimas da fila.
+  api.post("/radio", async (c) => {
+    const body = await parseJson(
+      c,
+      z.object({
+        seeds: z.array(z.number().int()).min(1).max(20),
+        exclude: z.array(z.number().int()).max(5000).optional(),
+        limit: z.number().int().min(1).max(50).optional(),
+      }),
+    );
+    const ids = similarTracks(db, deps.features, c.get("user").id, {
+      seeds: body.seeds,
+      exclude: body.exclude,
+      limit: body.limit ?? 15,
+    });
+    return c.json(catalog.getTracksByIds(db, ids));
+  });
+
   // Músicas puladas no começo (o app manda em lotes, com a fila offline das escutas).
   api.post("/skips/batch", async (c) => {
     const body = await parseJson(

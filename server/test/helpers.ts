@@ -10,7 +10,7 @@ import { openDatabase } from "../src/db/index.ts";
 import { type DeezerApi, type DeezerSearchApi, Downloader } from "../src/downloader.ts";
 import { JobEvents } from "../src/events.ts";
 import type { Deps } from "../src/http.ts";
-import { type AnalyzeApi, AudioAnalyzer } from "../src/library/analyze.ts";
+import { type AnalyzeApi, AudioAnalyzer, type AudioFeatures } from "../src/library/analyze.ts";
 import { CoverFetcher, type CoverSources } from "../src/library/covers.ts";
 import { Library } from "../src/library/library.ts";
 import { type LrclibApi, LyricsFetcher } from "../src/library/lrclib.ts";
@@ -21,7 +21,30 @@ import { Transcoder } from "../src/library/transcode.ts";
 import { LyricsTranslator, type TranslateApi } from "../src/library/translate.ts";
 import { Upgrader, type UpgradeSources } from "../src/library/upgrade.ts";
 import { type LastfmApi, LastfmImporter } from "../src/listening/lastfm.ts";
+import { FeatureIndex } from "../src/smart/features.ts";
 import { type WsData, websocketHandlers } from "../src/ws.ts";
+
+/** Resultado falso do analisador de áudio. */
+export function fakeFeatures(seed: number, overrides: Partial<AudioFeatures> = {}): AudioFeatures {
+  return {
+    version: 1,
+    bpm: 100 + seed,
+    key: "C major",
+    loudness: -12,
+    happy: 0.5,
+    sad: 0.5,
+    relaxed: 0.5,
+    aggressive: 0.1,
+    party: 0.3,
+    acoustic: 0.3,
+    electronic: 0.3,
+    danceability: 0.5,
+    instrumental: 0.1,
+    genres: [{ name: "Pop---Ballad", score: 0.4 }],
+    embedding: Float32Array.from({ length: 8 }, (_, i) => Math.sin(seed + i)),
+    ...overrides,
+  };
+}
 
 /** WAV PCM 16-bit mono de silêncio. */
 export function makeWav(seconds = 1, sampleRate = 8000): Uint8Array {
@@ -140,7 +163,9 @@ export async function setup(
     stats: new LibraryStats(db, library, translator, upgrader),
     lastfm: new LastfmImporter(db, options.lastfmApi ?? null, { delayMs: 0, retryDelayMs: 1 }),
     analyzer: new AudioAnalyzer(db, library, options.analyzeApi ?? null),
+    features: undefined as unknown as FeatureIndex,
   };
+  deps.features = new FeatureIndex(db, deps.analyzer);
   // Intervalo curto para os testes de WebSocket não esperarem.
   const events = JobEvents.fromDeps(deps, 20);
   const app = createApp({ ...deps, events });
@@ -196,6 +221,7 @@ export async function setup(
     stats: deps.stats,
     lastfm: deps.lastfm,
     analyzer: deps.analyzer,
+    features: deps.features,
     serve,
     writeFile,
     addUser,

@@ -18,6 +18,7 @@ import type { Transcoder } from "./library/transcode.ts";
 import type { LyricsTranslator } from "./library/translate.ts";
 import type { Upgrader } from "./library/upgrade.ts";
 import type { LastfmImporter } from "./listening/lastfm.ts";
+import type { FeatureIndex } from "./smart/features.ts";
 import type { MusikaServer } from "./ws.ts";
 
 export interface Deps {
@@ -40,6 +41,8 @@ export interface Deps {
   lastfm: LastfmImporter;
   /** Análise de áudio (humores, BPM, embedding) no serviço analyzer/. */
   analyzer: AudioAnalyzer;
+  /** As análises de áudio em memória, para o rádio e os mixes. */
+  features: FeatureIndex;
   /** Avisos de progresso das tarefas para os WebSockets (`/api/v1/events` e `/admin/events`). */
   events: JobEvents;
 }

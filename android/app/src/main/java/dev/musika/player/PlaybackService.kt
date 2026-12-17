@@ -19,10 +19,15 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import dev.musika.MainActivity
 import dev.musika.container
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 
 /** Toca em segundo plano, com notificação, tela de bloqueio e fones (MediaSession). */
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onCreate() {
         super.onCreate()
@@ -55,6 +60,7 @@ class PlaybackService : MediaSessionService() {
             }
         }
         fun duration() = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
+        val radio = RadioFiller(player, app, scope)
         player.addListener(object : Player.Listener {
             // "Guardar o que tocar" dispara quando uma faixa nova começa a tocar de fato.
             private var pending = true
@@ -79,6 +85,7 @@ class PlaybackService : MediaSessionService() {
                     if (played < SKIP_MS) app.plays.recordSkip(previous, System.currentTimeMillis(), played)
                 }
                 lastIndex = index
+                radio.check()
                 pending = true
                 tracker.start(mediaItem?.mediaId?.toLongOrNull(), duration(), player.isPlaying)
                 tick.schedule()
@@ -91,7 +98,10 @@ class PlaybackService : MediaSessionService() {
                 if (isPlaying && pending) started()
             }
 
+            override fun onRepeatModeChanged(repeatMode: Int) = radio.check()
+
             override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) radio.check()
                 if (playbackState == Player.STATE_READY) {
                     tracker.setDuration(duration())
                     tick.schedule()
@@ -126,6 +136,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        scope.cancel()
         session?.run {
             player.release()
             release()

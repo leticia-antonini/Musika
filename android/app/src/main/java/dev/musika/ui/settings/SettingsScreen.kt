@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.DataUsage
@@ -160,6 +161,16 @@ fun SettingsScreen(app: AppContainer) {
                 Icons.Rounded.Palette,
                 settings.dynamicColor,
             ) { on -> update { it.copy(dynamicColor = on) } }
+        }
+
+        item { Section("Reprodução") }
+        item {
+            SwitchItem(
+                "Continuar tocando",
+                "Quando a fila acaba, entram músicas parecidas da biblioteca",
+                Icons.Rounded.AllInclusive,
+                settings.continueSimilar,
+            ) { on -> update { it.copy(continueSimilar = on) } }
         }
 
         item { Section("Armazenamento") }

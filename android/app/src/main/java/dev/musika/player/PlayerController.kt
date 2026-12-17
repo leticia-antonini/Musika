@@ -34,6 +34,8 @@ data class PlayerState(
     val shuffle: Boolean = false,
     val repeat: RepeatMode = RepeatMode.Off,
     val error: String? = null,
+    /** Ids das faixas que entraram sozinhas pelo "continuar tocando". */
+    val radioIds: Set<Long> = emptySet(),
 ) {
     val current: Track? get() = queue.getOrNull(index)
 }
@@ -83,9 +85,11 @@ class PlayerController(private val context: Context, private val session: Sessio
 
     private fun sync() {
         val c = controller ?: return
-        val queue = (0 until c.mediaItemCount).mapNotNull { c.getMediaItemAt(it).track() }
+        val items = (0 until c.mediaItemCount).map { c.getMediaItemAt(it) }
+        val queue = items.mapNotNull { it.track() }
         _state.value = PlayerState(
             queue = queue,
+            radioIds = items.filter { it.isRadio() }.mapNotNull { it.mediaId.toLongOrNull() }.toSet(),
             index = if (queue.isEmpty()) -1 else c.currentMediaItemIndex,
             playing = c.isPlaying || (c.playWhenReady && c.playbackState == Player.STATE_BUFFERING),
             buffering = c.playbackState == Player.STATE_BUFFERING,

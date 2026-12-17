@@ -28,6 +28,8 @@ data class AppSettings(
     val saveStreamed: Boolean = false,
     /** Procurar versão nova do app no GitHub ao abrir. */
     val checkUpdates: Boolean = true,
+    /** Quando a fila acaba, continuar com músicas parecidas da biblioteca. */
+    val continueSimilar: Boolean = true,
 )
 
 /** Opções do limite do cache de streaming, em MB. */
@@ -53,6 +55,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
             prefs[WIFI] = next.downloadsWifiOnly
             prefs[SAVE_STREAMED] = next.saveStreamed
             prefs[UPDATES] = next.checkUpdates
+            prefs[CONTINUE_SIMILAR] = next.continueSimilar
         }
     }
 
@@ -63,6 +66,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
         downloadsWifiOnly = prefs[WIFI] ?: false,
         saveStreamed = prefs[SAVE_STREAMED] ?: false,
         checkUpdates = prefs[UPDATES] ?: true,
+        continueSimilar = prefs[CONTINUE_SIMILAR] ?: true,
     )
 
     private companion object {
@@ -72,5 +76,6 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
         val WIFI = booleanPreferencesKey("downloads_wifi_only")
         val SAVE_STREAMED = booleanPreferencesKey("save_streamed")
         val UPDATES = booleanPreferencesKey("check_updates")
+        val CONTINUE_SIMILAR = booleanPreferencesKey("continue_similar")
     }
 }

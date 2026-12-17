@@ -89,6 +89,9 @@ interface MusikaApi {
 
     @POST("plays/batch") suspend fun recordPlays(@Body body: PlayBatch): PlayBatchResult
 
+    /** Músicas da biblioteca parecidas com [RadioRequest.seeds], para continuar quando a fila acaba. */
+    @POST("radio") suspend fun radio(@Body body: RadioRequest): List<Track>
+
     /** Músicas puladas no começo (o rádio e os mixes passam a evitar). */
     @POST("skips/batch") suspend fun recordSkips(@Body body: SkipBatch): PlayBatchResult
 

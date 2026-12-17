@@ -158,6 +158,9 @@ data class PlayBatch(val plays: List<PlayRequest>)
 data class PlayBatchResult(val saved: Int)
 
 @Serializable
+data class RadioRequest(val seeds: List<Long>, val exclude: List<Long> = emptyList(), val limit: Int = 15)
+
+@Serializable
 data class SkipRequest(val trackId: Long, val skippedAt: Long, val positionMs: Long = 0)
 
 @Serializable

@@ -1,28 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { type AnalyzeApi, type AudioFeatures, parseFeatures } from "../src/library/analyze.ts";
+import { type AnalyzeApi, parseFeatures } from "../src/library/analyze.ts";
 import { WorkerOfflineError } from "../src/library/workers.ts";
-import { makeTaggedWav, setup, type TestEnv } from "./helpers.ts";
-
-export function fakeFeatures(seed: number, overrides: Partial<AudioFeatures> = {}): AudioFeatures {
-  return {
-    version: 1,
-    bpm: 100 + seed,
-    key: "C major",
-    loudness: -12,
-    happy: 0.5,
-    sad: 0.5,
-    relaxed: 0.5,
-    aggressive: 0.1,
-    party: 0.3,
-    acoustic: 0.3,
-    electronic: 0.3,
-    danceability: 0.5,
-    instrumental: 0.1,
-    genres: [{ name: "Pop---Ballad", score: 0.4 }],
-    embedding: Float32Array.from({ length: 8 }, (_, i) => Math.sin(seed + i)),
-    ...overrides,
-  };
-}
+import { fakeFeatures, makeTaggedWav, setup, type TestEnv } from "./helpers.ts";
 
 describe("análise de áudio", () => {
   let env: TestEnv;

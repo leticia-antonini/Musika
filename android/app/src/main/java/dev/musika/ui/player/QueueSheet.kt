@@ -89,7 +89,8 @@ fun QueueSheet(state: PlayerState, player: PlayerController, onDismiss: () -> Un
                                 Column(Modifier.weight(1f)) {
                                     Text(entry.track.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
-                                        "${entry.track.artistName} · ${formatDuration(entry.track.duration)}",
+                                        (if (entry.track.id in state.radioIds) "Parecida · " else "") +
+                                            "${entry.track.artistName} · ${formatDuration(entry.track.duration)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
