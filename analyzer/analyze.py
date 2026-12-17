@@ -8,6 +8,7 @@ cada uma é lida do .json do modelo.
 import base64
 import json
 import os
+import subprocess
 import threading
 
 import numpy as np
@@ -42,6 +43,23 @@ GENRE_MODEL = "genre_discogs400"
 EFFNET = "discogs-effnet-bs64-1.pb"
 
 
+FFMPEG = os.environ.get("FFMPEG", "ffmpeg")
+
+
+def decode(path):
+    """Áudio mono em 44,1 kHz (float32) pelo ffmpeg: o leitor do Essentia não abre Opus."""
+    result = subprocess.run(
+        [FFMPEG, "-v", "error", "-nostdin", "-i", path, "-map", "0:a:0", "-ac", "1", "-ar", "44100",
+         "-t", str(MAX_SECONDS), "-f", "f32le", "pipe:1"],
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        message = result.stderr.decode(errors="replace").strip().splitlines()
+        raise ValueError(message[-1] if message else "O ffmpeg não conseguiu ler o arquivo.")
+    return np.frombuffer(result.stdout, dtype=np.float32).copy()
+
+
 def _classes(name):
     with open(os.path.join(MODELS_DIR, f"{name}-discogs-effnet-1.json")) as f:
         return json.load(f)["classes"]
@@ -72,8 +90,7 @@ class Analyzer:
             return self._analyze(path)
 
     def _analyze(self, path):
-        audio = es.MonoLoader(filename=path, sampleRate=44100, resampleQuality=4)()
-        audio = audio[: 44100 * MAX_SECONDS]
+        audio = decode(path)
         if len(audio) < 44100 * 3:
             raise ValueError("Áudio curto demais para analisar.")
 
