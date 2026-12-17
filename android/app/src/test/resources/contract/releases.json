@@ -1,0 +1,22 @@
+[
+    {
+        "id": 1,
+        "deezerAlbumId": "1171918842",
+        "artist": "Aurora Vale",
+        "title": "My Wings Remember",
+        "coverUrl": "https://cdn-images.dzcdn.net/images/cover/42d24014c83e913dda133ca514c288d7/250x250-000000-80-0-0.jpg",
+        "recordType": "single",
+        "releaseDate": "2026-12-15",
+        "status": "new"
+    },
+    {
+        "id": 8,
+        "deezerAlbumId": "888001",
+        "artist": "Aurora Vale",
+        "title": "Maré Alta",
+        "coverUrl": null,
+        "recordType": "album",
+        "releaseDate": "2026-12-12",
+        "status": "new"
+    }
+]

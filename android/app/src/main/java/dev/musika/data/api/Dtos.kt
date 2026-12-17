@@ -383,3 +383,16 @@ data class DiscoverState(
     val error: String? = null,
     val items: List<Discovery>,
 )
+
+/** Lançamento recente de um artista que a conta ouve (status: new, downloading). */
+@Serializable
+data class Release(
+    val id: Long,
+    val deezerAlbumId: String,
+    val artist: String,
+    val title: String,
+    val coverUrl: String? = null,
+    val recordType: String,
+    val releaseDate: String,
+    val status: String,
+)

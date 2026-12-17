@@ -61,6 +61,13 @@ class ApiContractTest {
         assertTrue(item.track!!.path.startsWith("Descobertas/"))
     }
 
+    @Test fun releases() {
+        val list = MusikaJson.decodeFromString(ListSerializer(Release.serializer()), read("releases.json"))
+        assertEquals(2, list.size)
+        assertEquals("new", list.first().status)
+        assertNull(list[1].coverUrl)
+    }
+
     @Test fun randomTracks() {
         val list = MusikaJson.decodeFromString(ListSerializer(Track.serializer()), read("random.json"))
         assertFalse(list.first().metadataLocked)

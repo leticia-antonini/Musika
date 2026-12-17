@@ -21,6 +21,7 @@ import { Upgrader } from "./library/upgrade.ts";
 import { LastfmImporter, lastfmHttp } from "./listening/lastfm.ts";
 import { Discover } from "./smart/discover.ts";
 import { FeatureIndex } from "./smart/features.ts";
+import { Releases } from "./smart/releases.ts";
 import { dailySlot, Scheduler, weeklySlot } from "./smart/scheduler.ts";
 import { type WsData, websocketHandlers } from "./ws.ts";
 
@@ -91,6 +92,7 @@ const deps: Omit<Deps, "events"> = {
   analyzer,
   features: new FeatureIndex(db, analyzer),
   discover: new Discover(db, library, downloader, { count: config.discoverCount, delayMs: 150 }),
+  releases: new Releases(db, downloader, { delayMs: 150 }),
 };
 const app = createApp({ ...deps, events: JobEvents.fromDeps(deps) });
 

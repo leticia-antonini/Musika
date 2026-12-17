@@ -180,4 +180,20 @@ export const migrations: (string | ((db: DB) => void))[] = [
   CREATE INDEX discoveries_user_status ON discoveries(user_id, status);
   CREATE TABLE smart_state (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
   `,
+  // Lançamentos dos artistas que a conta mais ouve (smart/releases.ts), achados no Deezer.
+  `
+  CREATE TABLE releases (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    deezer_album_id TEXT NOT NULL,
+    artist TEXT NOT NULL,
+    title TEXT NOT NULL,
+    cover_url TEXT,
+    record_type TEXT NOT NULL,
+    release_date TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('new', 'downloading', 'downloaded', 'dismissed')),
+    found_at INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX releases_unique ON releases(user_id, deezer_album_id);
+  `,
 ];

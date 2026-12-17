@@ -23,6 +23,7 @@ import { Upgrader, type UpgradeSources } from "../src/library/upgrade.ts";
 import { type LastfmApi, LastfmImporter } from "../src/listening/lastfm.ts";
 import { Discover } from "../src/smart/discover.ts";
 import { FeatureIndex } from "../src/smart/features.ts";
+import { Releases } from "../src/smart/releases.ts";
 import { type WsData, websocketHandlers } from "../src/ws.ts";
 
 /** Resultado falso do analisador de áudio. */
@@ -167,6 +168,7 @@ export async function setup(
     analyzer: new AudioAnalyzer(db, library, options.analyzeApi ?? null),
     features: undefined as unknown as FeatureIndex,
     discover: new Discover(db, library, downloader, { count: 20 }),
+    releases: new Releases(db, downloader),
   };
   deps.features = new FeatureIndex(db, deps.analyzer);
   // Intervalo curto para os testes de WebSocket não esperarem.
@@ -226,6 +228,7 @@ export async function setup(
     analyzer: deps.analyzer,
     features: deps.features,
     discover: deps.discover,
+    releases: deps.releases,
     serve,
     writeFile,
     addUser,

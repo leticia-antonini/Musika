@@ -96,6 +96,14 @@ interface MusikaApi {
 
     @POST("smart/mixes/{key}/save") suspend fun saveMix(@Path("key") key: String, @Query("utcOffset") utcOffset: Int): PlaylistDetail
 
+    /** Lançamentos dos artistas mais ouvidos que faltam na biblioteca. */
+    @GET("smart/releases") suspend fun releases(): List<Release>
+
+    /** Só admin: baixa o álbum para a biblioteca. */
+    @POST("smart/releases/{id}/download") suspend fun downloadRelease(@Path("id") id: Long): Release
+
+    @POST("smart/releases/{id}/dismiss") suspend fun dismissRelease(@Path("id") id: Long)
+
     /** Descobrir (só admin): músicas novas do Deezer baixadas em Descobertas/. */
     @GET("smart/discover") suspend fun discover(): DiscoverState
 

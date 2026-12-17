@@ -20,6 +20,7 @@ import type { Upgrader } from "./library/upgrade.ts";
 import type { LastfmImporter } from "./listening/lastfm.ts";
 import type { Discover } from "./smart/discover.ts";
 import type { FeatureIndex } from "./smart/features.ts";
+import type { Releases } from "./smart/releases.ts";
 import type { MusikaServer } from "./ws.ts";
 
 export interface Deps {
@@ -46,6 +47,8 @@ export interface Deps {
   features: FeatureIndex;
   /** Descobrir: músicas novas do Deezer em Descobertas/. */
   discover: Discover;
+  /** Lançamentos dos artistas mais ouvidos de cada conta. */
+  releases: Releases;
   /** Avisos de progresso das tarefas para os WebSockets (`/api/v1/events` e `/admin/events`). */
   events: JobEvents;
 }

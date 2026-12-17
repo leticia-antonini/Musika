@@ -60,6 +60,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.musika.AppContainer
 import dev.musika.data.api.Album
 import dev.musika.data.api.Mix
+import dev.musika.data.api.Release
+import dev.musika.data.api.attempt
+import dev.musika.data.api.userMessage
+import android.widget.Toast
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
 import dev.musika.data.api.Track
 import dev.musika.ui.common.LoadViewModel
 import dev.musika.ui.common.greeting
@@ -92,11 +103,21 @@ data class HomeData(
     val recent: List<Track>,
     val top: List<Track>,
     val mixes: List<Mix> = emptyList(),
+    val releases: List<Release> = emptyList(),
 )
 
 class HomeViewModel(private val app: AppContainer) : LoadViewModel<HomeData>() {
     init {
         start()
+    }
+
+    /** Baixar (admin) ou dispensar um lançamento; some da lista na hora. Devolve o erro, se houver. */
+    suspend fun answerRelease(release: Release, download: Boolean): String? {
+        val result = attempt {
+            if (download) app.api.downloadRelease(release.id) else app.api.dismissRelease(release.id)
+        }
+        result.onSuccess { update { data -> data.copy(releases = data.releases.filterNot { it.id == release.id }) } }
+        return result.exceptionOrNull()?.userMessage()
     }
 
     override suspend fun load(): HomeData = coroutineScope {
@@ -107,7 +128,8 @@ class HomeViewModel(private val app: AppContainer) : LoadViewModel<HomeData>() {
         val top = async { api.mostPlayed(6) }
         // Os mixes são um extra: se falharem (servidor antigo), a Home abre sem eles.
         val mixes = async { runCatching { api.mixes(utcOffsetMinutes()) }.getOrDefault(emptyList()) }
-        HomeData(mix.await(), albums.await(), recent.await(), top.await(), mixes.await())
+        val releases = async { runCatching { api.releases() }.getOrDefault(emptyList()) }
+        HomeData(mix.await(), albums.await(), recent.await(), top.await(), mixes.await(), releases.await())
     }
 }
 
@@ -119,6 +141,8 @@ fun HomeScreen(vm: HomeViewModel, app: AppContainer) {
     val playingId by app.nowPlayingId.collectAsStateWithLifecycle()
     val offline by app.offline.tracks.collectAsStateWithLifecycle()
     val downloaded = offline.values.filter { it.status == OfflineStatus.Done }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
@@ -171,6 +195,15 @@ fun HomeScreen(vm: HomeViewModel, app: AppContainer) {
                         if (data.mixes.isNotEmpty()) {
                             SectionTitle("Feitos para você")
                             MadeForYou(data.mixes) { nav.open(MixRoute(it.key)) }
+                        }
+                        if (data.releases.isNotEmpty()) {
+                            SectionTitle("Lançamentos")
+                            Releases(data.releases, app.session.user?.isAdmin == true) { release, download ->
+                                scope.launch {
+                                    vm.answerRelease(release, download)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                                    if (download) Toast.makeText(context, "Baixando ${release.title}", Toast.LENGTH_SHORT).show()
+                                }
+                            }
                         }
                         if (data.recentAlbums.isNotEmpty()) {
                             SectionTitle("Adicionados recentemente")
@@ -270,6 +303,52 @@ private fun CoverMosaic(coverIds: List<String>, modifier: Modifier) {
         }
     }
 }
+
+@Composable
+private fun Releases(releases: List<Release>, canDownload: Boolean, onAnswer: (Release, Boolean) -> Unit) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(releases, key = { it.id }) { release ->
+            Column(Modifier.width(156.dp)) {
+                Box(Modifier.size(156.dp).clip(MaterialTheme.shapes.extraLarge).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+                    if (release.coverUrl != null) {
+                        AsyncImage(release.coverUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    }
+                }
+                Text(
+                    release.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                Text(
+                    "${release.artist} · ${releaseDate(release.releaseDate)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row {
+                    if (canDownload) {
+                        if (release.status == "downloading") {
+                            Text("Baixando…", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(12.dp))
+                        } else {
+                            IconButton(onClick = { onAnswer(release, true) }) { Icon(Icons.Rounded.CloudDownload, "Baixar ${release.title}") }
+                        }
+                    }
+                    IconButton(onClick = { onAnswer(release, false) }) { Icon(Icons.Rounded.Close, "Dispensar ${release.title}") }
+                }
+            }
+        }
+    }
+}
+
+/** "2026-12-10" vira "10/12". */
+private fun releaseDate(date: String): String =
+    date.split("-").takeIf { it.size == 3 }?.let { (_, m, d) -> "$d/$m" } ?: date
 
 @Composable
 private fun RecentAlbums(albums: List<Album>, onOpen: (Album) -> Unit) {

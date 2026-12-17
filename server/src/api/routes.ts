@@ -420,6 +420,19 @@ export function apiRoutes(deps: Deps) {
       return badRequest(error instanceof Error ? error.message : String(error));
     }
   };
+  // Lançamentos dos artistas mais ouvidos: todos veem e dispensam; baixar é só para admin.
+  const releaseId = (c: Context<AppEnv>) => optionalInt(c.req.param("id")) ?? notFound();
+  api.get("/smart/releases", (c) => c.json(deps.releases.list(c.get("user").id)));
+  api.post("/smart/releases/:id/download", async (c) => {
+    if (c.get("user").role !== "admin") forbidden("Só administradores podem baixar músicas.");
+    const id = releaseId(c);
+    return c.json(await discoverErrors(() => deps.releases.download(c.get("user").id, id)), 202);
+  });
+  api.post("/smart/releases/:id/dismiss", async (c) => {
+    const id = releaseId(c);
+    await discoverErrors(() => deps.releases.dismiss(c.get("user").id, id));
+    return c.body(null, 204);
+  });
   api.get("/smart/discover", (c) => c.json(deps.discover.state(discoverAdmin(c))));
   api.post("/smart/discover/run", async (c) => {
     const userId = discoverAdmin(c);
