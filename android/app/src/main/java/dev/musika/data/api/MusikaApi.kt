@@ -87,6 +87,56 @@ interface MusikaApi {
 
     @POST("plays") suspend fun recordPlay(@Body body: PlayRequest)
 
+    @POST("plays/batch") suspend fun recordPlays(@Body body: PlayBatch): PlayBatchResult
+
+    /** Histórico, da mais recente para a mais antiga; [before] é o playedAt da última da página anterior. */
+    @GET("plays") suspend fun plays(@Query("before") before: Long? = null, @Query("limit") limit: Int = 50): List<Play>
+
+    @DELETE("plays/{id}") suspend fun deletePlay(@Path("id") id: Long)
+
+    @DELETE("plays/imported") suspend fun deleteImportedPlays(): RemovedCount
+
+    @GET("stats") suspend fun stats(
+        @Query("from") from: Long?,
+        @Query("to") to: Long?,
+        @Query("utcOffset") utcOffset: Int,
+    ): StatsOverview
+
+    @GET("stats/top/artists") suspend fun topArtists(
+        @Query("from") from: Long?,
+        @Query("to") to: Long?,
+        @Query("offset") offset: Int,
+        @Query("limit") limit: Int = 50,
+    ): List<TopArtist>
+
+    @GET("stats/top/albums") suspend fun topAlbums(
+        @Query("from") from: Long?,
+        @Query("to") to: Long?,
+        @Query("offset") offset: Int,
+        @Query("limit") limit: Int = 50,
+    ): List<TopAlbum>
+
+    @GET("stats/top/tracks") suspend fun topTracks(
+        @Query("from") from: Long?,
+        @Query("to") to: Long?,
+        @Query("offset") offset: Int,
+        @Query("limit") limit: Int = 50,
+    ): List<TopTrack>
+
+    @GET("stats/missing") suspend fun missingFromLibrary(@Query("limit") limit: Int = 100): MissingFromLibrary
+
+    @GET("stats/years") suspend fun statsYears(@Query("utcOffset") utcOffset: Int): List<Int>
+
+    @GET("stats/year/{year}") suspend fun yearRecap(@Path("year") year: Int, @Query("utcOffset") utcOffset: Int): YearRecap
+
+    @GET("me/lastfm") suspend fun lastfm(): LastfmAccount
+
+    @PUT("me/lastfm") suspend fun setLastfmUser(@Body body: LastfmUsername): LastfmAccount
+
+    @DELETE("me/lastfm") suspend fun forgetLastfm()
+
+    @POST("me/lastfm/import") suspend fun importLastfm(): LastfmAccount
+
     @GET("plays/recent") suspend fun recentlyPlayed(@Query("limit") limit: Int = 20): List<Track>
 
     @GET("plays/top") suspend fun mostPlayed(@Query("limit") limit: Int = 20): List<Track>

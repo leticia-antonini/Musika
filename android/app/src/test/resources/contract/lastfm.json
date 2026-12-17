@@ -1,0 +1,17 @@
+{
+  "available": true,
+  "username": "ana_fm",
+  "importedAt": 1797520513794,
+  "job": {
+    "status": "completed",
+    "username": "ana_fm",
+    "createdAt": 1797520513793,
+    "total": 1,
+    "done": 1,
+    "imported": 1,
+    "skipped": 0,
+    "matched": 0,
+    "startedAt": 1797520513793,
+    "finishedAt": 1797520513794
+  }
+}

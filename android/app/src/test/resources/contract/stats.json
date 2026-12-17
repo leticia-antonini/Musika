@@ -1,0 +1,184 @@
+{
+  "from": 1765681200000,
+  "to": 1766286000000,
+  "totals": {
+    "plays": 2,
+    "seconds": 211,
+    "estimated": true,
+    "tracks": 2,
+    "artists": 2,
+    "albums": 2,
+    "days": 2
+  },
+  "previous": {
+    "plays": 0,
+    "seconds": 0,
+    "estimated": false,
+    "tracks": 0,
+    "artists": 0,
+    "albums": 0,
+    "days": 0
+  },
+  "topArtists": [
+    {
+      "key": "radiohead",
+      "name": "Radiohead",
+      "plays": 1,
+      "seconds": 210,
+      "artistId": null,
+      "coverId": null
+    },
+    {
+      "key": "adele",
+      "name": "Adele",
+      "plays": 1,
+      "seconds": 1,
+      "artistId": 1,
+      "coverId": null
+    }
+  ],
+  "topAlbums": [
+    {
+      "key": "radiohead\tpablo honey",
+      "title": "Pablo Honey",
+      "artist": "Radiohead",
+      "plays": 1,
+      "seconds": 210,
+      "albumId": null,
+      "coverId": null
+    },
+    {
+      "key": "adele\t25",
+      "title": "25",
+      "artist": "Adele",
+      "plays": 1,
+      "seconds": 1,
+      "albumId": 1,
+      "coverId": null
+    }
+  ],
+  "topTracks": [
+    {
+      "key": "radiohead\tcreep",
+      "title": "Creep",
+      "artist": "Radiohead",
+      "album": "Pablo Honey",
+      "last": 1765890000000,
+      "plays": 1,
+      "seconds": 210,
+      "track": null
+    },
+    {
+      "key": "adele\thello",
+      "title": "Hello",
+      "artist": "Adele",
+      "album": "25",
+      "last": 1765803600000,
+      "plays": 1,
+      "seconds": 1,
+      "track": {
+        "id": 1,
+        "title": "Hello",
+        "artistId": 1,
+        "artistName": "Adele",
+        "artists": [
+          {
+            "id": 1,
+            "name": "Adele"
+          }
+        ],
+        "albumId": 1,
+        "albumTitle": "25",
+        "albumArtistName": "Adele",
+        "trackNo": null,
+        "discNo": null,
+        "year": null,
+        "genre": null,
+        "duration": 1,
+        "bitrate": 128,
+        "mime": "audio/wav",
+        "size": 16108,
+        "coverId": null,
+        "path": "Adele/25/01.wav",
+        "folder": "Adele/25",
+        "metadataLocked": false
+      }
+    }
+  ],
+  "timeline": {
+    "unit": "day",
+    "buckets": [
+      {
+        "key": "2025-12-14",
+        "plays": 0,
+        "seconds": 0
+      },
+      {
+        "key": "2025-12-15",
+        "plays": 1,
+        "seconds": 1
+      },
+      {
+        "key": "2025-12-16",
+        "plays": 1,
+        "seconds": 210
+      },
+      {
+        "key": "2025-12-17",
+        "plays": 0,
+        "seconds": 0
+      },
+      {
+        "key": "2025-12-18",
+        "plays": 0,
+        "seconds": 0
+      },
+      {
+        "key": "2025-12-19",
+        "plays": 0,
+        "seconds": 0
+      },
+      {
+        "key": "2025-12-20",
+        "plays": 0,
+        "seconds": 0
+      }
+    ]
+  },
+  "hours": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "weekdays": [
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "newArtists": 2
+}

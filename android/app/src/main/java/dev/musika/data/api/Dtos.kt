@@ -147,8 +147,15 @@ data class UpdatePlaylistRequest(val name: String? = null, val trackIds: List<Lo
 @Serializable
 data class TrackIdsRequest(val trackIds: List<Long>)
 
+/** [playedAt] (ms) é quando a escuta começou; sem ele o servidor usa a hora em que recebeu. */
 @Serializable
-data class PlayRequest(val trackId: Long)
+data class PlayRequest(val trackId: Long, val playedAt: Long? = null)
+
+@Serializable
+data class PlayBatch(val plays: List<PlayRequest>)
+
+@Serializable
+data class PlayBatchResult(val saved: Int)
 
 @Serializable
 data class LyricLine(val timeMs: Long, val text: String)

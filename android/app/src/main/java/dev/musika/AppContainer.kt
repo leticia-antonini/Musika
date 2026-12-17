@@ -4,6 +4,7 @@ import android.content.Context
 import dev.musika.data.api.ApiClient
 import dev.musika.data.api.attempt
 import dev.musika.data.jobs.JobsRepository
+import dev.musika.data.plays.PlayQueue
 import dev.musika.data.repo.FavoritesRepository
 import dev.musika.data.repo.PlaylistsRepository
 import dev.musika.data.session.SessionStore
@@ -35,6 +36,9 @@ class AppContainer(context: Context) {
     val media = MediaCaches(context, client.http, settings.initial.streamCacheMb.toLong() shl 20)
     val player = PlayerController(context, session)
     val offline = OfflineManager(context, session, media, settings)
+
+    /** Escutas esperando o servidor (sem internet elas ficam no aparelho e vão depois). */
+    val plays = PlayQueue(context, session, scope) { api }
 
     /** Id da faixa tocando agora (para destacar nas listas). */
     val nowPlayingId: StateFlow<Long?> = player.state

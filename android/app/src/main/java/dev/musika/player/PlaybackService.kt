@@ -4,6 +4,9 @@ package dev.musika.player
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -16,9 +19,6 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import dev.musika.MainActivity
 import dev.musika.container
-import dev.musika.data.api.PlayRequest
-import dev.musika.data.api.attempt
-import kotlinx.coroutines.launch
 
 /** Toca em segundo plano, com notificação, tela de bloqueio e fones (MediaSession). */
 class PlaybackService : MediaSessionService() {
@@ -36,29 +36,57 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+        // Uma escuta conta depois de metade da faixa ou 4 minutos tocando (ListenTracker) e vai pela fila,
+        // que guarda no aparelho enquanto não há internet.
+        val tracker = ListenTracker(SystemClock::elapsedRealtime, System::currentTimeMillis) { id, playedAt ->
+            app.plays.record(id, playedAt)
+        }
+        val handler = Handler(Looper.getMainLooper())
+        val tick = object : Runnable {
+            override fun run() {
+                tracker.check()
+                schedule()
+            }
+
+            fun schedule() {
+                handler.removeCallbacks(this)
+                val remaining = tracker.remainingMs() ?: return
+                if (player.isPlaying) handler.postDelayed(this, remaining.coerceAtLeast(500))
+            }
+        }
+        fun duration() = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
         player.addListener(object : Player.Listener {
-            // Conta uma reprodução no servidor quando uma faixa nova começa a tocar de fato
-            // ("tocadas recentemente", "mais tocadas").
+            // "Guardar o que tocar" dispara quando uma faixa nova começa a tocar de fato.
             private var pending = true
 
-            private fun record() {
+            private fun started() {
                 val item = player.currentMediaItem ?: return
-                val id = item.mediaId.toLongOrNull() ?: return
                 pending = false
-                app.scope.launch { attempt { app.api.recordPlay(PlayRequest(id)) } }
-                // "Guardar o que tocar": a faixa vai para as baixadas (download() ignora as que já estão lá).
+                // A faixa vai para as baixadas (download() ignora as que já estão lá).
                 if (app.settings.settings.value.saveStreamed) item.track()?.let { app.offline.download(listOf(it)) }
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 pending = true
-                if (player.isPlaying) record()
+                tracker.start(mediaItem?.mediaId?.toLongOrNull(), duration(), player.isPlaying)
+                tick.schedule()
+                if (player.isPlaying) started()
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying && pending) record()
+                tracker.setPlaying(isPlaying)
+                tick.schedule()
+                if (isPlaying && pending) started()
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) {
+                    tracker.setDuration(duration())
+                    tick.schedule()
+                }
             }
         })
+        app.plays.flushLater()
         val open = PendingIntent.getActivity(
             this,
             0,

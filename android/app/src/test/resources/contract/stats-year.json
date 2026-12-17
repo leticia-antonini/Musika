@@ -1,0 +1,143 @@
+{
+  "year": 2025,
+  "totals": {
+    "plays": 2,
+    "seconds": 211,
+    "estimated": true,
+    "tracks": 2,
+    "artists": 2,
+    "albums": 2,
+    "days": 2
+  },
+  "topArtists": [
+    {
+      "key": "radiohead",
+      "name": "Radiohead",
+      "plays": 1,
+      "seconds": 210,
+      "artistId": null,
+      "coverId": null
+    },
+    {
+      "key": "adele",
+      "name": "Adele",
+      "plays": 1,
+      "seconds": 1,
+      "artistId": 1,
+      "coverId": null
+    }
+  ],
+  "topAlbums": [
+    {
+      "key": "radiohead\tpablo honey",
+      "title": "Pablo Honey",
+      "artist": "Radiohead",
+      "plays": 1,
+      "seconds": 210,
+      "albumId": null,
+      "coverId": null
+    },
+    {
+      "key": "adele\t25",
+      "title": "25",
+      "artist": "Adele",
+      "plays": 1,
+      "seconds": 1,
+      "albumId": 1,
+      "coverId": null
+    }
+  ],
+  "topTracks": [
+    {
+      "key": "radiohead\tcreep",
+      "title": "Creep",
+      "artist": "Radiohead",
+      "album": "Pablo Honey",
+      "last": 1765890000000,
+      "plays": 1,
+      "seconds": 210,
+      "track": null
+    },
+    {
+      "key": "adele\thello",
+      "title": "Hello",
+      "artist": "Adele",
+      "album": "25",
+      "last": 1765803600000,
+      "plays": 1,
+      "seconds": 1,
+      "track": {
+        "id": 1,
+        "title": "Hello",
+        "artistId": 1,
+        "artistName": "Adele",
+        "artists": [
+          {
+            "id": 1,
+            "name": "Adele"
+          }
+        ],
+        "albumId": 1,
+        "albumTitle": "25",
+        "albumArtistName": "Adele",
+        "trackNo": null,
+        "discNo": null,
+        "year": null,
+        "genre": null,
+        "duration": 1,
+        "bitrate": 128,
+        "mime": "audio/wav",
+        "size": 16108,
+        "coverId": null,
+        "path": "Adele/25/01.wav",
+        "folder": "Adele/25",
+        "metadataLocked": false
+      }
+    }
+  ],
+  "newArtists": {
+    "count": 2,
+    "top": [
+      {
+        "key": "radiohead",
+        "name": "Radiohead",
+        "plays": 1,
+        "seconds": 210,
+        "artistId": null,
+        "coverId": null
+      },
+      {
+        "key": "adele",
+        "name": "Adele",
+        "plays": 1,
+        "seconds": 1,
+        "artistId": 1,
+        "coverId": null
+      }
+    ]
+  },
+  "months": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    2
+  ],
+  "topMonth": 12,
+  "longestStreak": {
+    "days": 2,
+    "start": "2025-12-15",
+    "end": "2025-12-16"
+  },
+  "topDay": {
+    "date": "2025-12-15",
+    "plays": 1
+  }
+}

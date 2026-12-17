@@ -1,0 +1,46 @@
+[
+  {
+    "id": 2,
+    "playedAt": 1765890000000,
+    "title": "Creep",
+    "artist": "Radiohead",
+    "album": "Pablo Honey",
+    "source": "lastfm",
+    "track": null
+  },
+  {
+    "id": 1,
+    "playedAt": 1765803600000,
+    "title": "Hello",
+    "artist": "Adele",
+    "album": "25",
+    "source": "musika",
+    "track": {
+      "id": 1,
+      "title": "Hello",
+      "artistId": 1,
+      "artistName": "Adele",
+      "artists": [
+        {
+          "id": 1,
+          "name": "Adele"
+        }
+      ],
+      "albumId": 1,
+      "albumTitle": "25",
+      "albumArtistName": "Adele",
+      "trackNo": null,
+      "discNo": null,
+      "year": null,
+      "genre": null,
+      "duration": 1,
+      "bitrate": 128,
+      "mime": "audio/wav",
+      "size": 16108,
+      "coverId": null,
+      "path": "Adele/25/01.wav",
+      "folder": "Adele/25",
+      "metadataLocked": false
+    }
+  }
+]

@@ -181,4 +181,39 @@ class ApiContractTest {
             MusikaJson.encodeToString(CreatePlaylistRequest.serializer(), CreatePlaylistRequest("Nova")),
         )
     }
+
+    @Test fun listeningStats() {
+        val s = MusikaJson.decodeFromString<StatsOverview>(read("stats.json"))
+        assertEquals(2, s.totals.plays)
+        assertTrue(s.totals.estimated)
+        assertEquals("day", s.timeline.unit)
+        assertEquals(7, s.timeline.buckets.size)
+        assertEquals(24, s.hours.size)
+        assertEquals(7, s.weekdays.size)
+        assertTrue(s.topArtists.first { it.name == "Adele" }.artistId != null)
+        assertNull(s.topArtists.first { it.name == "Radiohead" }.artistId)
+        assertNull(s.topTracks.first { it.title == "Creep" }.track)
+        assertEquals(0, s.previous?.plays)
+
+        val y = MusikaJson.decodeFromString<YearRecap>(read("stats-year.json"))
+        assertEquals(2025, y.year)
+        assertEquals(12, y.months.size)
+        assertEquals(12, y.topMonth)
+        assertEquals(2, y.newArtists.count)
+
+        val m = MusikaJson.decodeFromString<MissingFromLibrary>(read("stats-missing.json"))
+        assertEquals("Creep", m.tracks.single().title)
+        assertEquals("Radiohead", m.artists.single().name)
+    }
+
+    @Test fun playsAndLastfm() {
+        val plays = MusikaJson.decodeFromString<List<Play>>(read("plays.json"))
+        assertTrue(plays.first { it.title == "Creep" }.imported)
+        assertEquals("Hello", plays.first { !it.imported }.track?.title)
+
+        val a = MusikaJson.decodeFromString<LastfmAccount>(read("lastfm.json"))
+        assertTrue(a.available)
+        assertEquals("completed", a.job?.status)
+        assertFalse(a.job?.active ?: true)
+    }
 }

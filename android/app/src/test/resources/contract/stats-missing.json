@@ -1,0 +1,15 @@
+{
+  "tracks": [
+    {
+      "title": "Creep",
+      "artist": "Radiohead",
+      "plays": 1
+    }
+  ],
+  "artists": [
+    {
+      "name": "Radiohead",
+      "plays": 1
+    }
+  ]
+}
