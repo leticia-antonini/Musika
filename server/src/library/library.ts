@@ -66,6 +66,8 @@ export class Library {
   lastScan: ScanResult | null = null;
   /** Motivo da última varredura completa ter falhado; limpo quando uma varredura termina bem. */
   lastScanError: { message: string; at: number } | null = null;
+  /** Chamados depois de cada varredura (completa ou de arquivos), por exemplo para analisar o áudio novo. */
+  private readonly scanListeners: (() => void)[] = [];
 
   constructor(
     readonly db: DB,
@@ -75,6 +77,21 @@ export class Library {
     this.coversDir = join(dataDir, "covers");
     mkdirSync(this.root, { recursive: true });
     mkdirSync(this.coversDir, { recursive: true });
+  }
+
+  /** Registra [fn] para rodar depois de cada varredura. */
+  afterScan(fn: () => void) {
+    this.scanListeners.push(fn);
+  }
+
+  private scanned() {
+    for (const fn of this.scanListeners) {
+      try {
+        fn();
+      } catch (error) {
+        console.error("Falha depois da varredura:", error);
+      }
+    }
   }
 
   get scanning() {
@@ -147,6 +164,7 @@ export class Library {
     relinkPlays(this.db);
     result.finishedAt = Date.now();
     this.lastScan = result;
+    this.scanned();
     return result;
   }
 
@@ -157,6 +175,7 @@ export class Library {
     pruneOrphans(this.db);
     relinkPlays(this.db);
     result.finishedAt = Date.now();
+    this.scanned();
     return result;
   }
 

@@ -10,6 +10,7 @@ import { openDatabase } from "../src/db/index.ts";
 import { type DeezerApi, type DeezerSearchApi, Downloader } from "../src/downloader.ts";
 import { JobEvents } from "../src/events.ts";
 import type { Deps } from "../src/http.ts";
+import { type AnalyzeApi, AudioAnalyzer } from "../src/library/analyze.ts";
 import { CoverFetcher, type CoverSources } from "../src/library/covers.ts";
 import { Library } from "../src/library/library.ts";
 import { type LrclibApi, LyricsFetcher } from "../src/library/lrclib.ts";
@@ -78,6 +79,8 @@ export async function setup(
     translateApi?: TranslateApi | TranslateApi[];
     /** Last.fm falso; sem ele, a importação fica desligada. */
     lastfmApi?: LastfmApi;
+    /** Analisador de áudio falso; sem ele, a análise fica desligada. */
+    analyzeApi?: AnalyzeApi | AnalyzeApi[];
   } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), "musika-test-"));
@@ -136,6 +139,7 @@ export async function setup(
     loginLimiter: new LoginLimiter(),
     stats: new LibraryStats(db, library, translator, upgrader),
     lastfm: new LastfmImporter(db, options.lastfmApi ?? null, { delayMs: 0, retryDelayMs: 1 }),
+    analyzer: new AudioAnalyzer(db, library, options.analyzeApi ?? null),
   };
   // Intervalo curto para os testes de WebSocket não esperarem.
   const events = JobEvents.fromDeps(deps, 20);
@@ -191,6 +195,7 @@ export async function setup(
     events,
     stats: deps.stats,
     lastfm: deps.lastfm,
+    analyzer: deps.analyzer,
     serve,
     writeFile,
     addUser,

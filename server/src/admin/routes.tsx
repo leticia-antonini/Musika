@@ -54,6 +54,7 @@ export function adminRoutes({
   covers,
   upgrader,
   translator,
+  analyzer,
   loginLimiter,
   events,
   stats,
@@ -110,6 +111,30 @@ export function adminRoutes({
                     <div class="muted">
                       {job.done}/{job.total} música(s) · {job.translated} traduzida(s) · {job.skipped} sem letra ou já
                       traduzida(s)
+                      {job.failed ? ` · ${job.failed} com erro` : ""}
+                    </div>
+                    {job.current && <div class="muted">{job.current}</div>}
+                    <Bar job={job} />
+                  </td>
+                  <td>{job.error ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {!path && analyzer.list().length > 0 && (
+        <div class="card">
+          <h2>Análise do áudio</h2>
+          <table>
+            <tbody>
+              {analyzer.list().map((job) => (
+                <tr>
+                  <td>{TRANSCODE_LABELS[job.status].replace("Convertendo", "Analisando")}</td>
+                  <td>
+                    {job.auto ? "Músicas novas" : "Biblioteca"}
+                    <div class="muted">
+                      {job.done}/{job.total} música(s) · {job.analyzed} analisada(s)
                       {job.failed ? ` · ${job.failed} com erro` : ""}
                     </div>
                     {job.current && <div class="muted">{job.current}</div>}
@@ -608,6 +633,24 @@ export function adminRoutes({
               </button>
             </form>
           )}
+          {!path && analyzer.available && (
+            <form
+              class="inline"
+              method="post"
+              action="/admin/library/analyze"
+              onsubmit={confirmSubmit(
+                "Analisar o áudio das músicas que ainda não foram analisadas (e tentar de novo as que falharam)? Os humores e as músicas parecidas usam essa análise.",
+              )}
+            >
+              <button
+                class="secondary"
+                type="submit"
+                title="Humores, BPM e músicas parecidas (serviço musika-analyzer)"
+              >
+                Analisar áudio
+              </button>
+            </form>
+          )}
         </div>
         <div data-live={`view=library&path=${encodeURIComponent(path)}`}>
           <LibraryJobs path={path} />
@@ -767,6 +810,15 @@ export function adminRoutes({
       return back(c, libraryAt(path), "err", error instanceof Error ? error.message : String(error));
     }
     return back(c, libraryAt(path), "ok", "Tradução das letras adicionada à fila. O progresso aparece abaixo.");
+  });
+
+  admin.post("/library/analyze", (c) => {
+    try {
+      analyzer.start();
+    } catch (error) {
+      return back(c, libraryAt(""), "err", errMsg(error));
+    }
+    return back(c, libraryAt(""), "ok", "Análise do áudio adicionada à fila. O progresso aparece abaixo.");
   });
 
   admin.post("/library/regroup", (c) => {

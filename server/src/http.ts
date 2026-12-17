@@ -7,6 +7,7 @@ import type { Config } from "./config.ts";
 import type { DB } from "./db/index.ts";
 import type { Downloader } from "./downloader.ts";
 import type { JobEvents } from "./events.ts";
+import type { AudioAnalyzer } from "./library/analyze.ts";
 import type { CoverFetcher } from "./library/covers.ts";
 import type { Library } from "./library/library.ts";
 import type { LyricsFetcher } from "./library/lrclib.ts";
@@ -37,6 +38,8 @@ export interface Deps {
   stats: LibraryStats;
   /** Importação dos scrobbles do Last.fm, por conta. */
   lastfm: LastfmImporter;
+  /** Análise de áudio (humores, BPM, embedding) no serviço analyzer/. */
+  analyzer: AudioAnalyzer;
   /** Avisos de progresso das tarefas para os WebSockets (`/api/v1/events` e `/admin/events`). */
   events: JobEvents;
 }

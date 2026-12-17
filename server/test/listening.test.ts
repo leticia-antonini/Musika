@@ -7,6 +7,7 @@ import type { TrackDto } from "../src/library/catalog.ts";
 import type { PlayDto } from "../src/listening/history.ts";
 import { insertPlay } from "../src/listening/history.ts";
 import { albumKey, artistKey, titleKey } from "../src/listening/keys.ts";
+import { snapshotPlays } from "../src/listening/schema.ts";
 import { makeTaggedWav, setup, type TestEnv } from "./helpers.ts";
 
 describe("chaves normalizadas", () => {
@@ -27,7 +28,7 @@ describe("migração das escutas", () => {
   test("guarda o retrato das escutas que já existiam", () => {
     const db = new Database(":memory:", { strict: true });
     db.run("PRAGMA foreign_keys = ON");
-    const before = migrations.length - 1;
+    const before = migrations.indexOf(snapshotPlays);
     for (const m of migrations.slice(0, before)) {
       if (typeof m === "string") db.run(m);
       else m(db);
@@ -40,7 +41,7 @@ describe("migração das escutas", () => {
        VALUES (7, 'a.mp3', '', 'Hold Up', 1, 1, 221, 'audio/mpeg', 1, 1, 1, 1)`,
     );
     db.run("INSERT INTO plays (user_id, track_id, played_at) VALUES (1, 7, 1000)");
-    (migrations[before] as (db: Database) => void)(db);
+    snapshotPlays(db);
 
     const row = db.query("SELECT * FROM plays").get() as Record<string, unknown>;
     expect(row).toMatchObject({

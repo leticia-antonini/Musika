@@ -18,6 +18,7 @@ services:
       MUSIKA_DOWNLOADER_MAX_CONCURRENT: ${MUSIKA_DOWNLOADER_MAX_CONCURRENT:-1}
       MUSIKA_OLLAMA_URL: ${MUSIKA_OLLAMA_URL:-}
       MUSIKA_OLLAMA_MODEL: ${MUSIKA_OLLAMA_MODEL:-qwen3:8b}
+      MUSIKA_ANALYZER_URL: ${MUSIKA_ANALYZER_URL:-http://musika-analyzer:8000}
       MUSIKA_TRUST_PROXY: ${MUSIKA_TRUST_PROXY:-}
     volumes:
       - ${MUSIKA_MUSIC_DIR:-./music}:/music
@@ -33,6 +34,13 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+    restart: unless-stopped
+
+  # Análise de áudio (humores, BPM, músicas parecidas). Opcional: sem ele, o Musika funciona sem
+  # humores e o "continuar tocando" usa só gênero, artista e o histórico. Só x86_64.
+  musika-analyzer:
+    image: ghcr.io/leticia-antonini/musika-analyzer:${MUSIKA_ANALYZER_VERSION:-latest}
+    container_name: musika-analyzer
     restart: unless-stopped
 
 volumes:

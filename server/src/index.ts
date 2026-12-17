@@ -8,6 +8,7 @@ import { openDatabase } from "./db/index.ts";
 import { Downloader, deezerTrackByIsrc, defaultDeezerApi } from "./downloader.ts";
 import { JobEvents } from "./events.ts";
 import type { Deps } from "./http.ts";
+import { AudioAnalyzer, analyzerHttp } from "./library/analyze.ts";
 import { CoverFetcher, httpCoverDownload } from "./library/covers.ts";
 import { Library } from "./library/library.ts";
 import { LyricsFetcher, lrclibHttp } from "./library/lrclib.ts";
@@ -31,6 +32,11 @@ const translator = new LyricsTranslator(
   library,
   config.dataDir,
   config.ollamaUrls.length ? config.ollamaUrls.map((url) => ollamaTranslate(url, config.ollamaModel)) : null,
+);
+const analyzer = new AudioAnalyzer(
+  db,
+  library,
+  config.analyzerUrls.length ? config.analyzerUrls.map((url) => analyzerHttp(url)) : null,
 );
 const downloader = new Downloader(
   library,
@@ -79,6 +85,7 @@ const deps: Omit<Deps, "events"> = {
   loginLimiter: new LoginLimiter(),
   stats: new LibraryStats(db, library, translator, upgrader),
   lastfm: new LastfmImporter(db, config.lastfmApiKey ? lastfmHttp(config.lastfmApiKey) : null),
+  analyzer,
 };
 const app = createApp({ ...deps, events: JobEvents.fromDeps(deps) });
 

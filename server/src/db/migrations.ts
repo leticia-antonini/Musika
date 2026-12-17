@@ -120,4 +120,28 @@ export const migrations: (string | ((db: DB) => void))[] = [
   "ALTER TABLE tracks ADD COLUMN source_bitrate INTEGER",
   // Escutas com retrato da faixa (sobrevivem à faixa sair da biblioteca) e importação do Last.fm.
   snapshotPlays,
+  // Análise de áudio (serviço analyzer/, Essentia): humores, BPM, gêneros e o embedding do som.
+  // Uma linha com `error` é uma análise que falhou (não é refeita sozinha, só pelo botão do painel).
+  `
+  CREATE TABLE track_features (
+    track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+    version INTEGER NOT NULL,
+    bpm REAL,
+    musical_key TEXT,
+    loudness REAL,
+    happy REAL,
+    sad REAL,
+    relaxed REAL,
+    aggressive REAL,
+    party REAL,
+    acoustic REAL,
+    electronic REAL,
+    danceability REAL,
+    instrumental REAL,
+    genres TEXT,
+    embedding BLOB,
+    error TEXT,
+    analyzed_at INTEGER NOT NULL
+  );
+  `,
 ];
