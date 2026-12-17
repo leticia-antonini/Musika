@@ -7,6 +7,8 @@ import dev.musika.data.api.MusikaApi
 import dev.musika.data.api.MusikaJson
 import dev.musika.data.api.PlayBatch
 import dev.musika.data.api.PlayRequest
+import dev.musika.data.api.SkipBatch
+import dev.musika.data.api.SkipRequest
 import dev.musika.data.session.SessionStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,9 +20,18 @@ import kotlinx.serialization.Serializable
 import retrofit2.HttpException
 import java.io.File
 
-/** Uma escuta ainda não entregue, com a conta (servidor + id) que a fez. */
+/**
+ * Uma escuta (ou um pulo, com [skip]) ainda não entregue, com a conta (servidor + id) que a fez. Num pulo,
+ * [playedAt] é o momento do pulo e [positionMs] quanto tinha tocado.
+ */
 @Serializable
-data class PendingPlay(val account: String, val trackId: Long, val playedAt: Long)
+data class PendingPlay(
+    val account: String,
+    val trackId: Long,
+    val playedAt: Long,
+    val skip: Boolean = false,
+    val positionMs: Long = 0,
+)
 
 /**
  * Escutas esperando o servidor. Cada uma vai para um arquivo antes de ser enviada, então escutas sem
@@ -50,10 +61,16 @@ class PlayQueue(
     private val account: String?
         get() = session.server?.let { server -> session.user?.let { "$server#${it.id}" } }
 
-    fun record(trackId: Long, playedAt: Long) {
+    fun record(trackId: Long, playedAt: Long) = add { PendingPlay(it, trackId, playedAt) }
+
+    /** A música foi pulada com [positionMs] tocados. */
+    fun recordSkip(trackId: Long, skippedAt: Long, positionMs: Long) =
+        add { PendingPlay(it, trackId, skippedAt, skip = true, positionMs = positionMs) }
+
+    private fun add(entry: (account: String) -> PendingPlay) {
         val account = account ?: return
         scope.launch {
-            mutex.withLock { write(read() + PendingPlay(account, trackId, playedAt)) }
+            mutex.withLock { write(read() + entry(account)) }
             flush()
         }
     }
@@ -84,7 +101,17 @@ class PlayQueue(
         }
     }
 
-    private suspend fun send(plays: List<PendingPlay>) {
+    private suspend fun send(entries: List<PendingPlay>) {
+        val (skips, plays) = entries.partition { it.skip }
+        if (skips.isNotEmpty()) {
+            try {
+                api().recordSkips(SkipBatch(skips.map { SkipRequest(it.trackId, it.playedAt, it.positionMs) }))
+            } catch (e: HttpException) {
+                // Servidor antigo, sem /skips: os pulos são descartados.
+                if (e.code() != 404) throw e
+            }
+        }
+        if (plays.isEmpty()) return
         val body = plays.map { PlayRequest(it.trackId, it.playedAt) }
         try {
             api().recordPlays(PlayBatch(body))

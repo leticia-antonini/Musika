@@ -35,6 +35,7 @@ import {
   LastfmUserNotFoundError,
 } from "../listening/lastfm.ts";
 import * as stats from "../listening/stats.ts";
+import { recordSkips } from "../smart/skips.ts";
 import * as userdata from "../userdata.ts";
 import { upgradeWebSocket } from "../ws.ts";
 import { adminApiRoutes } from "./admin.ts";
@@ -358,6 +359,24 @@ export function apiRoutes(deps: Deps) {
     const saved = history.recordPlays(db, c.get("user").id, body.plays);
     for (const id of new Set(body.plays.map((p) => p.trackId))) translator.queueTrack(id);
     return c.json({ saved });
+  });
+  // Músicas puladas no começo (o app manda em lotes, com a fila offline das escutas).
+  api.post("/skips/batch", async (c) => {
+    const body = await parseJson(
+      c,
+      z.object({
+        skips: z
+          .array(
+            z.object({
+              trackId: z.number().int(),
+              skippedAt: z.number().int(),
+              positionMs: z.number().int().min(0).optional(),
+            }),
+          )
+          .max(1000),
+      }),
+    );
+    return c.json({ saved: recordSkips(db, c.get("user").id, body.skips) });
   });
   api.get("/plays", (c) =>
     c.json(history.listPlays(db, c.get("user").id, optionalInt(c.req.query("before")), pageParams(c, 50).limit)),

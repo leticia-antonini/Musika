@@ -66,6 +66,12 @@ class ListenTracker(
         }
     }
 
+    /** A faixa acompanhada agora (null antes da primeira). */
+    val currentId: Long? get() = trackId
+
+    /** Quanto a faixa atual tocou de verdade até agora (ms). */
+    fun playedMs(): Long = played()
+
     private fun played(): Long = playedMs + (playingSince?.let { now() - it } ?: 0)
 
     private fun thresholdMs(): Long? {

@@ -89,6 +89,9 @@ interface MusikaApi {
 
     @POST("plays/batch") suspend fun recordPlays(@Body body: PlayBatch): PlayBatchResult
 
+    /** Músicas puladas no começo (o rádio e os mixes passam a evitar). */
+    @POST("skips/batch") suspend fun recordSkips(@Body body: SkipBatch): PlayBatchResult
+
     /** Histórico, da mais recente para a mais antiga; [before] é o playedAt da última da página anterior. */
     @GET("plays") suspend fun plays(@Query("before") before: Long? = null, @Query("limit") limit: Int = 50): List<Play>
 

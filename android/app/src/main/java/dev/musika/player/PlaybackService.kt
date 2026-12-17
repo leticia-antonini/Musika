@@ -66,7 +66,19 @@ class PlaybackService : MediaSessionService() {
                 if (app.settings.settings.value.saveStreamed) item.track()?.let { app.offline.download(listOf(it)) }
             }
 
+            /** Índice da faixa anterior, para não contar o "voltar" como pulo. */
+            private var lastIndex = C.INDEX_UNSET
+
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                // Pulo: a pessoa avançou (botão próxima ou outra faixa mais à frente na fila) com menos de
+                // 30 s tocados. O rádio e os mixes passam a evitar a música.
+                val index = player.currentMediaItemIndex
+                val previous = tracker.currentId
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && previous != null && index > lastIndex) {
+                    val played = tracker.playedMs()
+                    if (played < SKIP_MS) app.plays.recordSkip(previous, System.currentTimeMillis(), played)
+                }
+                lastIndex = index
                 pending = true
                 tracker.start(mediaItem?.mediaId?.toLongOrNull(), duration(), player.isPlaying)
                 tick.schedule()
@@ -98,6 +110,11 @@ class PlaybackService : MediaSessionService() {
             // As capas exigem o token: carregadas pelo mesmo OkHttp da API.
             .setBitmapLoader(CacheBitmapLoader(DataSourceBitmapLoader.Builder(this).setDataSourceFactory(app.media.http).build()))
             .build()
+    }
+
+    private companion object {
+        /** Passar para a próxima antes disso conta como pulo. */
+        const val SKIP_MS = 30_000L
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session

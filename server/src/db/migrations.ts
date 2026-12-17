@@ -144,4 +144,16 @@ export const migrations: (string | ((db: DB) => void))[] = [
     analyzed_at INTEGER NOT NULL
   );
   `,
+  // Músicas puladas no começo (menos de 30 s tocando): o rádio, os humores e o Descobrir evitam.
+  `
+  CREATE TABLE skips (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+    skipped_at INTEGER NOT NULL,
+    position_ms INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE UNIQUE INDEX skips_unique ON skips(user_id, track_id, skipped_at);
+  CREATE INDEX skips_user_time ON skips(user_id, skipped_at);
+  `,
 ];

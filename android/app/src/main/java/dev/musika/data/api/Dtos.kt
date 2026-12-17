@@ -158,6 +158,12 @@ data class PlayBatch(val plays: List<PlayRequest>)
 data class PlayBatchResult(val saved: Int)
 
 @Serializable
+data class SkipRequest(val trackId: Long, val skippedAt: Long, val positionMs: Long = 0)
+
+@Serializable
+data class SkipBatch(val skips: List<SkipRequest>)
+
+@Serializable
 data class LyricLine(val timeMs: Long, val text: String)
 
 /** Letra de um .lrc ao lado da música (server/src/library/lyrics.ts). */
