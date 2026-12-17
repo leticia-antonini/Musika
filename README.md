@@ -126,6 +126,16 @@ Para deixar tudo traduzido enquanto aquele computador está ligado, use **Traduz
 
 Com placa de vídeo, cada letra leva poucos segundos (a primeira, um pouco mais, enquanto o modelo carrega). Se o computador estiver desligado, o app avisa e só as letras já traduzidas aparecem.
 
+## Recursos inteligentes
+
+- **Continuar tocando**: quando a fila acaba, o app emenda músicas parecidas da biblioteca (ajuste em Reprodução).
+- **Feitos para você** na tela inicial: "Seu dia" (mais ouvidas de ontem), "Sua semana" (semana passada) e mixes de humor (Animada, Calma, Melancólica, Foco, Festa, Intensa), que mudam todo dia. Qualquer um pode ser salvo como playlist.
+- **Pular inteligente**: o app registra as músicas puladas nos primeiros 30 segundos, e elas aparecem menos no rádio, nos mixes e no Descobrir.
+- **Descobrir** (admin): toda segunda às 5h, ou no "Gerar agora", o servidor baixa em `Descobertas/` até `MUSIKA_DISCOVER_COUNT` músicas novas do Deezer de artistas parecidos com os que você ouve. Essa pasta fica fora de álbuns, artistas, busca e mixes. "Gostei" baixa o álbum inteiro para a biblioteca (sem favoritar); "Não gostei" apaga na hora; o resto é apagado depois de 30 dias.
+- **Lançamentos**: a tela inicial mostra álbuns e singles do último mês dos artistas que você mais ouve e que ainda não estão na biblioteca.
+
+Humores e "parecidas" usam a análise de áudio do serviço `analyzer/` (imagem `ghcr.io/leticia-antonini/musika-analyzer`, só x86_64), que pode rodar em outro computador, como o Ollama: suba o container e aponte `MUSIKA_ANALYZER_URL` para ele (vários separados por vírgula). Sem ele, os mixes de humor somem e o "continuar tocando" usa só gênero, artista e o que você ouve junto.
+
 ## App Android
 
 Baixe o APK da [última release](https://github.com/leticia-antonini/Musika/releases/latest), ou rode `./gradlew installDebug` em `android/` (precisa do Android SDK e do JDK 17). No primeiro acesso, informe o endereço do servidor (ex.: `192.168.0.10:4533`), usuário e senha. Contas novas são criadas pelo painel admin.
