@@ -258,13 +258,15 @@ function bucketKeys(unit: TimeUnit, fromLocal: Date, toLocal: Date): string[] {
 }
 
 export function timeline(db: DB, userId: number, range: Range): Overview["timeline"] {
-  // Em "sempre" (from = 0) o começo é a primeira escuta.
-  const first =
+    const first =
     db
       .query<{ first: number | null }, Params>(`SELECT MIN(p.played_at) AS first ${FROM_RANGE}`)
       .get(params(userId, range))?.first ?? null;
-  const start = Math.max(range.from, first ?? range.to);
-  const end = Math.min(range.to, Date.now() + DAY_MS);
+  // Num período fechado (semana, mês) o gráfico mostra o período inteiro, com zero nos dias sem escuta;
+  // em "sempre" vai da primeira escuta até agora.
+  const bounded = range.from > 0;
+  const start = bounded ? range.from : (first ?? range.to);
+  const end = bounded ? range.to : Math.min(range.to, Date.now() + DAY_MS);
   const span = end - start;
   const unit: TimeUnit = span <= 62 * DAY_MS ? "day" : span <= 3 * 366 * DAY_MS ? "month" : "year";
   const rows = db

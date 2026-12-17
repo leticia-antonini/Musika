@@ -123,6 +123,8 @@ describe("estatísticas de escuta", () => {
     const o = await get<Overview>(bia, `/stats?${week}`);
     expect(o.totals.plays).toBe(1);
     expect(o.topArtists.map((a) => a.name)).toEqual(["Adele"]);
+    // A primeira escuta dela é na segunda, mas o gráfico mostra a semana inteira.
+    expect(o.timeline.buckets.map((b) => b.plays)).toEqual([0, 1, 0, 0, 0, 0, 0]);
     expect(await get(bia, "/stats/missing")).toEqual({ tracks: [], artists: [] });
     expect(await get(bia, "/stats/years")).toEqual([2025]);
   });
