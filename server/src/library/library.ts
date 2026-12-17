@@ -3,6 +3,7 @@ import { readdir, stat } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import { type IAudioMetadata, parseFile, updateFile } from "music-metadata/node";
 import type { DB } from "../db/index.ts";
+import { relinkPlays } from "../listening/matching.ts";
 import {
   getOrCreateAlbum,
   getOrCreateArtist,
@@ -142,6 +143,8 @@ export class Library {
       }
       pruneOrphans(this.db);
     })();
+    // Escutas sem faixa (importadas, ou de faixas que saíram e voltaram) que agora casam com a biblioteca.
+    relinkPlays(this.db);
     result.finishedAt = Date.now();
     this.lastScan = result;
     return result;
@@ -152,6 +155,7 @@ export class Library {
     const result = emptyResult();
     for (const rel of rels) await this.scanOne(rel, result, true);
     pruneOrphans(this.db);
+    relinkPlays(this.db);
     result.finishedAt = Date.now();
     return result;
   }

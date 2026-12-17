@@ -25,6 +25,7 @@ import { readLyrics } from "../library/lyrics.ts";
 import { toAbsolute } from "../library/paths.ts";
 import { TranscoderUnavailableError } from "../library/transcode.ts";
 import { TranslationError, TranslationUnavailableError } from "../library/translate.ts";
+import * as history from "../listening/history.ts";
 import * as userdata from "../userdata.ts";
 import { upgradeWebSocket } from "../ws.ts";
 import { adminApiRoutes } from "./admin.ts";
@@ -334,11 +335,27 @@ export function apiRoutes(deps: Deps) {
     return c.body(null, 204);
   });
 
+  const playBody = z.object({ trackId: z.number().int(), playedAt: z.number().int().optional() });
   api.post("/plays", async (c) => {
-    const body = await parseJson(c, z.object({ trackId: z.number().int() }));
-    if (!userdata.recordPlay(db, c.get("user").id, body.trackId)) notFound();
+    const body = await parseJson(c, playBody);
+    if (history.recordPlays(db, c.get("user").id, [body]) === 0 && !catalog.getTrack(db, body.trackId)) notFound();
     // Música tocada ganha a tradução da letra em segundo plano, para estar pronta na próxima vez.
     translator.queueTrack(body.trackId);
+    return c.body(null, 204);
+  });
+  // Escutas guardadas no aparelho enquanto estava sem internet.
+  api.post("/plays/batch", async (c) => {
+    const body = await parseJson(c, z.object({ plays: z.array(playBody).max(1000) }));
+    const saved = history.recordPlays(db, c.get("user").id, body.plays);
+    for (const id of new Set(body.plays.map((p) => p.trackId))) translator.queueTrack(id);
+    return c.json({ saved });
+  });
+  api.get("/plays", (c) =>
+    c.json(history.listPlays(db, c.get("user").id, optionalInt(c.req.query("before")), pageParams(c, 50).limit)),
+  );
+  api.delete("/plays/imported", (c) => c.json({ removed: history.deleteImported(db, c.get("user").id) }));
+  api.delete("/plays/:id", (c) => {
+    if (!history.deletePlay(db, c.get("user").id, idParam(c))) notFound();
     return c.body(null, 204);
   });
   api.get("/plays/recent", (c) => c.json(userdata.recentlyPlayed(db, c.get("user").id, pageParams(c, 20).limit)));

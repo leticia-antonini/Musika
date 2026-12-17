@@ -1,4 +1,5 @@
 import { splitCommaAlbumArtists, splitExistingArtists } from "../library/catalog.ts";
+import { snapshotPlays } from "../listening/schema.ts";
 import type { DB } from "./index.ts";
 
 /**
@@ -117,4 +118,6 @@ export const migrations: (string | ((db: DB) => void))[] = [
   // Bitrate (kbps) do arquivo de onde um .opus foi convertido; NULL quando não se sabe (convertido antes
   // desta versão). "Baixar de novo em 320" usa para achar os Opus feitos a partir de MP3 128.
   "ALTER TABLE tracks ADD COLUMN source_bitrate INTEGER",
+  // Escutas com retrato da faixa (sobrevivem à faixa sair da biblioteca) e importação do Last.fm.
+  snapshotPlays,
 ];

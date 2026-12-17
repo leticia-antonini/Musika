@@ -291,7 +291,8 @@ export class LyricsTranslator {
   queuePlayed() {
     if (!this.available) return;
     const played = this.db
-      .query<{ id: number }, []>("SELECT track_id AS id FROM plays GROUP BY track_id ORDER BY MAX(played_at) DESC")
+      .query<{ id: number }, []>(`SELECT track_id AS id FROM plays WHERE track_id IS NOT NULL AND source = 'musika'
+         GROUP BY track_id ORDER BY MAX(played_at) DESC`)
       .all();
     for (const { id } of played) this.autoQueue.add(id);
     this.drainAuto();

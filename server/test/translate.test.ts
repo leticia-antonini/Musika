@@ -235,7 +235,12 @@ describe("tradução automática das músicas tocadas", () => {
     const fake = fakeTranslator();
     const { tracks } = await prepare(undefined);
     const second = tracks.find((t) => t.title === "02") as TrackDto;
+    const first = tracks.find((t) => t.title === "01") as TrackDto;
     env.db.query("INSERT INTO plays (user_id, track_id, played_at) VALUES (1, $id, 1)").run({ id: second.id });
+    // Escutas importadas do Last.fm não enfileiram tradução (seriam milhares de uma vez).
+    env.db
+      .query("INSERT INTO plays (user_id, track_id, played_at, source) VALUES (1, $id, 2, 'lastfm')")
+      .run({ id: first.id });
     const translator = new LyricsTranslator(env.db, env.library, env.dataDir, fake.api);
     translator.queuePlayed();
     await translator.autoIdle();

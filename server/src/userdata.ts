@@ -146,21 +146,11 @@ export function setFavorite(db: DB, userId: number, trackId: number, favorite: b
   return true;
 }
 
-export function recordPlay(db: DB, userId: number, trackId: number): boolean {
-  if (existingTrackIds(db, [trackId]).length === 0) return false;
-  db.query("INSERT INTO plays (user_id, track_id, played_at) VALUES ($userId, $trackId, $now)").run({
-    userId,
-    trackId,
-    now: Date.now(),
-  });
-  return true;
-}
-
 /** Faixas tocadas recentemente, sem repetição, da mais recente para a mais antiga. */
 export function recentlyPlayed(db: DB, userId: number, limit: number): TrackDto[] {
   const ids = db
     .query<{ track_id: number }, { userId: number; limit: number }>(
-      `SELECT track_id FROM plays WHERE user_id = $userId GROUP BY track_id ORDER BY MAX(played_at) DESC LIMIT $limit`,
+      `SELECT track_id FROM plays WHERE user_id = $userId AND track_id IS NOT NULL GROUP BY track_id ORDER BY MAX(played_at) DESC LIMIT $limit`,
     )
     .all({ userId, limit })
     .map((r) => r.track_id);
@@ -171,7 +161,7 @@ export function recentlyPlayed(db: DB, userId: number, limit: number): TrackDto[
 export function mostPlayed(db: DB, userId: number, limit: number): TrackDto[] {
   const ids = db
     .query<{ track_id: number }, { userId: number; limit: number }>(
-      `SELECT track_id FROM plays WHERE user_id = $userId GROUP BY track_id ORDER BY COUNT(*) DESC, MAX(played_at) DESC
+      `SELECT track_id FROM plays WHERE user_id = $userId AND track_id IS NOT NULL GROUP BY track_id ORDER BY COUNT(*) DESC, MAX(played_at) DESC
        LIMIT $limit`,
     )
     .all({ userId, limit })
