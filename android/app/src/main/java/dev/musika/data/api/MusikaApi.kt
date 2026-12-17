@@ -137,6 +137,9 @@ interface MusikaApi {
 
     @POST("me/lastfm/import") suspend fun importLastfm(): LastfmAccount
 
+    /** Histórico exportado do Last.fm (JSON de lastfm.ghan.nl/export), o arquivo inteiro no corpo. */
+    @POST("me/lastfm/file") suspend fun importLastfmFile(@Body file: RequestBody): LastfmAccount
+
     @GET("plays/recent") suspend fun recentlyPlayed(@Query("limit") limit: Int = 20): List<Track>
 
     @GET("plays/top") suspend fun mostPlayed(@Query("limit") limit: Int = 20): List<Track>

@@ -253,7 +253,7 @@ private fun Summary(o: StatsOverview, period: StatsPeriod) {
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatCard("Artistas", formatCount(o.totals.artists), o.newArtists.takeIf { it > 0 }?.let { "$it novos" }, Modifier.weight(1f))
+            StatCard("Artistas", formatCount(o.totals.artists), o.newArtists.takeIf { it > 0 && period != StatsPeriod.All }?.let { if (it == 1) "1 novo" else "$it novos" }, Modifier.weight(1f))
             StatCard("Músicas", formatCount(o.totals.tracks), null, Modifier.weight(1f))
             StatCard("Dias", formatCount(o.totals.days), null, Modifier.weight(1f))
         }

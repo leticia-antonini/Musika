@@ -27,7 +27,9 @@ import { TranscoderUnavailableError } from "../library/transcode.ts";
 import { TranslationError, TranslationUnavailableError } from "../library/translate.ts";
 import * as history from "../listening/history.ts";
 import {
+  LastfmBusyError,
   LastfmError,
+  LastfmFileError,
   LastfmNoUserError,
   LastfmUnavailableError,
   LastfmUserNotFoundError,
@@ -370,6 +372,8 @@ export function apiRoutes(deps: Deps) {
     if (error instanceof LastfmUnavailableError) return c.json({ error: error.message }, 503);
     if (error instanceof LastfmUserNotFoundError) return c.json({ error: error.message }, 404);
     if (error instanceof LastfmNoUserError) return c.json({ error: error.message }, 400);
+    if (error instanceof LastfmFileError) return c.json({ error: error.message }, 400);
+    if (error instanceof LastfmBusyError) return c.json({ error: error.message }, 409);
     if (error instanceof LastfmError) return c.json({ error: `O Last.fm não respondeu: ${error.message}` }, 502);
     throw error;
   };
@@ -385,6 +389,15 @@ export function apiRoutes(deps: Deps) {
   api.delete("/me/lastfm", (c) => {
     lastfm.forget(c.get("user").id);
     return c.body(null, 204);
+  });
+  // Histórico exportado do Last.fm (JSON, o arquivo inteiro no corpo): não precisa de API key.
+  api.post("/me/lastfm/file", async (c) => {
+    try {
+      lastfm.importFile(c.get("user").id, await c.req.text());
+      return c.json(lastfm.account(c.get("user").id), 202);
+    } catch (error) {
+      return lastfmErrors(c, error);
+    }
   });
   api.post("/me/lastfm/import", (c) => {
     try {

@@ -1,0 +1,17 @@
+{
+  "available": false,
+  "username": null,
+  "importedAt": null,
+  "job": {
+    "status": "running",
+    "source": "file",
+    "username": "leticiaantonini",
+    "createdAt": 1797521800000,
+    "total": 1208,
+    "done": 500,
+    "imported": 498,
+    "skipped": 2,
+    "matched": 120,
+    "startedAt": 1797521800001
+  }
+}

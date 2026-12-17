@@ -258,7 +258,7 @@ function bucketKeys(unit: TimeUnit, fromLocal: Date, toLocal: Date): string[] {
 }
 
 export function timeline(db: DB, userId: number, range: Range): Overview["timeline"] {
-    const first =
+  const first =
     db
       .query<{ first: number | null }, Params>(`SELECT MIN(p.played_at) AS first ${FROM_RANGE}`)
       .get(params(userId, range))?.first ?? null;

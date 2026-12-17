@@ -9,6 +9,9 @@ import { libraryKeyMap, matchTrack } from "./matching.ts";
  * servidor lê `user.getRecentTracks` página por página com a API key de `MUSIKA_LASTFM_API_KEY` (perfis
  * públicos não precisam de login). As importações de todas as contas passam por uma fila só, porque o
  * limite de requisições do Last.fm é por chave.
+ *
+ * Sem API key (o Last.fm passou a cobrar o Pro por ela), a conta envia o histórico exportado num arquivo
+ * JSON (ex.: lastfm.ghan.nl/export), que tem as mesmas páginas de `user.getRecentTracks`: `importFile`.
  */
 
 /** Chama um método da API do Last.fm e devolve o JSON. Injetável nos testes. */
@@ -51,6 +54,8 @@ export type LastfmJobStatus = "queued" | "running" | "completed" | "failed";
 
 export interface LastfmJob {
   status: LastfmJobStatus;
+  /** De onde vêm os scrobbles: a API do Last.fm ou um arquivo exportado. */
+  source: "api" | "file";
   username: string;
   createdAt: number;
   startedAt?: number;
@@ -82,6 +87,13 @@ interface RecentTrack {
   album?: { "#text"?: string };
   date?: { uts?: string };
   "@attr"?: { nowplaying?: string };
+}
+
+/** Uma página de `user.getRecentTracks` no arquivo exportado (com ou sem o `recenttracks` em volta). */
+interface ExportedPage {
+  track?: RecentTrack | RecentTrack[];
+  recenttracks?: { track?: RecentTrack | RecentTrack[] };
+  "@attr"?: { user?: string };
 }
 
 interface RecentTracksPage {
@@ -166,6 +178,7 @@ export class LastfmImporter {
     if (current && (current.status === "queued" || current.status === "running")) return current;
     const job: LastfmJob = {
       status: "queued",
+      source: "api",
       username,
       createdAt: Date.now(),
       total: 0,
@@ -179,9 +192,109 @@ export class LastfmImporter {
     return job;
   }
 
+  /**
+   * Importa o histórico exportado do Last.fm em JSON: uma lista de páginas de `user.getRecentTracks`
+   * (o formato do lastfm.ghan.nl), uma página só ou uma lista de scrobbles. Não precisa de API key nem
+   * mexe no `last_uts` da importação pela API: reimportar o mesmo arquivo (ou um mais novo) não duplica.
+   * Lança [LastfmFileError] se o arquivo não for reconhecido.
+   */
+  importFile(userId: number, text: string): LastfmJob {
+    const current = this.jobs.get(userId);
+    if (current && (current.status === "queued" || current.status === "running")) throw new LastfmBusyError();
+    const { username, items } = parseExport(text);
+    const job: LastfmJob = {
+      status: "queued",
+      source: "file",
+      username: username ?? "arquivo",
+      createdAt: Date.now(),
+      total: items.length,
+      done: 0,
+      imported: 0,
+      skipped: 0,
+      matched: 0,
+    };
+    this.jobs.set(userId, job);
+    // Sem limite de requisições: não entra na fila da API e grava em blocos, cedendo o laço de eventos.
+    const run = async () => {
+      job.status = "running";
+      job.startedAt = Date.now();
+      try {
+        const writer = this.writer(userId, job);
+        for (let i = 0; i < items.length; i += 500) {
+          if (i > 0) await Bun.sleep(0);
+          writer(items.slice(i, i + 500));
+        }
+        job.status = "completed";
+      } catch (error) {
+        job.status = "failed";
+        job.error = error instanceof Error ? error.message : String(error);
+      } finally {
+        job.finishedAt = Date.now();
+      }
+    };
+    this.tail = Promise.all([this.tail, run()]).then(() => {});
+    return job;
+  }
+
   /** Espera a fila esvaziar (testes). */
   idle() {
     return this.tail;
+  }
+
+  /**
+   * Grava scrobbles na conta, numa transação por chamada: ignora o "tocando agora", pula o que já está
+   * no Musika (mesma escuta registrada aqui até 10 min de distância, ou importada antes) e liga à
+   * faixa da biblioteca quando casa.
+   */
+  private writer(userId: number, job: LastfmJob) {
+    const library = libraryKeyMap(this.db);
+    const nearby = this.db.query<
+      { n: number },
+      { userId: number; artistKey: string; titleKey: string; a: number; b: number }
+    >(
+      `SELECT COUNT(*) AS n FROM plays WHERE user_id = $userId AND source = 'musika'
+         AND artist_key = $artistKey AND title_key = $titleKey AND played_at BETWEEN $a AND $b`,
+    );
+    return this.db.transaction((items: RecentTrack[]) => {
+      for (const item of items) {
+        const uts = Number(item.date?.uts);
+        if (item["@attr"]?.nowplaying === "true" || !Number.isFinite(uts) || uts <= 0) continue;
+        const title = item.name?.trim() ?? "";
+        const artist = (item.artist?.["#text"] ?? item.artist?.name ?? "").trim();
+        if (!title || !artist) continue;
+        job.done++;
+        const playedAt = uts * 1000;
+        const aKey = artistKey(artist);
+        const tKey = titleKey(title);
+        const twin = nearby.get({
+          userId,
+          artistKey: aKey,
+          titleKey: tKey,
+          a: playedAt - SAME_LISTEN_MS,
+          b: playedAt + SAME_LISTEN_MS,
+        });
+        if ((twin?.n ?? 0) > 0) {
+          job.skipped++;
+          continue;
+        }
+        const trackId = matchTrack(library, aKey, tKey);
+        const saved = insertPlay(this.db, userId, {
+          trackId,
+          title,
+          artist,
+          album: item.album?.["#text"]?.trim() ?? "",
+          duration: null,
+          playedAt,
+          source: "lastfm",
+        });
+        if (saved) {
+          job.imported++;
+          if (trackId !== null) job.matched++;
+        } else {
+          job.skipped++;
+        }
+      }
+    });
   }
 
   private requireApi(): LastfmApi {
@@ -213,14 +326,7 @@ export class LastfmImporter {
           .get({ userId })?.last_uts ?? 0;
       // A janela fica parada em "agora": scrobbles que chegam durante a importação não empurram as páginas.
       const to = Math.floor(Date.now() / 1000);
-      const library = libraryKeyMap(this.db);
-      const nearby = this.db.query<
-        { n: number },
-        { userId: number; artistKey: string; titleKey: string; a: number; b: number }
-      >(
-        `SELECT COUNT(*) AS n FROM plays WHERE user_id = $userId AND source = 'musika'
-           AND artist_key = $artistKey AND title_key = $titleKey AND played_at BETWEEN $a AND $b`,
-      );
+      const write = this.writer(userId, job);
       let maxUts = lastUts;
       let totalPages = 1;
       for (let page = 1; page <= totalPages; page++) {
@@ -237,47 +343,11 @@ export class LastfmImporter {
         job.total = Number(attr?.total ?? 0) || job.total;
         const raw = data.recenttracks?.track;
         const items = Array.isArray(raw) ? raw : raw ? [raw] : [];
-        this.db.transaction(() => {
-          for (const item of items) {
-            const uts = Number(item.date?.uts);
-            if (item["@attr"]?.nowplaying === "true" || !Number.isFinite(uts) || uts <= 0) continue;
-            const title = item.name?.trim() ?? "";
-            const artist = (item.artist?.["#text"] ?? item.artist?.name ?? "").trim();
-            if (!title || !artist) continue;
-            job.done++;
-            maxUts = Math.max(maxUts, uts);
-            const playedAt = uts * 1000;
-            const aKey = artistKey(artist);
-            const tKey = titleKey(title);
-            const twin = nearby.get({
-              userId,
-              artistKey: aKey,
-              titleKey: tKey,
-              a: playedAt - SAME_LISTEN_MS,
-              b: playedAt + SAME_LISTEN_MS,
-            });
-            if ((twin?.n ?? 0) > 0) {
-              job.skipped++;
-              continue;
-            }
-            const trackId = matchTrack(library, aKey, tKey);
-            const saved = insertPlay(this.db, userId, {
-              trackId,
-              title,
-              artist,
-              album: item.album?.["#text"]?.trim() ?? "",
-              duration: null,
-              playedAt,
-              source: "lastfm",
-            });
-            if (saved) {
-              job.imported++;
-              if (trackId !== null) job.matched++;
-            } else {
-              job.skipped++;
-            }
-          }
-        })();
+        for (const item of items) {
+          const uts = Number(item.date?.uts);
+          if (Number.isFinite(uts) && item["@attr"]?.nowplaying !== "true") maxUts = Math.max(maxUts, uts);
+        }
+        write(items);
       }
       this.db
         .query("UPDATE user_lastfm SET last_uts = $maxUts, imported_at = $now WHERE user_id = $userId")
@@ -308,4 +378,48 @@ export class LastfmNoUserError extends Error {
   constructor() {
     super("Informe o seu usuário do Last.fm antes de importar.");
   }
+}
+
+export class LastfmBusyError extends Error {
+  constructor() {
+    super("Já tem uma importação andando nesta conta. Espere ela terminar.");
+  }
+}
+
+export class LastfmFileError extends Error {
+  constructor() {
+    super("Arquivo não reconhecido. Exporte o histórico do Last.fm em JSON (ex.: lastfm.ghan.nl/export).");
+  }
+}
+
+const asList = <T>(value: T | T[] | undefined): T[] => (Array.isArray(value) ? value : value ? [value] : []);
+
+const isScrobble = (value: unknown): value is RecentTrack =>
+  typeof value === "object" && value !== null && "name" in value && "artist" in value;
+
+/** Lê o arquivo exportado: lista de páginas, uma página, ou lista de scrobbles. */
+export function parseExport(text: string): { username: string | null; items: RecentTrack[] } {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new LastfmFileError();
+  }
+  const pages = (Array.isArray(data) ? data : [data]) as unknown[];
+  const items: RecentTrack[] = [];
+  let username: string | null = null;
+  for (const page of pages) {
+    if (isScrobble(page)) {
+      items.push(page);
+      continue;
+    }
+    if (typeof page !== "object" || page === null) throw new LastfmFileError();
+    const p = page as ExportedPage & { recenttracks?: { "@attr"?: { user?: string } } };
+    const tracks = asList(p.track ?? p.recenttracks?.track);
+    if (!("track" in p) && !p.recenttracks) throw new LastfmFileError();
+    username ??= p["@attr"]?.user ?? p.recenttracks?.["@attr"]?.user ?? null;
+    for (const t of tracks) if (isScrobble(t)) items.push(t);
+  }
+  if (items.length === 0) throw new LastfmFileError();
+  return { username, items };
 }

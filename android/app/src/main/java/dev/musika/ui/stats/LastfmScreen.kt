@@ -1,5 +1,23 @@
 package dev.musika.ui.stats
 
+import android.content.ContentResolver
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import dev.musika.ui.components.SectionTitle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody
+import okio.BufferedSink
+import okio.source
+import java.io.IOException
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.LinkOff
@@ -47,7 +64,6 @@ import dev.musika.ui.common.LoadViewModel
 import dev.musika.ui.components.ErrorState
 import dev.musika.ui.components.ListPage
 import dev.musika.ui.components.LoadingState
-import dev.musika.ui.components.MessageState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -57,7 +73,11 @@ import java.time.format.DateTimeFormatter
 class LastfmViewModel(private val app: AppContainer) : LoadViewModel<LastfmAccount>() {
     var busy by mutableStateOf(false)
         private set
+    /** Erro da última ação. */
     var message by mutableStateOf<String?>(null)
+
+    /** Aviso de uma ação que deu certo (ex.: quantas escutas saíram). */
+    var notice by mutableStateOf<String?>(null)
 
     init {
         start()
@@ -68,6 +88,7 @@ class LastfmViewModel(private val app: AppContainer) : LoadViewModel<LastfmAccou
     private fun act(block: suspend () -> LastfmAccount?) {
         busy = true
         message = null
+        notice = null
         viewModelScope.launch {
             attempt { block() }
                 .onSuccess { account -> account?.let { state = Load.Ready(it) } }
@@ -80,6 +101,19 @@ class LastfmViewModel(private val app: AppContainer) : LoadViewModel<LastfmAccou
 
     fun import() = act { app.api.importLastfm() }
 
+    /** Envia o arquivo exportado direto do seletor, sem carregar tudo na memória. */
+    fun importFile(resolver: ContentResolver, uri: Uri) = act {
+        val body = object : RequestBody() {
+            override fun contentType() = "application/json".toMediaType()
+
+            override fun writeTo(sink: BufferedSink) {
+                val input = resolver.openInputStream(uri) ?: throw IOException("Não deu para abrir o arquivo.")
+                input.source().use { sink.writeAll(it) }
+            }
+        }
+        withContext(Dispatchers.IO) { app.api.importLastfmFile(body) }
+    }
+
     fun forget() = act {
         app.api.forgetLastfm()
         app.api.lastfm()
@@ -87,7 +121,7 @@ class LastfmViewModel(private val app: AppContainer) : LoadViewModel<LastfmAccou
 
     fun removeImported() = act {
         val removed = app.api.deleteImportedPlays().removed
-        message = "${formatCount(removed)} escutas importadas removidas."
+        notice = "${formatCount(removed)} escutas importadas removidas."
         app.api.lastfm()
     }
 
@@ -112,34 +146,27 @@ fun LastfmScreen(vm: LastfmViewModel) {
     LaunchedEffect(active) { if (active) vm.poll() }
     var confirmRemove by remember { mutableStateOf(false) }
     var confirmForget by remember { mutableStateOf(false) }
+    val resolver = LocalContext.current.contentResolver
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importFile(resolver, uri)
+    }
     ListPage("Last.fm", subtitle = "Importar o seu histórico") {
         when (val s = vm.state) {
             Load.Loading -> item { Box(Modifier.fillParentMaxHeight(0.7f)) { LoadingState() } }
             is Load.Error -> item { Box(Modifier.fillParentMaxHeight(0.7f)) { ErrorState(s.message, vm::retry) } }
             is Load.Ready -> {
                 val a = s.value
-                if (!a.available) {
-                    item {
-                        Box(Modifier.fillParentMaxHeight(0.7f)) {
-                            MessageState(
-                                Icons.Rounded.CloudOff,
-                                "Importação desligada",
-                                message = "O servidor precisa de uma API key do Last.fm (MUSIKA_LASTFM_API_KEY). Peça para quem cuida do servidor.",
-                            )
-                        }
-                    }
-                    return@ListPage
-                }
+                val idle = !vm.busy && !active
                 item {
                     Text(
-                        "As escutas do seu perfil do Last.fm entram nas suas estatísticas. Só a sua conta vê. " +
-                            "O perfil precisa ser público; importar de novo traz só o que for novo.",
+                        "As escutas do seu Last.fm entram nas suas estatísticas e no histórico. Só a sua conta vê. " +
+                            "Importar de novo não duplica nada.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                 }
-                item { UsernameField(a.username, enabled = !vm.busy && !active, onSave = vm::save) }
+                item { FileSection(enabled = idle, onPick = { picker.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) }
                 vm.message?.let { msg ->
                     item {
                         Text(
@@ -150,27 +177,45 @@ fun LastfmScreen(vm: LastfmViewModel) {
                         )
                     }
                 }
-                if (a.username != null) {
+                vm.notice?.let { msg ->
                     item {
-                        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(enabled = !vm.busy && !active, onClick = vm::import) {
-                                Icon(Icons.Rounded.CloudSync, null)
-                                Text(if (a.importedAt == null) "Importar tudo" else "Atualizar", Modifier.padding(start = 8.dp))
-                            }
-                        }
-                    }
-                    a.importedAt?.let { at ->
-                        item {
-                            Text(
-                                "Última importação: ${formatAt(at)}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
-                        }
+                        Text(msg, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                     }
                 }
                 a.job?.let { job -> item { JobCard(job) } }
+                // Pela API só quando o servidor tem uma API key (o Last.fm cobra o Pro por ela).
+                if (a.available) {
+                    item { SectionTitle("Pela API do Last.fm") }
+                    item {
+                        Text(
+                            "Lê direto do seu perfil (precisa ser público). \"Atualizar\" traz só o que for novo.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                        )
+                    }
+                    item { UsernameField(a.username, enabled = idle, onSave = vm::save) }
+                    if (a.username != null) {
+                        item {
+                            Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(enabled = idle, onClick = vm::import) {
+                                    Icon(Icons.Rounded.CloudSync, null)
+                                    Text(if (a.importedAt == null) "Importar tudo" else "Atualizar", Modifier.padding(start = 8.dp))
+                                }
+                            }
+                        }
+                        a.importedAt?.let { at ->
+                            item {
+                                Text(
+                                    "Última importação: ${formatAt(at)}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
                 item {
                     ListItem(
                         headlineContent = { Text("Remover escutas importadas") },
@@ -255,7 +300,7 @@ private fun JobCard(job: LastfmJob) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val title = when (job.status) {
                 "queued" -> "Na fila…"
-                "running" -> "Importando de ${job.username}…"
+                "running" -> if (job.source == "file") "Importando do arquivo…" else "Importando de ${job.username}…"
                 "completed" -> "Importação concluída"
                 else -> "A importação falhou"
             }
@@ -272,6 +317,48 @@ private fun JobCard(job: LastfmJob) {
                 )
             }
             job.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        }
+    }
+}
+
+private const val EXPORT_SITE = "https://lastfm.ghan.nl/export/"
+
+/** Passo a passo para exportar o histórico e o botão de enviar o arquivo. */
+@Composable
+private fun FileSection(enabled: Boolean, onPick: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
+    Card(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Pelo arquivo exportado", style = MaterialTheme.typography.titleMedium)
+            listOf(
+                "Abra o lastfm.ghan.nl/export e digite o seu usuário do Last.fm.",
+                "Escolha \"Scrobbles\" e o formato JSON, e espere baixar.",
+                "Envie aqui o arquivo baixado (recenttracks-….json).",
+            ).forEachIndexed { i, step ->
+                Row {
+                    Text("${i + 1}.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(20.dp))
+                    Text(step, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            Text(
+                "No Last.fm, \"Ocultar histórico de escutas\" precisa estar desligado para o site conseguir ler.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = enabled, onClick = onPick) {
+                    Icon(Icons.Rounded.UploadFile, null)
+                    Text("Enviar arquivo", Modifier.padding(start = 8.dp))
+                }
+                OutlinedButton(onClick = { uriHandler.openUri(EXPORT_SITE) }) {
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, null)
+                    Text("Abrir o site", Modifier.padding(start = 8.dp))
+                }
+            }
         }
     }
 }

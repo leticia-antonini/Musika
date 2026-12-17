@@ -215,5 +215,12 @@ class ApiContractTest {
         assertTrue(a.available)
         assertEquals("completed", a.job?.status)
         assertFalse(a.job?.active ?: true)
+        assertEquals("api", a.job?.source)
+
+        val file = MusikaJson.decodeFromString<LastfmAccount>(read("lastfm-file.json"))
+        assertFalse(file.available)
+        assertEquals(null, file.username)
+        assertEquals("file", file.job?.source)
+        assertTrue(file.job?.active ?: false)
     }
 }

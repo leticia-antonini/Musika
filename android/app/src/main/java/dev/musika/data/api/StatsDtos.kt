@@ -133,6 +133,8 @@ data class YearRecap(
 data class LastfmJob(
     /** "queued", "running", "completed" ou "failed". */
     val status: String,
+    /** "api" (pela API do Last.fm) ou "file" (arquivo exportado). */
+    val source: String = "api",
     val username: String,
     val createdAt: Long,
     val startedAt: Long? = null,

@@ -160,4 +160,70 @@ describe("importação do Last.fm", () => {
     expect(await json(await env.api(bia, "/plays/imported", { method: "DELETE" }))).toEqual({ removed: 0 });
     expect((await json<PlayDto[]>(await env.api(ana, "/plays"))).length).toBe(3);
   });
+
+  describe("arquivo exportado", () => {
+    /** O formato do lastfm.ghan.nl: lista de páginas de user.getRecentTracks. */
+    const exported = (pages: Scrobble[][]) =>
+      JSON.stringify(
+        pages.map((p, i) => ({
+          track: p.map(item),
+          "@attr": { user: "ana_fm", page: String(i + 1), totalPages: String(pages.length) },
+        })),
+      );
+    const sendFile = async (token: string, body: string) => {
+      const res = await env.api(token, "/me/lastfm/file", { method: "POST", body });
+      await env.lastfm.idle();
+      return res;
+    };
+    const plays = async (token: string) => json<PlayDto[]>(await env.api(token, "/plays?limit=100"));
+
+    test("importa sem API key, casa com a biblioteca e não duplica ao enviar de novo", async () => {
+      const { ana } = await prepare();
+      const res = await sendFile(ana, exported(PAGES));
+      expect(res.status).toBe(202);
+      const account = await json<LastfmAccount>(await env.api(ana, "/me/lastfm"));
+      expect(account.available).toBe(false);
+      expect(account.job).toMatchObject({
+        status: "completed",
+        source: "file",
+        username: "ana_fm",
+        imported: 3,
+        matched: 1,
+      });
+      const list = await plays(ana);
+      expect(list.map((p) => p.title)).toEqual(["Hello (Remastered)", "Creep", "Karma Police"]);
+      expect(list[0]?.track?.title).toBe("Hello");
+
+      await sendFile(ana, exported(PAGES));
+      const again = await json<LastfmAccount>(await env.api(ana, "/me/lastfm"));
+      expect(again.job).toMatchObject({ status: "completed", imported: 0, skipped: 3 });
+      expect(await plays(ana)).toHaveLength(3);
+    });
+
+    test("aceita uma página da API ou uma lista de scrobbles", async () => {
+      const { ana, bia } = await prepare();
+      const page = { recenttracks: { track: PAGES[0]?.map(item), "@attr": { user: "ana_fm" } } };
+      await sendFile(ana, JSON.stringify(page));
+      expect(await plays(ana)).toHaveLength(2);
+      await sendFile(bia, JSON.stringify(PAGES[1]?.map(item)));
+      expect(await plays(bia)).toHaveLength(1);
+    });
+
+    test("arquivo que não é do Last.fm é recusado", async () => {
+      const { ana } = await prepare();
+      for (const body of ["não é json", "{}", "[]", JSON.stringify([{ foo: 1 }])]) {
+        const res = await sendFile(ana, body);
+        expect(res.status).toBe(400);
+        expect(((await res.json()) as { error: string }).error).toContain("Arquivo não reconhecido");
+      }
+      expect(await plays(ana)).toHaveLength(0);
+    });
+
+    test("o arquivo de uma conta não aparece na outra", async () => {
+      const { ana, bia } = await prepare();
+      await sendFile(ana, exported(PAGES));
+      expect(await plays(bia)).toHaveLength(0);
+      expect((await json<LastfmAccount>(await env.api(bia, "/me/lastfm"))).job).toBeNull();
+    });
+  });
 });

@@ -85,7 +85,7 @@ fun MissingScreen(vm: MissingViewModel, isAdmin: Boolean) {
                             headlineContent = { Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             supportingContent = { Text("${t.artist} · ${playsLabel(t.plays)}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             trailingContent = if (isAdmin) {
-                                { DeezerButton { search("${t.artist} ${t.title}") } }
+                                { DeezerButton { search(deezerQuery(t.artist, t.title)) } }
                             } else {
                                 null
                             },
@@ -107,6 +107,13 @@ fun MissingScreen(vm: MissingViewModel, isAdmin: Boolean) {
             }
         }
     }
+}
+
+/** Busca mais limpa no Deezer: só o primeiro artista e o título sem "(feat. …)" e afins. */
+internal fun deezerQuery(artist: String, title: String): String {
+    val first = artist.split(" • ", ", ", " & ", " feat. ", " ft. ", " x ").first().trim()
+    val cleanTitle = title.replace(Regex("""\s*[(\[](feat|ft|with)\.?\s[^)\]]*[)\]]""", RegexOption.IGNORE_CASE), "").trim()
+    return "$first $cleanTitle"
 }
 
 @Composable
