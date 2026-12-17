@@ -305,6 +305,7 @@ private fun narrow(day: java.time.DayOfWeek) = day.getDisplayName(TextStyle.NARR
 
 fun timelineBars(t: Timeline): List<Bar> {
     val n = t.buckets.size
+    var lastLabel = -10 // rótulos de dia a pelo menos 4 barras um do outro (ex.: "29" e "1")
     return t.buckets.mapIndexed { i, b ->
         val plays = playsLabel(b.plays)
         when (t.unit) {
@@ -312,7 +313,7 @@ fun timelineBars(t: Timeline): List<Bar> {
                 val d = LocalDate.parse(b.key)
                 val label = when {
                     n <= 7 -> narrow(d.dayOfWeek)
-                    i == 0 || d.dayOfMonth % 7 == 1 -> "${d.dayOfMonth}"
+                    (i == 0 || d.dayOfMonth % 7 == 1) && i - lastLabel >= 4 -> "${d.dayOfMonth}".also { lastLabel = i }
                     else -> null
                 }
                 Bar(b.plays, label, "${d.format(dayDetail)} · $plays")

@@ -1,6 +1,7 @@
 package dev.musika.ui.stats
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -75,7 +76,7 @@ class YearRecapViewModel(private val app: AppContainer) : LoadViewModel<RecapSta
     }
 }
 
-private val dayFormat = DateTimeFormatter.ofPattern("d 'de' MMMM", PtBr)
+private val dayFormat = DateTimeFormatter.ofPattern("d MMM", PtBr)
 
 private fun monthName(m: Int) = Month.of(m).getDisplayName(TextStyle.FULL_STANDALONE, PtBr).replaceFirstChar { it.uppercase(PtBr) }
 
@@ -171,7 +172,14 @@ private fun Hero(r: YearRecap) {
             if (top != null) {
                 Spacer(Modifier.height(20.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Cover(top.coverId, Modifier.size(72.dp), MaterialShapes.Cookie9Sided.toShape(), placeholder = Icons.Rounded.Person)
+                    val shape = MaterialShapes.Cookie9Sided.toShape()
+                    // A capa tem a cor do próprio cartão (o tema vem dela): o contorno a destaca.
+                    Cover(
+                        top.coverId,
+                        Modifier.size(72.dp).border(3.dp, MaterialTheme.colorScheme.onPrimaryContainer, shape),
+                        shape,
+                        placeholder = Icons.Rounded.Person,
+                    )
                     Spacer(Modifier.size(16.dp))
                     Column {
                         Text("Artista do ano", style = MaterialTheme.typography.labelLarge)

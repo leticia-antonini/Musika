@@ -15,6 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -75,7 +77,8 @@ fun BarChart(bars: List<Bar>, summary: String, modifier: Modifier = Modifier, he
         if (bars.any { it.label != null }) {
             Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 bars.forEach { bar ->
-                    Box(Modifier.weight(1f)) {
+                    // O rótulo pode ser mais largo que a barra: fica centrado nela, sem cortar.
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         if (bar.label != null) {
                             Text(
                                 bar.label,
@@ -84,7 +87,7 @@ fun BarChart(bars: List<Bar>, summary: String, modifier: Modifier = Modifier, he
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
                                 softWrap = false,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.wrapContentWidth(unbounded = true),
                             )
                         }
                     }
