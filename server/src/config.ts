@@ -20,6 +20,8 @@ export interface Config {
   /** Um ou mais computadores com Ollama (separados por vírgula): cada um traduz uma letra por vez. */
   ollamaUrls: string[];
   ollamaModel: string;
+  /** API key do Last.fm para importar scrobbles; vazio desliga a importação. */
+  lastfmApiKey: string;
   trustProxy: boolean;
 }
 
@@ -49,6 +51,7 @@ export function loadConfig(env: Record<string, string | undefined> = Bun.env): C
       .map((u) => u.trim())
       .filter(Boolean),
     ollamaModel: env.MUSIKA_OLLAMA_MODEL?.trim() || "qwen3:8b",
+    lastfmApiKey: env.MUSIKA_LASTFM_API_KEY?.trim() ?? "",
     trustProxy: ["1", "true", "yes"].includes((env.MUSIKA_TRUST_PROXY ?? "").toLowerCase()),
   };
 }

@@ -19,6 +19,7 @@ import { LibraryStats } from "../src/library/stats.ts";
 import { Transcoder } from "../src/library/transcode.ts";
 import { LyricsTranslator, type TranslateApi } from "../src/library/translate.ts";
 import { Upgrader, type UpgradeSources } from "../src/library/upgrade.ts";
+import { type LastfmApi, LastfmImporter } from "../src/listening/lastfm.ts";
 import { type WsData, websocketHandlers } from "../src/ws.ts";
 
 /** WAV PCM 16-bit mono de silêncio. */
@@ -75,6 +76,8 @@ export async function setup(
     upgradeSources?: Partial<UpgradeSources>;
     /** Tradutor falso; sem ele, a tradução de letras fica desligada. */
     translateApi?: TranslateApi | TranslateApi[];
+    /** Last.fm falso; sem ele, a importação fica desligada. */
+    lastfmApi?: LastfmApi;
   } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), "musika-test-"));
@@ -132,6 +135,7 @@ export async function setup(
     upgrader,
     loginLimiter: new LoginLimiter(),
     stats: new LibraryStats(db, library, translator, upgrader),
+    lastfm: new LastfmImporter(db, options.lastfmApi ?? null, { delayMs: 0, retryDelayMs: 1 }),
   };
   // Intervalo curto para os testes de WebSocket não esperarem.
   const events = JobEvents.fromDeps(deps, 20);
@@ -186,6 +190,7 @@ export async function setup(
     translator,
     events,
     stats: deps.stats,
+    lastfm: deps.lastfm,
     serve,
     writeFile,
     addUser,

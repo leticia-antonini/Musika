@@ -26,6 +26,12 @@ import { toAbsolute } from "../library/paths.ts";
 import { TranscoderUnavailableError } from "../library/transcode.ts";
 import { TranslationError, TranslationUnavailableError } from "../library/translate.ts";
 import * as history from "../listening/history.ts";
+import {
+  LastfmError,
+  LastfmNoUserError,
+  LastfmUnavailableError,
+  LastfmUserNotFoundError,
+} from "../listening/lastfm.ts";
 import * as stats from "../listening/stats.ts";
 import * as userdata from "../userdata.ts";
 import { upgradeWebSocket } from "../ws.ts";
@@ -41,7 +47,7 @@ const STREAM_PATH = /\/tracks\/\d+\/stream$/;
  * Autenticação: `Authorization: Bearer <token>` obtido em POST /auth/login.
  */
 export function apiRoutes(deps: Deps) {
-  const { db, library, downloader, transcoder, lyrics, translator, config, loginLimiter } = deps;
+  const { db, library, downloader, transcoder, lyrics, translator, lastfm, config, loginLimiter } = deps;
   const api = new Hono<AppEnv>();
 
   api.get("/server", (c) => c.json({ name: "Musika", version: pkg.version, apiVersion: API_VERSION }));
@@ -359,6 +365,36 @@ export function apiRoutes(deps: Deps) {
     if (!history.deletePlay(db, c.get("user").id, idParam(c))) notFound();
     return c.body(null, 204);
   });
+  // Importação do Last.fm da própria conta.
+  const lastfmErrors = (c: Context<AppEnv>, error: unknown) => {
+    if (error instanceof LastfmUnavailableError) return c.json({ error: error.message }, 503);
+    if (error instanceof LastfmUserNotFoundError) return c.json({ error: error.message }, 404);
+    if (error instanceof LastfmNoUserError) return c.json({ error: error.message }, 400);
+    if (error instanceof LastfmError) return c.json({ error: `O Last.fm não respondeu: ${error.message}` }, 502);
+    throw error;
+  };
+  api.get("/me/lastfm", (c) => c.json(lastfm.account(c.get("user").id)));
+  api.put("/me/lastfm", async (c) => {
+    const body = await parseJson(c, z.object({ username: z.string().trim().min(1).max(64) }));
+    try {
+      return c.json(await lastfm.setUsername(c.get("user").id, body.username));
+    } catch (error) {
+      return lastfmErrors(c, error);
+    }
+  });
+  api.delete("/me/lastfm", (c) => {
+    lastfm.forget(c.get("user").id);
+    return c.body(null, 204);
+  });
+  api.post("/me/lastfm/import", (c) => {
+    try {
+      lastfm.start(c.get("user").id);
+      return c.json(lastfm.account(c.get("user").id), 202);
+    } catch (error) {
+      return lastfmErrors(c, error);
+    }
+  });
+
   // Estatísticas de escuta da conta. `from`/`to` em ms (padrão: tudo até agora); `utcOffset` em minutos.
   const rangeOf = (c: Context<AppEnv>): stats.Range => {
     const from = optionalInt(c.req.query("from")) ?? 0;

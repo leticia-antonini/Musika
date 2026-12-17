@@ -17,6 +17,7 @@ import { LibraryStats } from "./library/stats.ts";
 import { Transcoder } from "./library/transcode.ts";
 import { LyricsTranslator, ollamaTranslate } from "./library/translate.ts";
 import { Upgrader } from "./library/upgrade.ts";
+import { LastfmImporter, lastfmHttp } from "./listening/lastfm.ts";
 import { type WsData, websocketHandlers } from "./ws.ts";
 
 const config = loadConfig();
@@ -77,6 +78,7 @@ const deps: Omit<Deps, "events"> = {
   }),
   loginLimiter: new LoginLimiter(),
   stats: new LibraryStats(db, library, translator, upgrader),
+  lastfm: new LastfmImporter(db, config.lastfmApiKey ? lastfmHttp(config.lastfmApiKey) : null),
 };
 const app = createApp({ ...deps, events: JobEvents.fromDeps(deps) });
 

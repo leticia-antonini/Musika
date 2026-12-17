@@ -16,6 +16,7 @@ import type { LibraryStats } from "./library/stats.ts";
 import type { Transcoder } from "./library/transcode.ts";
 import type { LyricsTranslator } from "./library/translate.ts";
 import type { Upgrader } from "./library/upgrade.ts";
+import type { LastfmImporter } from "./listening/lastfm.ts";
 import type { MusikaServer } from "./ws.ts";
 
 export interface Deps {
@@ -34,6 +35,8 @@ export interface Deps {
   loginLimiter: LoginLimiter;
   /** Números da biblioteca (letras, traduções, capas, qualidade). */
   stats: LibraryStats;
+  /** Importação dos scrobbles do Last.fm, por conta. */
+  lastfm: LastfmImporter;
   /** Avisos de progresso das tarefas para os WebSockets (`/api/v1/events` e `/admin/events`). */
   events: JobEvents;
 }
