@@ -1,0 +1,68 @@
+{
+  "key": "day",
+  "name": "Seu dia",
+  "description": "As mais ouvidas de ontem",
+  "kind": "top",
+  "coverIds": [
+    "fcbb732231ab5d895a2431aa834c7964e5b145dd.jpg",
+    "c0140407aef5396e3abad075f0c01128aa9622e2.jpg",
+    "e30aa0fcbf4e50566049c04fc3e32e9cc5326c5b.jpg"
+  ],
+  "trackCount": 2,
+  "tracks": [
+    {
+      "id": 6,
+      "title": "Geada",
+      "artistId": 2,
+      "artistName": "Clara Mendes",
+      "artists": [
+        {
+          "id": 2,
+          "name": "Clara Mendes"
+        }
+      ],
+      "albumId": 2,
+      "albumTitle": "Jardim de Inverno",
+      "albumArtistName": "Clara Mendes",
+      "trackNo": 1,
+      "discNo": null,
+      "year": 2024,
+      "genre": "Teste",
+      "duration": 77.03510204081633,
+      "bitrate": 128,
+      "mime": "audio/mpeg",
+      "size": 1235576,
+      "coverId": "fcbb732231ab5d895a2431aa834c7964e5b145dd.jpg",
+      "path": "Clara Mendes/Jardim de Inverno/01 - Geada.mp3",
+      "folder": "Clara Mendes/Jardim de Inverno",
+      "metadataLocked": false
+    },
+    {
+      "id": 5,
+      "title": "Último Floco",
+      "artistId": 2,
+      "artistName": "Clara Mendes",
+      "artists": [
+        {
+          "id": 2,
+          "name": "Clara Mendes"
+        }
+      ],
+      "albumId": 2,
+      "albumTitle": "Jardim de Inverno",
+      "albumArtistName": "Clara Mendes",
+      "trackNo": 5,
+      "discNo": null,
+      "year": 2024,
+      "genre": "Teste",
+      "duration": 145.03183673469388,
+      "bitrate": 128,
+      "mime": "audio/mpeg",
+      "size": 2323546,
+      "coverId": "fcbb732231ab5d895a2431aa834c7964e5b145dd.jpg",
+      "path": "Clara Mendes/Jardim de Inverno/05 - Último Floco.mp3",
+      "folder": "Clara Mendes/Jardim de Inverno",
+      "metadataLocked": false
+    }
+  ]
+}

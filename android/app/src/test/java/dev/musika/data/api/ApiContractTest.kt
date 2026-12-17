@@ -44,6 +44,15 @@ class ApiContractTest {
         assertTrue(f.folders.isNotEmpty())
     }
 
+    @Test fun mixes() {
+        val list = MusikaJson.decodeFromString(ListSerializer(Mix.serializer()), read("mixes.json"))
+        assertEquals("day", list.first().key)
+        assertTrue(list.any { it.kind == "mood" })
+        val mix = MusikaJson.decodeFromString<MixDetail>(read("mix.json"))
+        assertEquals(2, mix.tracks.size)
+        assertEquals(mix.trackCount, mix.tracks.size)
+    }
+
     @Test fun randomTracks() {
         val list = MusikaJson.decodeFromString(ListSerializer(Track.serializer()), read("random.json"))
         assertFalse(list.first().metadataLocked)

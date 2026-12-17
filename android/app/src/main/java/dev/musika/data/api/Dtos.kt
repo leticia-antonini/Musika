@@ -337,3 +337,25 @@ data class LyricsJob(
 
 @Serializable
 data class ErrorBody(val error: String)
+
+/** Mix automático: humor (análise de áudio) ou top de ontem/semana passada. */
+@Serializable
+data class Mix(
+    val key: String,
+    val name: String,
+    val description: String,
+    val kind: String,
+    val coverIds: List<String> = emptyList(),
+    val trackCount: Int,
+)
+
+@Serializable
+data class MixDetail(
+    val key: String,
+    val name: String,
+    val description: String,
+    val kind: String,
+    val coverIds: List<String> = emptyList(),
+    val trackCount: Int,
+    val tracks: List<Track>,
+)

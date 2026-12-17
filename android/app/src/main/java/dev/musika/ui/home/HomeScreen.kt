@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.musika.AppContainer
 import dev.musika.data.api.Album
+import dev.musika.data.api.Mix
 import dev.musika.data.api.Track
 import dev.musika.ui.common.LoadViewModel
 import dev.musika.ui.common.greeting
@@ -70,6 +71,12 @@ import dev.musika.ui.components.TrackRow
 import dev.musika.ui.nav.AlbumRoute
 import dev.musika.ui.nav.FavoritesRoute
 import dev.musika.ui.nav.LocalNavigator
+import dev.musika.ui.nav.MixRoute
+import dev.musika.ui.stats.utcOffsetMinutes
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.clip
 import dev.musika.ui.nav.OfflineRoute
 import dev.musika.ui.nav.SettingsRoute
 import dev.musika.ui.nav.StatsRoute
@@ -77,7 +84,13 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import java.time.LocalTime
 
-data class HomeData(val mix: List<Track>, val recentAlbums: List<Album>, val recent: List<Track>, val top: List<Track>)
+data class HomeData(
+    val mix: List<Track>,
+    val recentAlbums: List<Album>,
+    val recent: List<Track>,
+    val top: List<Track>,
+    val mixes: List<Mix> = emptyList(),
+)
 
 class HomeViewModel(private val app: AppContainer) : LoadViewModel<HomeData>() {
     init {
@@ -90,7 +103,9 @@ class HomeViewModel(private val app: AppContainer) : LoadViewModel<HomeData>() {
         val albums = async { api.recentAlbums(20) }
         val recent = async { api.recentlyPlayed(6) }
         val top = async { api.mostPlayed(6) }
-        HomeData(mix.await(), albums.await(), recent.await(), top.await())
+        // Os mixes são um extra: se falharem (servidor antigo), a Home abre sem eles.
+        val mixes = async { runCatching { api.mixes(utcOffsetMinutes()) }.getOrDefault(emptyList()) }
+        HomeData(mix.await(), albums.await(), recent.await(), top.await(), mixes.await())
     }
 }
 
@@ -148,6 +163,10 @@ fun HomeScreen(vm: HomeViewModel, app: AppContainer) {
                 LoadContent(vm.state, vm::retry, Modifier.height(320.dp)) { data ->
                     Column {
                         MixCard(data.mix) { actions.play(data.mix) }
+                        if (data.mixes.isNotEmpty()) {
+                            SectionTitle("Feitos para você")
+                            MadeForYou(data.mixes) { nav.open(MixRoute(it.key)) }
+                        }
                         if (data.recentAlbums.isNotEmpty()) {
                             SectionTitle("Adicionados recentemente")
                             RecentAlbums(data.recentAlbums) { nav.open(AlbumRoute(it.id)) }
@@ -198,6 +217,50 @@ private fun MixCard(mix: List<Track>, onPlay: () -> Unit) {
                     Modifier.size(48.dp).align(Alignment.BottomEnd).offset((-6).dp),
                     MaterialShapes.Sunny.toShape(),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MadeForYou(mixes: List<Mix>, onOpen: (Mix) -> Unit) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(mixes, key = { it.key }) { mix ->
+            Column(Modifier.width(156.dp).clip(MaterialTheme.shapes.large).clickable { onOpen(mix) }) {
+                CoverMosaic(mix.coverIds, Modifier.size(156.dp).clip(MaterialTheme.shapes.extraLarge))
+                Text(
+                    mix.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                Text(
+                    mix.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** Uma capa só, ou quatro em grade quando o mix tem álbuns diferentes. */
+@Composable
+private fun CoverMosaic(coverIds: List<String>, modifier: Modifier) {
+    if (coverIds.size < 4) {
+        Cover(coverIds.firstOrNull(), modifier)
+        return
+    }
+    Column(modifier) {
+        for (row in 0..1) {
+            Row(Modifier.weight(1f)) {
+                for (col in 0..1) Cover(coverIds[row * 2 + col], Modifier.weight(1f).fillMaxHeight())
             }
         }
     }

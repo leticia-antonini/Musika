@@ -89,6 +89,13 @@ interface MusikaApi {
 
     @POST("plays/batch") suspend fun recordPlays(@Body body: PlayBatch): PlayBatchResult
 
+    /** Mixes automáticos: humores e as mais ouvidas de ontem e da semana passada, no fuso do aparelho. */
+    @GET("smart/mixes") suspend fun mixes(@Query("utcOffset") utcOffset: Int): List<Mix>
+
+    @GET("smart/mixes/{key}") suspend fun mix(@Path("key") key: String, @Query("utcOffset") utcOffset: Int): MixDetail
+
+    @POST("smart/mixes/{key}/save") suspend fun saveMix(@Path("key") key: String, @Query("utcOffset") utcOffset: Int): PlaylistDetail
+
     /** Músicas da biblioteca parecidas com [RadioRequest.seeds], para continuar quando a fila acaba. */
     @POST("radio") suspend fun radio(@Body body: RadioRequest): List<Track>
 

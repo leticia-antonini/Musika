@@ -35,6 +35,7 @@ import {
   LastfmUserNotFoundError,
 } from "../listening/lastfm.ts";
 import * as stats from "../listening/stats.ts";
+import { Mixes } from "../smart/mixes.ts";
 import { similarTracks } from "../smart/similar.ts";
 import { recordSkips } from "../smart/skips.ts";
 import * as userdata from "../userdata.ts";
@@ -377,6 +378,31 @@ export function apiRoutes(deps: Deps) {
       limit: body.limit ?? 15,
     });
     return c.json(catalog.getTracksByIds(db, ids));
+  });
+
+  // Mixes automáticos: humores (análise de áudio) e as mais ouvidas de ontem e da semana passada.
+  const mixes = new Mixes(db, deps.features);
+  const mixOptions = (c: Context<AppEnv>) => {
+    const utcOffset = optionalInt(c.req.query("utcOffset")) ?? 0;
+    if (Math.abs(utcOffset) > 14 * 60) badRequest("Fuso inválido.");
+    return { utcOffset };
+  };
+  api.get("/smart/mixes", (c) => c.json(mixes.list(c.get("user").id, mixOptions(c))));
+  api.get("/smart/mixes/:key", (c) =>
+    c.json(mixes.get(c.get("user").id, c.req.param("key"), mixOptions(c)) ?? notFound()),
+  );
+  api.post("/smart/mixes/:key/save", (c) => {
+    const userId = c.get("user").id;
+    const opts = mixOptions(c);
+    const mix = mixes.get(userId, c.req.param("key"), opts) ?? notFound();
+    const name = mixes.playlistName(mix, opts);
+    const id = userdata.createPlaylist(
+      db,
+      userId,
+      name,
+      mix.tracks.map((t) => t.id),
+    );
+    return c.json(userdata.getPlaylist(db, userId, id), 201);
   });
 
   // Músicas puladas no começo (o app manda em lotes, com a fila offline das escutas).

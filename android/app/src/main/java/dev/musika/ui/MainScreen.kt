@@ -100,6 +100,9 @@ import dev.musika.ui.nav.ArtistRoute
 import dev.musika.ui.nav.DeezerRoute
 import dev.musika.ui.nav.DeezerArtistRoute
 import dev.musika.ui.nav.FavoritesRoute
+import dev.musika.ui.nav.MixRoute
+import dev.musika.ui.mixes.MixScreen
+import dev.musika.ui.mixes.MixViewModel
 import dev.musika.ui.nav.FolderRoute
 import dev.musika.ui.nav.HomeRoute
 import dev.musika.ui.nav.LibraryRoute
@@ -294,6 +297,7 @@ private fun TabContent(nav: Navigator, tab: Tab, decorators: List<NavEntryDecora
                 FolderScreen(viewModel { FolderViewModel(app, r.path) }, { nav.open(FolderRoute(it)) }, favorites, playingId, actions)
             }
             entry<PlaylistRoute> { PlaylistScreen(viewModel { PlaylistViewModel(app, it.id) }, favorites, playingId, actions) }
+            entry<MixRoute> { MixScreen(viewModel { MixViewModel(app, it.key) }, app, favorites, playingId, actions) }
             entry<FavoritesRoute> { FavoritesScreen(viewModel { FavoritesViewModel(app) }, favorites, playingId, actions) }
             entry<OfflineRoute> { OfflineScreen(LocalOfflineTracks.current, favorites, playingId, app.offline::removeAll) }
             entry<SettingsRoute> { SettingsScreen(app) }

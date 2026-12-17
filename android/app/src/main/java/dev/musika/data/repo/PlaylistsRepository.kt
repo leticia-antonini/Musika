@@ -33,5 +33,8 @@ class PlaylistsRepository(private val api: () -> MusikaApi) {
     suspend fun append(id: Long, trackIds: List<Long>): PlaylistDetail =
         changing { api().appendToPlaylist(id, TrackIdsRequest(trackIds)) }
 
+    /** Guarda um mix automático como playlist (com a data no nome). */
+    suspend fun saveMix(key: String, utcOffset: Int): PlaylistDetail = changing { api().saveMix(key, utcOffset) }
+
     suspend fun delete(id: Long) = changing { api().deletePlaylist(id) }
 }
